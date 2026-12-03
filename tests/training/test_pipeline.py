@@ -1,0 +1,61 @@
+"""Tests directs des parties de pipeline.py déjà réelles depuis C2.
+
+Tirage de l'entraînement, choix des colonnes d'entrée, profit et probabilité de défaut :
+ces règles ne changent pas quand M2 remplace les corps factices.
+"""
+
+import pandas as pd
+import pytest
+from sklearn.dummy import DummyClassifier
+from sklearn.pipeline import Pipeline
+
+from src.training import run_pipeline
+from src.training.pipeline import _default_probability, _profit
+
+
+def test_le_tirage_ne_touche_que_l_entrainement(cfg, petits_prets, petit_contrat):
+    complet = run_pipeline(petits_prets, {}, cfg=cfg, contract=petit_contrat)
+    tire = run_pipeline(petits_prets, {"sample_size": 10}, cfg=cfg, contract=petit_contrat)
+
+    assert complet.n_train > 10
+    assert tire.n_train == tire.params["n_train"] == 10
+    assert tire.n_valid == complet.n_valid
+
+
+@pytest.mark.parametrize(
+    "interdite",
+    ["target", "loan_status", "issue_d", "funded_amnt", "total_pymnt", "grade", "int_rate"],
+)
+def test_une_colonne_reservee_n_entre_jamais_dans_le_modele(
+    cfg, petits_prets, petit_contrat, interdite
+):
+    prets = petits_prets.assign(grade="B", int_rate=12.5)
+    contrat = {
+        **petit_contrat,
+        "features": [*petit_contrat["features"], {"name": interdite, "type": "numeric"}],
+    }
+    with pytest.raises(ValueError, match=interdite):
+        run_pipeline(prets, "default", cfg=cfg, contract=contrat)
+    with pytest.raises(ValueError, match=interdite):
+        run_pipeline(prets, {"features": ["loan_amnt", interdite]}, cfg=cfg, contract=petit_contrat)
+
+
+def test_une_variable_absente_des_donnees_est_refusee(cfg, petits_prets, petit_contrat):
+    with pytest.raises(ValueError, match="annual_inc"):
+        run_pipeline(petits_prets.drop(columns="annual_inc"), "faible", cfg=cfg, contract=petit_contrat)
+
+
+def test_sans_colonnes_de_profit_le_seuil_de_decision_est_refuse(cfg, petits_prets, petit_contrat):
+    with pytest.raises(ValueError, match="total_pymnt"):
+        run_pipeline(petits_prets.drop(columns="total_pymnt"), cfg=cfg, contract=petit_contrat)
+
+
+def test_le_profit_est_le_rembourse_moins_le_prete(cfg):
+    prets = pd.DataFrame({"funded_amnt": [10_000.0, 5_000.0], "total_pymnt": [11_200.0, 3_000.0]})
+    assert _profit(prets, cfg).tolist() == [1_200.0, -2_000.0]
+
+
+def test_la_probabilite_de_defaut_est_celle_de_la_classe_1():
+    X = pd.DataFrame({"x": [0.0, 1.0, 2.0, 3.0]})
+    modele = Pipeline([("model", DummyClassifier(strategy="prior"))]).fit(X, [0, 0, 0, 1])
+    assert _default_probability(modele, X).tolist() == pytest.approx([0.25] * 4)
