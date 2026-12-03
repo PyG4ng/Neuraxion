@@ -10,6 +10,8 @@ from typing import Any
 
 import yaml
 
+from .validation import METRIC_KEYS
+
 # Racine du dépôt : src/training/config.py, puis src/training, puis src, puis la racine.
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CONFIG_PATH = REPO_ROOT / "config" / "training.yaml"
@@ -19,6 +21,9 @@ PRESET_NAMES = ("default", "rapide", "faible")
 MODELS = ("logistic_regression", "hist_gradient_boosting", "random_forest")
 VARIABLE_SETS = ("V1", "V2")
 TRANSFORMATIONS = ("T1", "T2")
+# Clés permises dans un préréglage. Une autre clé (faute de frappe) est refusée, sinon le run
+# tournerait avec la référence tout en étant étiqueté comme une variante.
+PRESET_KEYS = ("name", "model", "model_params", "variables", "transformation", "sample_size", "features")
 
 _REQUIRED_KEYS = (
     "protocol_version",
@@ -46,7 +51,8 @@ def load_config(path: str | Path | None = None) -> dict[str, Any]:
 
     Lève
         FileNotFoundError si le fichier n'existe pas.
-        ValueError s'il manque une clé obligatoire, une partie du découpage ou un préréglage.
+        ValueError s'il manque une clé obligatoire, une partie du découpage ou un préréglage,
+        ou si la métrique de promotion n'est pas calculée par evaluate().
     """
     path = CONFIG_PATH if path is None else Path(path)
     with path.open(encoding="utf-8") as f:
@@ -60,6 +66,12 @@ def load_config(path: str | Path | None = None) -> dict[str, Any]:
     missing += [f"presets.{name}" for name in PRESET_NAMES if name not in presets]
     if missing:
         raise ValueError(f"{path} : clés manquantes : {', '.join(missing)}.")
+    metric = (cfg["promotion"] or {}).get("metric")
+    if metric not in METRIC_KEYS:
+        raise ValueError(
+            f"{path} : promotion.metric = {metric!r} n'est pas calculée par evaluate(). "
+            f"Valeurs permises : {', '.join(METRIC_KEYS)}."
+        )
     return cfg
 
 
@@ -92,7 +104,8 @@ def resolve_preset(
         preset : nom d'un préréglage de POST /train (default, rapide ou faible), ou
             dictionnaire des seuls changements à appliquer à la configuration de référence
             (section reference), par exemple {"model": "hist_gradient_boosting"} dans un
-            notebook de comparaison. Un dictionnaire peut porter son propre name.
+            notebook de comparaison. Un dictionnaire peut porter son propre name, sauf
+            default, rapide ou faible.
         cfg : protocole déjà chargé. Par défaut, load_config().
 
     Renvoie
@@ -101,19 +114,29 @@ def resolve_preset(
         toutes les variables du contrat).
 
     Lève
-        ValueError pour un préréglage inconnu ou une valeur non permise.
+        ValueError pour un préréglage inconnu, une clé hors de PRESET_KEYS ou une valeur non
+        permise.
     """
     cfg = load_config() if cfg is None else cfg
     if isinstance(preset, str):
-        if preset not in cfg["presets"]:
-            allowed = ", ".join(cfg["presets"])
-            raise ValueError(f"Préréglage inconnu : {preset}. Valeurs permises : {allowed}.")
+        _check_choice("preset", preset, PRESET_NAMES)
         spec = {"name": preset, **cfg["presets"][preset]}
     elif isinstance(preset, Mapping):
+        if preset.get("name") in PRESET_NAMES:
+            raise ValueError(
+                f"Un dictionnaire ne peut pas s'appeler {preset['name']} : ce nom est celui d'un "
+                "préréglage de POST /train."
+            )
         spec = {**cfg["reference"], **preset}
         spec.setdefault("name", "custom")
     else:
         raise ValueError("preset doit être un nom de préréglage ou un dictionnaire.")
+    unknown = sorted(set(spec) - set(PRESET_KEYS))
+    if unknown:
+        raise ValueError(
+            f"Clés inconnues dans le préréglage : {', '.join(unknown)}. "
+            f"Clés permises : {', '.join(PRESET_KEYS)}."
+        )
 
     spec["model_params"] = dict(spec.get("model_params") or {})
     spec.setdefault("sample_size", None)

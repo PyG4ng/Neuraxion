@@ -21,8 +21,10 @@ def clean(df: pd.DataFrame, *, cfg: Mapping[str, Any] | None = None) -> pd.DataF
     Comportement prévu (M1). La colonne target est construite à partir de loan_status
     selon la section target du protocole, et les lignes aux autres statuts sont écartées.
     Les valeurs impossibles deviennent manquantes (revenu nul ou négatif, dti négatif, etc.)
-    et les doublons sont retirés. Les variables dérivées du contrat sont ajoutées, comme
-    l'ancienneté du crédit en mois. issue_d devient une date et les types suivent le contrat.
+    et les doublons sont retirés. issue_d devient une date et les types suivent le contrat.
+    Aucune variable d'entrée n'est construite ici : les variables dérivées (V2, comme
+    l'ancienneté du crédit) sont calculées dans le pipeline de build_pipeline(), sinon
+    elles manqueraient à /predict.
     Le DataFrame reçu n'est jamais modifié.
 
     Corps factice (C2) : copie de df, à laquelle on ajoute seulement la cible quand

@@ -4,6 +4,14 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from src.training import load_config
+
+
+@pytest.fixture
+def cfg() -> dict:
+    """Protocole du dépôt (config/training.yaml)."""
+    return load_config()
+
 
 @pytest.fixture
 def petits_prets() -> pd.DataFrame:

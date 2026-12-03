@@ -16,15 +16,9 @@ from src.training import (
     choose_decision_threshold,
     comparison_tags,
     evaluate,
-    load_config,
     resolve_preset,
     run_pipeline,
 )
-
-
-@pytest.fixture
-def cfg() -> dict:
-    return load_config()
 
 
 @pytest.fixture

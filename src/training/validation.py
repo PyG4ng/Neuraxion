@@ -36,7 +36,7 @@ def evaluate(
         roc_auc : ROC-AUC, la métrique de promotion ;
         pr_auc : aire sous la courbe précision-rappel (average precision) ;
         brier : score de Brier, plus il est bas, mieux c'est ;
-        precision : part de vrais défauts parmi les prêts refusés ;
+        precision : part de vrais défauts parmi les prêts refusés, 0 si aucun prêt n'est refusé ;
         recall : part des défauts qui sont refusés ;
         acceptance_rate : part des prêts acceptés ;
         realized_profit : somme de profit sur les prêts acceptés, NaN si profit vaut None.
@@ -91,6 +91,14 @@ def choose_decision_threshold(
 
     Renvoie
         Le seuil de décision retenu, entre 0 et 1.
+
+    Lève
+        ValueError si profit vaut None (colonnes total_pymnt ou funded_amnt absentes).
     """
+    if profit is None:
+        raise ValueError(
+            "Le seuil de décision se choisit sur le profit réalisé : il faut les colonnes "
+            "total_pymnt et funded_amnt (section business du protocole)."
+        )
     logger.warning("choose_decision_threshold : corps factice (C2), remplacé par M2.")
     return 0.5

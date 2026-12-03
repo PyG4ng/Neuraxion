@@ -12,6 +12,7 @@ seed: 42
 
 # Prêts étudiés : 36 mois, accordés de juin 2007 à décembre 2015, avec un statut terminé.
 # Les statuts terminés sont ceux de target.positive et target.negative.
+# La table d'entraînement PostgreSQL s'arrête avant split.test.start : 2015 n'y entre jamais.
 scope:
   term_months: 36
   issue_d_start: "2007-06-01"

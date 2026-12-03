@@ -27,8 +27,9 @@ logger = logging.getLogger(__name__)
 _FAKE_ROC_AUC = {"faible": 0.50}
 _FAKE_ROC_AUC_OTHERS = 0.90
 
-# Corps factice : colonnes interdites comme variables (hypothèse H3 du plan), utilisées
-# seulement quand aucun contrat n'est disponible.
+# Colonnes qui ne sont jamais des variables d'entrée, en plus de celles du protocole (cible,
+# loan_status, issue_d, funded_amnt, total_pymnt) : le grade et le taux (hypothèse H3 du plan),
+# et deux colonnes qui en découlent ou ne sont pas connues à la demande.
 _FORBIDDEN = ("grade", "sub_grade", "int_rate", "installment", "funded_amnt_inv")
 
 
@@ -157,7 +158,7 @@ def run_pipeline(
         train = train.sample(n=spec["sample_size"], random_state=cfg["seed"])
 
     features = _input_columns(contract, spec, data, cfg)
-    model = build_pipeline(spec, contract, cfg=cfg)
+    model = build_pipeline(preset, contract, cfg=cfg)
     model.fit(train[features], _labels(train, cfg))
     proba = _default_probability(model, valid[features])
     y_valid = _labels(valid, cfg)
@@ -186,6 +187,8 @@ def run_pipeline(
         "n_valid": len(valid),
         "decision_threshold": float(threshold),
         "contract_version": contract_version,
+        # Corps factice : marque les runs faits avant M2 dans MLflow. M2 retire cette clé.
+        "stub": True,
     }
     example_source = valid if len(valid) else train
     return PipelineResult(
@@ -239,22 +242,42 @@ def _input_columns(
 ) -> list[str]:
     """Colonnes d'entrée du modèle : features du préréglage, sinon variables du contrat.
 
-    Corps factice : seules les colonnes présentes dans data sont gardées. Sans contrat, on
-    prend les colonnes numériques qui ne sont ni la cible, ni la date, ni l'évaluation métier,
-    ni une colonne interdite.
+    Une colonne réservée (voir _reserved_columns) ou absente de data est refusée. Corps
+    factice : sans contrat ni features, on prend les colonnes numériques non réservées.
+
+    Lève
+        ValueError si une colonne demandée est réservée ou absente, ou s'il ne reste aucune
+        variable.
     """
-    names = spec["features"] or _contract_feature_names(contract)
-    if not names:
-        reserved = {
-            cfg["target"]["column"],
-            cfg["target"]["source"],
-            cfg["split"]["date_column"],
-            cfg["business"]["amount_column"],
-            cfg["business"]["paid_column"],
-            *_FORBIDDEN,
-        }
+    reserved = _reserved_columns(cfg)
+    names = list(spec["features"] or _contract_feature_names(contract))
+    if names:
+        refused = [c for c in names if c in reserved]
+        if refused:
+            raise ValueError(
+                f"Colonnes interdites comme variables d'entrée : {', '.join(refused)} "
+                "(cible, date, évaluation métier ou hypothèse H3)."
+            )
+        missing = [c for c in names if c not in data.columns]
+        if missing:
+            raise ValueError(f"Variables absentes des données : {', '.join(missing)}.")
+    else:
         names = [c for c in data.select_dtypes("number").columns if c not in reserved]
-    return [c for c in names if c in data.columns]
+    if not names:
+        raise ValueError("Aucune variable d'entrée : vérifiez le contrat ou les features du préréglage.")
+    return names
+
+
+def _reserved_columns(cfg: Mapping[str, Any]) -> set[str]:
+    """Colonnes qui ne sont jamais des variables d'entrée : cible, date, évaluation métier, H3."""
+    return {
+        cfg["target"]["column"],
+        cfg["target"]["source"],
+        cfg["split"]["date_column"],
+        cfg["business"]["amount_column"],
+        cfg["business"]["paid_column"],
+        *_FORBIDDEN,
+    }
 
 
 def _contract_feature_names(contract: Mapping[str, Any]) -> list[str]:
