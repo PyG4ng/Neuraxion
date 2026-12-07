@@ -293,6 +293,7 @@ def test_doc_schema_example_is_produced_by_the_request_factory():
 def test_doc_predict_request_is_valid_for_the_delivered_contract():
     (block,) = REQUEST_PATTERN.findall(DOC_PATH.read_text(encoding="utf-8"))
     schemas.build_request_model(_doc_contract()).model_validate_json(block)
+    assert json.loads(block) == json.loads((CONTRACTS / "examples.json").read_text(encoding="utf-8"))["moyen"]
 
 
 def test_predict_response_requires_a_timezone():

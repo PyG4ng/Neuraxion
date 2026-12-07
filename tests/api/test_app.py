@@ -662,8 +662,9 @@ def test_too_large_body_announced_in_the_header_is_logged_without_the_raw_path(c
     """Refusé avant le routage : le modèle de route est inconnu, et le chemin brut n'est pas recopié."""
     big = {**VALID, "padding": "x" * (70 * 1024)}
     with caplog.at_level(logging.INFO, logger="neuraxion"):
+        assert client.post("/predict", json=big).status_code == 413
         assert client.post("/predict/secret-dans-le-chemin", json=big).status_code == 413
-    assert "POST <route inconnue> -> 413" in caplog.text
+    assert caplog.text.count("POST <route inconnue> -> 413") == 2
     assert "secret-dans-le-chemin" not in caplog.text
 
 
