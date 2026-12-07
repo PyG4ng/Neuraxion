@@ -658,6 +658,15 @@ def test_too_large_body_is_refused_with_413(client):
     assert response.json()["code"] == "PAYLOAD_TOO_LARGE"
 
 
+def test_too_large_body_announced_in_the_header_is_logged_without_the_raw_path(client, caplog):
+    """Refusé avant le routage : le modèle de route est inconnu, et le chemin brut n'est pas recopié."""
+    big = {**VALID, "padding": "x" * (70 * 1024)}
+    with caplog.at_level(logging.INFO, logger="neuraxion"):
+        assert client.post("/predict/secret-dans-le-chemin", json=big).status_code == 413
+    assert "POST <route inconnue> -> 413" in caplog.text
+    assert "secret-dans-le-chemin" not in caplog.text
+
+
 def test_too_large_chunked_body_is_refused_with_413(client):
     def chunks():
         yield b'{"padding": "'
