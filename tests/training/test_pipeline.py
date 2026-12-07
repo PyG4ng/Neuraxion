@@ -9,7 +9,7 @@ import pytest
 from sklearn.dummy import DummyClassifier
 from sklearn.pipeline import Pipeline
 
-from src.training import run_pipeline
+from src.training import build_pipeline, resolve_preset, run_pipeline
 from src.training.pipeline import _default_probability, _profit
 
 
@@ -24,12 +24,15 @@ def test_le_tirage_ne_touche_que_l_entrainement(cfg, petits_prets, petit_contrat
 
 @pytest.mark.parametrize(
     "interdite",
-    ["target", "loan_status", "issue_d", "funded_amnt", "total_pymnt", "grade", "int_rate"],
+    ["target", "loan_status", "issue_d", "funded_amnt", "total_pymnt", "grade", "sub_grade",
+     "int_rate", "installment", "funded_amnt_inv"],
 )
 def test_une_colonne_reservee_n_entre_jamais_dans_le_modele(
     cfg, petits_prets, petit_contrat, interdite
 ):
-    prets = petits_prets.assign(grade="B", int_rate=12.5)
+    prets = petits_prets.assign(
+        grade="B", sub_grade="B2", int_rate=12.5, installment=350.0, funded_amnt_inv=10_000.0
+    )
     contrat = {
         **petit_contrat,
         "features": [*petit_contrat["features"], {"name": interdite, "type": "numeric"}],
@@ -59,3 +62,27 @@ def test_la_probabilite_de_defaut_est_celle_de_la_classe_1():
     X = pd.DataFrame({"x": [0.0, 1.0, 2.0, 3.0]})
     modele = Pipeline([("model", DummyClassifier(strategy="prior"))]).fit(X, [0, 0, 0, 1])
     assert _default_probability(modele, X).tolist() == pytest.approx([0.25] * 4)
+
+
+def test_le_contrat_est_controle_meme_avec_les_features_d_un_prereglage(
+    cfg, petits_prets, petit_contrat
+):
+    contrat = {
+        **petit_contrat,
+        "features": [*petit_contrat["features"], {"name": "grade", "type": "categorical"}],
+    }
+    with pytest.raises(ValueError, match="interdites comme variables d'entrée : grade "):
+        run_pipeline(petits_prets.assign(grade="B"), "faible", cfg=cfg, contract=contrat)
+
+
+def test_une_feature_hors_du_contrat_est_refusee(cfg, petits_prets, petit_contrat):
+    prets = petits_prets.assign(recoveries=0.0)
+    with pytest.raises(ValueError, match="hors du contrat de données : recoveries"):
+        run_pipeline(prets, {"features": ["loan_amnt", "recoveries"]}, cfg=cfg, contract=petit_contrat)
+
+
+@pytest.mark.parametrize("nom", ["default", "rapide", "faible"])
+def test_un_prereglage_resolu_se_repasse_tel_quel(cfg, petits_prets, petit_contrat, nom):
+    spec = resolve_preset(nom, cfg)
+    assert build_pipeline(spec, petit_contrat, cfg=cfg).steps[-1][0] == "model"
+    assert run_pipeline(petits_prets, spec, cfg=cfg, contract=petit_contrat).preset == nom

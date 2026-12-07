@@ -151,6 +151,8 @@ def run_pipeline(
         contract = _contract_or_empty()
     if df is None:
         df = _fake_loans(cfg["seed"])
+    # Contrôle fait avant clean() : il ne dépend que du préréglage et du contrat.
+    _check_requested_columns(spec, contract, cfg)
 
     data = clean(df, cfg=cfg)
     train, valid = temporal_split(data, cfg)
@@ -158,7 +160,7 @@ def run_pipeline(
         train = train.sample(n=spec["sample_size"], random_state=cfg["seed"])
 
     features = _input_columns(contract, spec, data, cfg)
-    model = build_pipeline(preset, contract, cfg=cfg)
+    model = build_pipeline(spec, contract, cfg=cfg)
     model.fit(train[features], _labels(train, cfg))
     proba = _default_probability(model, valid[features])
     y_valid = _labels(valid, cfg)
@@ -242,30 +244,55 @@ def _input_columns(
 ) -> list[str]:
     """Colonnes d'entrée du modèle : features du préréglage, sinon variables du contrat.
 
-    Une colonne réservée (voir _reserved_columns) ou absente de data est refusée. Corps
-    factice : sans contrat ni features, on prend les colonnes numériques non réservées.
+    Les colonnes réservées et les variables hors du contrat sont déjà refusées par
+    _check_requested_columns(), avant clean(). Une colonne absente de data est refusée ici.
+    Corps factice : sans contrat ni features, on prend les colonnes numériques non réservées.
 
     Lève
-        ValueError si une colonne demandée est réservée ou absente, ou s'il ne reste aucune
-        variable.
+        ValueError si une colonne demandée est absente, ou s'il ne reste aucune variable.
     """
-    reserved = _reserved_columns(cfg)
     names = list(spec["features"] or _contract_feature_names(contract))
     if names:
-        refused = [c for c in names if c in reserved]
-        if refused:
-            raise ValueError(
-                f"Colonnes interdites comme variables d'entrée : {', '.join(refused)} "
-                "(cible, date, évaluation métier ou hypothèse H3)."
-            )
         missing = [c for c in names if c not in data.columns]
         if missing:
             raise ValueError(f"Variables absentes des données : {', '.join(missing)}.")
     else:
+        reserved = _reserved_columns(cfg)
         names = [c for c in data.select_dtypes("number").columns if c not in reserved]
     if not names:
         raise ValueError("Aucune variable d'entrée : vérifiez le contrat ou les features du préréglage.")
     return names
+
+
+def _check_requested_columns(
+    spec: Mapping[str, Any], contract: Mapping[str, Any], cfg: Mapping[str, Any]
+) -> None:
+    """Contrôle les variables demandées par le contrat et par le préréglage.
+
+    Une colonne réservée (voir _reserved_columns) est refusée dans le contrat comme dans les
+    features, quel que soit le préréglage. Quand le contrat liste des variables, les features
+    doivent en faire partie : /predict ne reçoit que les variables du contrat, et une colonne
+    connue seulement après l'octroi (recoveries, par exemple) n'entre pas dans le modèle. Sans
+    contrat (avant C1), ce second contrôle est sauté.
+
+    Lève
+        ValueError si une colonne réservée est demandée, ou si une feature est hors du contrat.
+    """
+    contract_names = _contract_feature_names(contract)
+    features = list(spec["features"] or [])
+    reserved = _reserved_columns(cfg)
+    refused = [c for c in dict.fromkeys([*contract_names, *features]) if c in reserved]
+    if refused:
+        raise ValueError(
+            f"Colonnes interdites comme variables d'entrée : {', '.join(refused)} "
+            "(cible, date, évaluation métier ou hypothèse H3)."
+        )
+    outside = [c for c in features if contract_names and c not in contract_names]
+    if outside:
+        raise ValueError(
+            f"Variables hors du contrat de données : {', '.join(outside)}. "
+            "/predict ne reçoit que les variables du contrat."
+        )
 
 
 def _reserved_columns(cfg: Mapping[str, Any]) -> set[str]:

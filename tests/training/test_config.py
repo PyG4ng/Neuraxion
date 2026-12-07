@@ -32,9 +32,10 @@ def test_load_config_refuse_un_prereglage_manquant(tmp_path, cfg):
         load_config(ecrire(tmp_path, sans_faible))
 
 
-def test_load_config_refuse_une_metrique_que_evaluate_ne_calcule_pas(tmp_path, cfg):
-    mauvaise = {**cfg, "promotion": {**cfg["promotion"], "metric": "accuracy"}}
-    with pytest.raises(ValueError, match="accuracy"):
+@pytest.mark.parametrize("metrique", ["accuracy", "acceptance_rate"])
+def test_load_config_refuse_une_metrique_de_promotion_autre_que_roc_auc(tmp_path, cfg, metrique):
+    mauvaise = {**cfg, "promotion": {**cfg["promotion"], "metric": metrique}}
+    with pytest.raises(ValueError, match=metrique):
         load_config(ecrire(tmp_path, mauvaise))
 
 
@@ -49,6 +50,12 @@ def test_load_config_refuse_un_fichier_qui_n_est_pas_un_dictionnaire(tmp_path):
 def test_resolve_preset_reprend_le_prereglage_du_protocole(cfg, nom):
     attendu = {"name": nom, "model_params": {}, "features": None, **cfg["presets"][nom]}
     assert resolve_preset(nom, cfg) == attendu
+
+
+@pytest.mark.parametrize("nom", ["default", "rapide", "faible"])
+def test_resolve_preset_accepte_un_prereglage_deja_resolu(cfg, nom):
+    spec = resolve_preset(nom, cfg)
+    assert resolve_preset(spec, cfg) == spec
 
 
 def test_resolve_preset_applique_un_dictionnaire_par_dessus_la_reference(cfg):
@@ -71,9 +78,11 @@ def test_resolve_preset_applique_un_dictionnaire_par_dessus_la_reference(cfg):
         {"modele": "hist_gradient_boosting"},
         {"name": "faible"},
         {"name": "default", "model": "random_forest"},
+        {"name": "rapide", "sample_size": 10},
         {"features": "loan_amnt"},
         {"sample_size": True},
         {"sample_size": 1.5},
+        {"sample_size": -5},
     ],
 )
 def test_resolve_preset_refuse_les_cles_et_les_noms_non_permis(cfg, preset):

@@ -10,8 +10,6 @@ from typing import Any
 
 import yaml
 
-from .validation import METRIC_KEYS
-
 # Racine du dépôt : src/training/config.py, puis src/training, puis src, puis la racine.
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CONFIG_PATH = REPO_ROOT / "config" / "training.yaml"
@@ -24,6 +22,9 @@ TRANSFORMATIONS = ("T1", "T2")
 # Clés permises dans un préréglage. Une autre clé (faute de frappe) est refusée, sinon le run
 # tournerait avec la référence tout en étant étiqueté comme une variante.
 PRESET_KEYS = ("name", "model", "model_params", "variables", "transformation", "sample_size", "features")
+# Seule métrique de promotion du protocole (docs/protocole_validation.md). Une autre clé de
+# evaluate(), comme acceptance_rate, changerait le sens de la promotion sans erreur.
+PROMOTION_METRICS = ("roc_auc",)
 
 _REQUIRED_KEYS = (
     "protocol_version",
@@ -52,7 +53,7 @@ def load_config(path: str | Path | None = None) -> dict[str, Any]:
     Lève
         FileNotFoundError si le fichier n'existe pas.
         ValueError s'il manque une clé obligatoire, une partie du découpage ou un préréglage,
-        ou si la métrique de promotion n'est pas calculée par evaluate().
+        ou si la métrique de promotion n'est pas roc_auc.
     """
     path = CONFIG_PATH if path is None else Path(path)
     with path.open(encoding="utf-8") as f:
@@ -67,10 +68,10 @@ def load_config(path: str | Path | None = None) -> dict[str, Any]:
     if missing:
         raise ValueError(f"{path} : clés manquantes : {', '.join(missing)}.")
     metric = (cfg["promotion"] or {}).get("metric")
-    if metric not in METRIC_KEYS:
+    if metric not in PROMOTION_METRICS:
         raise ValueError(
-            f"{path} : promotion.metric = {metric!r} n'est pas calculée par evaluate(). "
-            f"Valeurs permises : {', '.join(METRIC_KEYS)}."
+            f"{path} : promotion.metric = {metric!r} n'est pas permis. "
+            f"Valeurs permises : {', '.join(PROMOTION_METRICS)}."
         )
     return cfg
 
@@ -104,8 +105,9 @@ def resolve_preset(
         preset : nom d'un préréglage de POST /train (default, rapide ou faible), ou
             dictionnaire des seuls changements à appliquer à la configuration de référence
             (section reference), par exemple {"model": "hist_gradient_boosting"} dans un
-            notebook de comparaison. Un dictionnaire peut porter son propre name, sauf
-            default, rapide ou faible.
+            notebook de comparaison. Un dictionnaire peut porter son propre name. S'il prend
+            celui d'un préréglage (default, rapide ou faible), son contenu doit être exactement
+            celui du préréglage : le résultat de resolve_preset() se repasse ainsi tel quel.
         cfg : protocole déjà chargé. Par défaut, load_config().
 
     Renvoie
@@ -114,19 +116,14 @@ def resolve_preset(
         toutes les variables du contrat).
 
     Lève
-        ValueError pour un préréglage inconnu, une clé hors de PRESET_KEYS ou une valeur non
-        permise.
+        ValueError pour un préréglage inconnu, une clé hors de PRESET_KEYS, une valeur non
+        permise, ou un dictionnaire qui prend le nom d'un préréglage sans en avoir le contenu.
     """
     cfg = load_config() if cfg is None else cfg
     if isinstance(preset, str):
         _check_choice("preset", preset, PRESET_NAMES)
         spec = {"name": preset, **cfg["presets"][preset]}
     elif isinstance(preset, Mapping):
-        if preset.get("name") in PRESET_NAMES:
-            raise ValueError(
-                f"Un dictionnaire ne peut pas s'appeler {preset['name']} : ce nom est celui d'un "
-                "préréglage de POST /train."
-            )
         spec = {**cfg["reference"], **preset}
         spec.setdefault("name", "custom")
     else:
@@ -153,6 +150,14 @@ def resolve_preset(
         if isinstance(features, str) or not all(isinstance(name, str) for name in features):
             raise ValueError("features doit être une liste de noms de colonnes, ou null.")
         spec["features"] = list(features)
+
+    # Un run ne doit pas être étiqueté rapide (ou default, ou faible) sans en être un.
+    if not isinstance(preset, str) and spec["name"] in PRESET_NAMES:
+        if spec != resolve_preset(spec["name"], cfg):
+            raise ValueError(
+                f"Un dictionnaire ne peut s'appeler {spec['name']} que s'il reprend exactement ce "
+                "préréglage de POST /train. Retirez name ou choisissez un autre nom."
+            )
     return spec
 
 
