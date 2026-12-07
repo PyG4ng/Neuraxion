@@ -668,15 +668,17 @@ def test_too_large_body_announced_in_the_header_is_logged_without_the_raw_path(c
     assert "secret-dans-le-chemin" not in caplog.text
 
 
-def test_too_large_chunked_body_is_refused_with_413(client):
+def test_too_large_chunked_body_is_refused_with_413(client, caplog):
     def chunks():
         yield b'{"padding": "'
         for _ in range(80):
             yield b"x" * 1024
         yield b'"}'
 
-    response = client.post("/predict", content=chunks(), headers={"content-type": "application/json"})
+    with caplog.at_level(logging.INFO, logger="neuraxion"):
+        response = client.post("/predict", content=chunks(), headers={"content-type": "application/json"})
     assert response.status_code == 413
+    assert caplog.text.count("POST /predict -> 413") == 1
 
 
 def test_field_errors_are_capped(client):
