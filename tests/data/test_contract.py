@@ -35,7 +35,7 @@ def value_errors(feature: dict[str, Any], value: Any) -> list[str]:
             return [f"{name} : {value!r} n'est pas un texte"]
     elif isinstance(value, bool) or not isinstance(value, int | float):
         return [f"{name} : {value!r} n'est pas un nombre"]
-    elif kind == "integer" and value != int(value):
+    elif kind == "integer" and not isinstance(value, int):
         return [f"{name} : {value!r} n'est pas entier"]
     errors = []
     if feature.get("allowed") is not None and value not in feature["allowed"]:
@@ -82,6 +82,12 @@ def test_each_feature_example_respects_its_own_rules(contract):
         assert value_errors(feature, feature["example"]) == []
 
 
+def test_integer_feature_rejects_integral_float(features):
+    feature = features["open_acc"]
+    assert value_errors(feature, 10) == []
+    assert value_errors(feature, 10.0)
+
+
 def test_no_forbidden_or_service_column_is_a_feature(contract, features):
     forbidden = {col for group in contract["forbidden_columns"].values() for col in group}
     assert {"grade", "sub_grade", "int_rate", "installment", "funded_amnt_inv"} <= forbidden
@@ -99,6 +105,7 @@ def test_loan_term_is_not_a_feature_and_scope_is_36_months(contract, features):
 
 def test_target_statuses_are_disjoint(contract):
     target = contract["target"]
+    assert target["column"] == "target"
     assert target["source"] == "loan_status"
     assert target["positive"] and target["negative"]
     assert not set(target["positive"]) & set(target["negative"])
@@ -134,6 +141,7 @@ def test_synthetic_rows_carry_target_date_and_evaluation_columns(loans, contract
     scope, target = contract["scope"], contract["target"]
     assert list(loans.columns) == [*features, "issue_d", "loan_status", "funded_amnt", "total_pymnt"]
     assert loans["issue_d"].between(scope["issue_d_start"], scope["issue_d_end"]).all()
+    assert (loans["issue_d"] < "2015-01-01").all()
     assert loans["loan_status"].isin(target["positive"] + target["negative"]).all()
     default_rate = loans["loan_status"].isin(target["positive"]).mean()
     assert 0.05 < default_rate < 0.35
@@ -154,6 +162,7 @@ def test_same_seed_gives_same_rows_and_other_seed_differs(contract, loans):
 def test_generator_follows_a_changed_contract(contract):
     changed = {
         **contract,
+        "scope": {**contract["scope"], "issue_d_end": "2013-12-31"},
         "features": [
             {"name": "fico_range_low", "type": "integer", "min": 700, "max": 720, "label": "x", "example": 710},
             {"name": "nouvelle", "type": "categorical", "allowed": ["a", "b"], "label": "x", "example": "a"},
@@ -162,3 +171,4 @@ def test_generator_follows_a_changed_contract(contract):
     loans = make_synthetic_loans(200, seed=1, contract=changed)
     assert loans["fico_range_low"].between(700, 720).all()
     assert set(loans["nouvelle"]) <= {"a", "b"}
+    assert (loans["issue_d"] <= "2013-12-31").all()

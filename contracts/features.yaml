@@ -23,7 +23,7 @@ scope:
 
 # Cible construite à partir de loan_status. Les autres statuts sont écartés.
 target:
-  name: target
+  column: target
   source: loan_status
   positive: # 1 : le prêt n'a pas été remboursé
     - Charged Off

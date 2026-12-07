@@ -21,6 +21,9 @@ CONTRACT_PATH = REPO_ROOT / "contracts" / "features.yaml"
 # Part de valeurs manquantes d'une variable facultative (required: false).
 MISSING_RATE = 0.05
 
+# 2015 est réservé au test final et exclu du repli d'entraînement.
+TRAINING_END = "2014-12-31"
+
 Generator = Callable[[np.random.Generator, int], np.ndarray]
 
 
@@ -143,7 +146,7 @@ def make_synthetic_loans(
 
     Renvoie
         Un DataFrame avec les variables du contrat, dans l'ordre du contrat, puis issue_d
-        (premier jour du mois, dans le périmètre), loan_status (un statut terminé),
+        (premier jour du mois, dans le périmètre et avant 2015), loan_status (un statut terminé),
         funded_amnt et total_pymnt. Les variables facultatives ont quelques manquants ;
         les autres n'en ont aucun. Les entiers sont de type Int64.
     """
@@ -157,9 +160,8 @@ def make_synthetic_loans(
         df["total_acc"] = np.maximum(df["total_acc"], df["open_acc"])
 
     scope = contract.get("scope", {})
-    months = pd.date_range(
-        scope.get("issue_d_start", "2007-06-01"), scope.get("issue_d_end", "2015-12-31"), freq="MS"
-    )
+    end = min(pd.Timestamp(scope.get("issue_d_end", TRAINING_END)), pd.Timestamp(TRAINING_END))
+    months = pd.date_range(scope.get("issue_d_start", "2007-06-01"), end, freq="MS")
     # Le volume de prêts croît avec le temps, comme sur LendingClub.
     weights = np.exp(0.04 * np.arange(len(months)))
     df["issue_d"] = rng.choice(months.to_numpy(), size=n, p=weights / weights.sum())
