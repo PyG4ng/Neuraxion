@@ -1390,6 +1390,8 @@ def test_object_output_made_of_reals_is_converted(make_app, database, monkeypatc
         np.array([[0.6, 0.4j]], dtype=object),
         np.array([[0.6, Decimal("NaN")]], dtype=object),
         np.array([[0.6, Decimal("1e400")]], dtype=object),
+        [[0.0, True]],
+        [[0.6, np.bool_(True)]],
     ],
 )
 def test_object_output_with_a_non_real_value_is_refused(make_app, database, monkeypatch, output):

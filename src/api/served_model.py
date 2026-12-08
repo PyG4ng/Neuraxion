@@ -145,7 +145,9 @@ class ServedChampion:
         except Exception as error:  # noqa: BLE001 - seul le type est gardé, jamais le message
             raise ModelFailure(error_type_name(error)) from None
         try:
-            scores = np.asarray(raw)
+            # Hors tableau NumPy (liste, DataFrame...), lecture en object : sinon np.asarray
+            # convertirait sans bruit un booléen Python en 1.0 avant le contrôle des réels.
+            scores = raw if isinstance(raw, np.ndarray) else np.asarray(raw, dtype=object)
         except Exception:  # noqa: BLE001 - sortie que numpy ne sait pas lire
             raise ModelOutputError(OUTPUT_NOT_REAL) from None
         if scores.shape != (1, 2):
