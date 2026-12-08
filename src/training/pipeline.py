@@ -135,7 +135,8 @@ def run_pipeline(
     Renvoie
         Un PipelineResult.
 
-    Corps factice (C2). Le vrai enchaînement, avec les corps factices des autres fonctions.
+    Corps factice (C2). Le vrai enchaînement, avec clean() et temporal_split() réels (M1) et
+    les corps factices des autres fonctions.
     La ROC-AUC annoncée est fixe : 0,90 pour default, rapide et les dictionnaires, 0,50 pour
     faible. Sans contrat (fichier absent), les colonnes numériques qui ne sont ni la cible, ni
     la date, ni l'évaluation métier, ni interdites servent de variables. Un contrat présent
@@ -155,10 +156,12 @@ def run_pipeline(
         contract = _contract_or_empty()
     if df is None:
         df = _fake_loans(cfg["seed"])
-    # Contrôle fait avant clean() : il ne dépend que du préréglage et du contrat.
+    # Contrôle fait avant clean() : il ne dépend que du préréglage et du contrat. Fait après,
+    # une colonne réservée typée par le contrat (issue_d en nombre, par exemple) fausserait le
+    # nettoyage et cacherait la vraie erreur.
     _check_requested_columns(spec, contract, cfg)
 
-    data = clean(df, cfg=cfg)
+    data = clean(df, cfg=cfg, contract=contract)
     train, valid = temporal_split(data, cfg)
     if spec["sample_size"] is not None and len(train) > spec["sample_size"]:
         train = train.sample(n=spec["sample_size"], random_state=cfg["seed"])

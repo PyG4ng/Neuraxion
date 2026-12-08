@@ -37,9 +37,12 @@ def test_une_colonne_reservee_n_entre_jamais_dans_le_modele(
         **petit_contrat,
         "features": [*petit_contrat["features"], {"name": interdite, "type": "numeric"}],
     }
-    with pytest.raises(ValueError, match=interdite):
+    # Le message exact est vérifié : une autre erreur qui citerait la colonne (par exemple
+    # celle de temporal_split sur issue_d) ne doit pas faire passer le test.
+    message = f"interdites comme variables d'entrée : {interdite} "
+    with pytest.raises(ValueError, match=message):
         run_pipeline(prets, "default", cfg=cfg, contract=contrat)
-    with pytest.raises(ValueError, match=interdite):
+    with pytest.raises(ValueError, match=message):
         run_pipeline(prets, {"features": ["loan_amnt", interdite]}, cfg=cfg, contract=petit_contrat)
 
 
