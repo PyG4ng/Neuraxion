@@ -158,7 +158,9 @@ class ServedChampion:
             raw = self.model.predict_proba(frame)
         except Exception as error:  # noqa: BLE001 - seul le type est gardé, jamais le message
             raise ModelFailure(error_type_name(error)) from None
-        if isinstance(raw, np.ma.MaskedArray):
+        if isinstance(raw, np.ma.MaskedArray) or (
+            isinstance(raw, list | tuple) and any(isinstance(row, np.ma.MaskedArray) for row in raw)
+        ):
             # np.all ignorerait les cases masquées : une seule probabilité validerait la ligne.
             raise ModelOutputError(OUTPUT_NOT_REAL)
         try:
