@@ -100,6 +100,22 @@ def test_le_contrat_est_controle_meme_avec_les_features_d_un_prereglage(
         run_pipeline(petits_prets.assign(grade="B"), "faible", cfg=cfg, contract=contrat)
 
 
+@pytest.mark.parametrize(
+    "contrat",
+    [
+        {"version": "test", "features": ["loan_amnt", "annual_inc", "dti", "home_ownership"]},
+        {"version": "test", "features": []},
+        {"version": "test"},
+    ],
+)
+@pytest.mark.parametrize("preset", ["default", {"features": ["loan_amnt", "recoveries"]}])
+def test_un_contrat_present_sans_variable_lisible_est_refuse(cfg, petits_prets, contrat, preset):
+    # Pris pour un contrat absent, il laisserait entrer recoveries (connue après l'octroi).
+    prets = petits_prets.assign(recoveries=0.0)
+    with pytest.raises(ValueError, match="Contrat de données sans variable"):
+        run_pipeline(prets, preset, cfg=cfg, contract=contrat)
+
+
 def test_une_feature_hors_du_contrat_est_refusee(cfg, petits_prets, petit_contrat):
     prets = petits_prets.assign(recoveries=0.0)
     with pytest.raises(ValueError, match="hors du contrat de données : recoveries"):

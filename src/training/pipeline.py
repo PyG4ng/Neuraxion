@@ -28,7 +28,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, StandardScaler
 
 from .cleaning import CATEGORICAL_TYPES, NUMERIC_TYPES, clean
-from .config import load_config, load_contract, resolve_preset
+from .config import check_promotion_metric, load_config, load_contract, resolve_preset
 from .split import temporal_split
 from .validation import choose_decision_threshold, evaluate
 
@@ -245,7 +245,8 @@ def run_pipeline(
             tests leurs propres prêts.
         preset : nom d'un préréglage (default, rapide, faible), ou dictionnaire des changements
             appliqués à la configuration de référence (voir resolve_preset()).
-        cfg : protocole déjà chargé. Par défaut, load_config().
+        cfg : protocole déjà chargé. Par défaut, load_config(). Un protocole passé tel quel
+            est contrôlé comme le fichier : promotion.metric doit valoir roc_auc.
         contract : contrat déjà chargé. Par défaut, load_contract(). Il doit lister les
             variables : sans contrat, la fonction n'entraîne pas.
 
@@ -253,16 +254,19 @@ def run_pipeline(
         Un PipelineResult.
 
     Lève
-        ValueError si le contrat ne liste aucune variable, si une colonne réservée est
-        demandée, si une variable est hors du contrat ou absente des données, si un prêt n'a
-        pas la durée du périmètre (colonne term), si les colonnes de profit manquent, ou si
-        l'entraînement ou la validation n'a qu'une classe. clean() et temporal_split() ont
-        leurs propres erreurs (prêt daté de 2015 ou après, période vide).
+        ValueError si promotion.metric n'est pas roc_auc, si le contrat ne liste aucune
+        variable, si une colonne réservée est demandée, si une variable est hors du contrat
+        ou absente des données, si un prêt n'a pas la durée du périmètre (colonne term), si
+        les colonnes de profit manquent, ou si l'entraînement ou la validation n'a qu'une
+        classe. clean() et temporal_split() ont leurs propres erreurs (prêt daté de 2015 ou
+        après, période vide).
         RuntimeError si df vaut None alors que read_training_frame() (D1) n'existe pas encore.
         FileNotFoundError si contract vaut None alors que contracts/features.yaml n'existe pas.
     """
     started = time.perf_counter()
     cfg = load_config() if cfg is None else cfg
+    # load_config() contrôle le fichier, mais pas un protocole passé tel quel (notebook).
+    check_promotion_metric(cfg, source="protocole passé à run_pipeline()")
     spec = resolve_preset(preset, cfg)
     if contract is None:
         contract = load_contract()

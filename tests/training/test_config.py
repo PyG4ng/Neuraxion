@@ -3,7 +3,7 @@
 import pytest
 import yaml
 
-from src.training import load_config, resolve_preset
+from src.training import load_config, resolve_preset, run_pipeline
 
 
 def ecrire(tmp_path, contenu):
@@ -37,6 +37,16 @@ def test_load_config_refuse_une_metrique_de_promotion_autre_que_roc_auc(tmp_path
     mauvaise = {**cfg, "promotion": {**cfg["promotion"], "metric": metrique}}
     with pytest.raises(ValueError, match=metrique):
         load_config(ecrire(tmp_path, mauvaise))
+
+
+@pytest.mark.parametrize("metrique", ["accuracy", "acceptance_rate"])
+def test_run_pipeline_refuse_un_protocole_passe_avec_une_autre_metrique(
+    cfg, petits_prets, petit_contrat, metrique
+):
+    # Un notebook peut passer son propre protocole, sans passer par load_config().
+    mauvais = {**cfg, "promotion": {**cfg["promotion"], "metric": metrique}}
+    with pytest.raises(ValueError, match=f"promotion.metric = '{metrique}'"):
+        run_pipeline(petits_prets, "default", cfg=mauvais, contract=petit_contrat)
 
 
 def test_load_config_refuse_un_fichier_qui_n_est_pas_un_dictionnaire(tmp_path):
@@ -88,6 +98,17 @@ def test_resolve_preset_applique_un_dictionnaire_par_dessus_la_reference(cfg):
 def test_resolve_preset_refuse_les_cles_et_les_noms_non_permis(cfg, preset):
     with pytest.raises(ValueError):
         resolve_preset(preset, cfg)
+
+
+def test_resolve_preset_refuse_une_liste_features_vide(cfg):
+    # null garde toutes les variables du contrat. Une liste vide vient plutôt d'un filtrage
+    # qui n'a rien gardé : elle ne doit pas être prise pour null.
+    assert resolve_preset({"features": None}, cfg)["features"] is None
+    with pytest.raises(ValueError, match="liste vide"):
+        resolve_preset({"features": []}, cfg)
+    faible = {**cfg["presets"]["faible"], "features": []}
+    with pytest.raises(ValueError, match="liste vide"):
+        resolve_preset("faible", {**cfg, "presets": {**cfg["presets"], "faible": faible}})
 
 
 def test_resolve_preset_refuse_une_faute_de_frappe_dans_le_protocole(cfg):

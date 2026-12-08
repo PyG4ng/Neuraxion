@@ -7,7 +7,7 @@ Ils vérifient que l'entraînement s'arrête avant 2015 : un prêt de la périod
 import pandas as pd
 import pytest
 
-from src.training import temporal_split
+from src.training import clean, temporal_split
 
 
 def prets_dates(*dates) -> pd.DataFrame:
@@ -41,6 +41,25 @@ def test_un_pret_de_2015_fait_echouer_le_decoupage(cfg, date_de_test):
 
     with pytest.raises(ValueError, match="2015-01-01"):
         temporal_split(prets, cfg)
+
+
+def test_un_pret_termine_de_2016_fait_echouer_le_decoupage(cfg, petit_contrat):
+    # Son statut est terminé, donc clean() le garde : c'est temporal_split() qui l'arrête.
+    prets = pd.DataFrame(
+        {
+            "loan_amnt": [10_000.0, 8_000.0, 5_000.0],
+            "annual_inc": [55_000.0, 40_000.0, 70_000.0],
+            "loan_status": ["Fully Paid", "Charged Off", "Fully Paid"],
+            "issue_d": ["Jun-2013", "Jun-2014", "Mar-2016"],
+            "funded_amnt": [10_000.0, 8_000.0, 5_000.0],
+            "total_pymnt": [11_800.0, 2_000.0, 5_900.0],
+        }
+    )
+    propres = clean(prets, cfg=cfg, contract=petit_contrat)
+    assert len(propres) == 3
+
+    with pytest.raises(ValueError, match="2015-01-01"):
+        temporal_split(propres, cfg)
 
 
 def test_les_bornes_sont_incluses_et_les_autres_prets_ecartes(cfg):

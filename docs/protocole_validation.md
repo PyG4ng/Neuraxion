@@ -40,7 +40,7 @@ Trois verrous l'en empêchent. Le premier tient à la source des données : POST
 
 ## Métrique et seuil de promotion
 
-La métrique de promotion est la ROC-AUC calculée sur la validation 2014. On peut la lire comme la probabilité qu'un prêt en défaut tiré au hasard reçoive un score de risque plus élevé qu'un prêt remboursé tiré au hasard. Elle vaut 0,5 pour un modèle qui répond au hasard et 1 pour un classement parfait. Elle juge le classement des prêts sans dépendre du seuil de décision, et elle se compare directement au grade de LendingClub. C'est la seule valeur que `load_config()` accepte pour `promotion.metric`.
+La métrique de promotion est la ROC-AUC calculée sur la validation 2014. On peut la lire comme la probabilité qu'un prêt en défaut tiré au hasard reçoive un score de risque plus élevé qu'un prêt remboursé tiré au hasard. Elle vaut 0,5 pour un modèle qui répond au hasard et 1 pour un classement parfait. Elle juge le classement des prêts sans dépendre du seuil de décision, et elle se compare directement au grade de LendingClub. C'est la seule valeur acceptée pour `promotion.metric` : `load_config()` refuse toute autre valeur dans le fichier, et `run_pipeline()` fait de même pour un protocole qu'un notebook lui passe directement.
 
 Un modèle est promu si `metric_new >= threshold`, comme le demande le §6 du cahier des charges. Le seuil est la ROC-AUC du grade seul sur 2014 (A=1 à G=7), calculée sans entraînement à partir des données ingérées. L'idée est qu'un modèle qui n'utilise ni le grade ni le taux d'intérêt doit faire au moins aussi bien que la note de LendingClub. La première exécution réelle (tâche M2) l'a mesurée à 0,65016 sur les 162 570 prêts de 2014. `promotion.threshold` vaut 0,6502 : la valeur est arrondie au-dessus, sinon un modèle à 0,6501 serait promu en faisant un peu moins bien que le grade. P1 la confirme dans le notebook 01 (tâche D2). Le seuil est lu dans la configuration et n'est jamais écrit en dur dans le code.
 
@@ -98,9 +98,9 @@ tags = comparison_tags(axe="modele", variante="hgb", lot="P2")
 # {'axe': 'modele', 'variante': 'hgb', 'lot': 'P2', 'protocole': 'v1'}
 ```
 
-Un dictionnaire peut porter son propre `name`. S'il prend le nom d'un préréglage de POST /train (default, rapide ou faible), son contenu doit être exactement celui de ce préréglage, sinon il est refusé : un run ne peut pas être étiqueté rapide sans en être un. Le résultat de `resolve_preset()` peut donc être repassé tel quel à `build_pipeline()` ou à `run_pipeline()`.
+Un dictionnaire peut porter son propre `name`. S'il prend le nom d'un préréglage de POST /train (default, rapide ou faible), son contenu doit être exactement celui de ce préréglage, sinon il est refusé : un run ne peut pas être étiqueté rapide sans en être un. Le résultat de `resolve_preset()` peut donc être repassé tel quel à `build_pipeline()` ou à `run_pipeline()`. La clé `features` choisit les variables du modèle. Absente ou à null, elle les prend toutes dans le contrat. Une liste vide est refusée, parce qu'elle vient le plus souvent d'un filtrage qui n'a rien gardé, et la prendre pour null ferait entraîner le modèle sur tout le contrat.
 
-Chaque run de comparaison est enregistré dans l'expérience MLflow `credit-exploration` avec quatre tags : `axe`, `variante`, `lot` et `protocole`. `comparison_tags()` les construit et refuse les valeurs inconnues, car une faute de frappe dans un tag ferait disparaître le run du tableau de synthèse.
+Chaque run de comparaison est enregistré dans l'expérience MLflow `credit-exploration` avec quatre tags : `axe`, `variante`, `lot` et `protocole`. `comparison_tags()` les construit. Elle refuse un `axe` ou un `lot` qui n'est pas dans la section `comparison_tags` du protocole, car une faute de frappe ferait disparaître le run du tableau de synthèse. `variante`, elle, accepte tout texte non vide.
 
 | axe | Ce qui est comparé | Lot | Notebook |
 |---|---|---|---|
