@@ -21,8 +21,8 @@ from src.registry.conventions import MODEL_ALIAS_ENV, MODEL_NAME_ENV
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
-# Entraînements des tests : nombre de prêts factices, et ROC-AUC imposées comme dans le corps
-# factice de C2. Le seuil de promotion de config/training.yaml (0,65) est entre les deux.
+# Entraînements des tests : nombre de prêts factices, et ROC-AUC imposées. Le seuil de promotion
+# de config/training.yaml (0,6502) est entre les deux.
 N_PRETS = 1000
 ROC_AUC_FAIBLE = 0.50
 ROC_AUC_AUTRES = 0.90

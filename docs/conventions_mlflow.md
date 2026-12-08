@@ -63,9 +63,11 @@ Les valeurs permises de `axe` et de `lot` sont celles de la section `comparison_
 - métriques : les sept clés de `evaluate()`, calculées sur la validation 2014, plus `duration_s` ;
 - artefacts : une copie du contrat dans `contract/features.yaml` et une copie du protocole dans `config/training.yaml` ;
 - modèle : nommé `model`, avec sa signature et son `input_example`. MLflow 3 ne le range pas dans les artefacts du run : il apparaît dans l'onglet Models du run, et `mlflow.search_logged_models()` le retrouve ;
-- tags : `decision` et `protocole`.
+- tags : `protocole` à l'ouverture, puis `decision` une fois la décision appliquée (voir plus bas).
 
-Si le modèle est promu, une version est créée à partir de son modèle une fois le run fermé, avec les trois tags de version dès sa création. L'alias `champion` passe ensuite sur elle : l'API ne trouve jamais un champion sans seuil de décision, et un run qui n'a pas pu être fermé ne laisse pas de version. S'il est refusé, le modèle reste dans son run, mais aucune version n'est créée, l'alias ne bouge pas et un avertissement est écrit dans les logs.
+La décision est prise avant d'ouvrir le run. Le modèle est promu si sa ROC-AUC atteint le seuil et si ses variables sont exactement celles du contrat de données, sans compter l'ordre : l'API refuse de servir un autre modèle. Le préréglage faible, qui n'utilise que deux variables, est donc toujours refusé. Un seuil de décision qui n'est pas un nombre fini entre 0 et 1 lève `ValueError` avant le run : le modèle ne pourrait pas être servi, et rien n'est enregistré.
+
+Si le modèle est promu, une version est créée à partir de son modèle une fois le run fermé, avec les trois tags de version dès sa création. L'alias `champion` passe ensuite sur elle : l'API ne trouve jamais un champion sans seuil de décision, et un run qui n'a pas pu être fermé ne laisse pas de version. S'il est refusé, le modèle reste dans son run, mais aucune version n'est créée, l'alias ne bouge pas et un avertissement est écrit dans les logs. Le tag `decision` est posé sur le run une fois la version créée et l'alias déplacé, ou tout de suite en cas de refus. Si la promotion échoue en route, le run reste sans tag `decision` et l'exception remonte : le run ne se dit jamais promu sans l'avoir été.
 
 ### Comparaison (`credit-exploration`)
 

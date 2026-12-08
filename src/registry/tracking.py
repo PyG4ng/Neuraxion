@@ -6,7 +6,7 @@ aussi à train_and_promote(), dans credit-train. Conventions : docs/conventions_
 """
 
 import logging
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from typing import Any
 
@@ -20,8 +20,7 @@ from mlflow.models.model import ModelInfo
 from mlflow.protos.databricks_pb2 import RESOURCE_ALREADY_EXISTS, ErrorCode
 from mlflow.utils.mlflow_tags import MLFLOW_RUN_NOTE
 
-from .. import training
-from ..training import PipelineResult
+from ..training import SKOPS_TRUSTED_TYPES, PipelineResult
 from .conventions import EXPLORATION_EXPERIMENT, MODEL_ARTIFACT_PATH, comparison_run_name
 
 logger = logging.getLogger(__name__)
@@ -83,7 +82,7 @@ def log_comparison_result(result: PipelineResult, *, log_model: bool = False) ->
         )
     log_params_and_metrics(result)
     if log_model:
-        log_sklearn_model(result.model, result.input_example, skops_trusted_types=pipeline_trusted_types())
+        log_sklearn_model(result.model, result.input_example)
 
 
 def log_comparison_run(result: PipelineResult, tags: Mapping[str, str], *, log_model: bool = False) -> str:
@@ -115,11 +114,12 @@ def log_params_and_metrics(result: PipelineResult) -> None:
     mlflow.log_metrics({**result.metrics, "duration_s": result.duration_s})
 
 
-def log_sklearn_model(model: Any, input_example: pd.DataFrame, *, skops_trusted_types: Iterable[str] = ()) -> ModelInfo:
-    """Enregistre un modèle scikit-learn dans le run actif, sous le nom model, sans créer de version.
+def log_sklearn_model(model: Any, input_example: pd.DataFrame) -> ModelInfo:
+    """Enregistre un pipeline de src.training dans le run actif, sous le nom model, sans créer de version.
 
     La signature et l'exemple viennent de input_example, typé comme l'API passe les demandes
-    au modèle (serving_example). ModelInfo.model_uri désigne le modèle, pour en faire une version.
+    au modèle (serving_example). skops reçoit la liste SKOPS_TRUSTED_TYPES de src.training (M2),
+    qui couvre tous ses pipelines. ModelInfo.model_uri désigne le modèle, pour en faire une version.
     """
     example = serving_example(input_example)
     return mlflow.sklearn.log_model(
@@ -129,16 +129,8 @@ def log_sklearn_model(model: Any, input_example: pd.DataFrame, *, skops_trusted_
         input_example=example,
         # Liste donnée à la main : sinon MLflow la déduit de tout le projet (uv export), ce qui est lent.
         pip_requirements=mlflow.sklearn.get_default_pip_requirements(include_skops=True),
-        skops_trusted_types=list(skops_trusted_types),
+        skops_trusted_types=list(SKOPS_TRUSTED_TYPES),
     )
-
-
-def pipeline_trusted_types() -> tuple[str, ...]:
-    """Types que skops doit accepter pour un pipeline de src.training.
-
-    La liste SKOPS_TRUSTED_TYPES vient de M2 (#55). Le corps factice de C2 n'en a pas besoin.
-    """
-    return tuple(getattr(training, "SKOPS_TRUSTED_TYPES", ()))
 
 
 def serving_example(example: pd.DataFrame) -> pd.DataFrame:

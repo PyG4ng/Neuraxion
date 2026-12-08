@@ -12,7 +12,7 @@ from typing import Literal
 import mlflow
 from mlflow import MlflowClient
 
-from ..training import PipelineResult, load_config, run_pipeline
+from ..training import PipelineResult, load_config, load_contract, run_pipeline
 from ..training.config import CONFIG_PATH, CONTRACT_PATH
 from .conventions import (
     CONFIG_ARTIFACT_PATH,
@@ -29,7 +29,7 @@ from .conventions import (
     model_name,
     train_run_name,
 )
-from .tracking import experiment_id, log_params_and_metrics, log_sklearn_model, pipeline_trusted_types
+from .tracking import experiment_id, log_params_and_metrics, log_sklearn_model
 
 logger = logging.getLogger(__name__)
 
@@ -98,18 +98,21 @@ def should_promote(metric_value: float, threshold: float, greater_is_better: boo
 
 
 def train_and_promote(preset: str = "default") -> TrainResult:
-    """Entraîne un préréglage, enregistre le run dans credit-train, puis promeut ou refuse.
+    """Entraîne un préréglage, enregistre le run dans credit-train, puis promeut le modèle ou le refuse.
 
-    run_pipeline(preset=preset) lit la table d'entraînement. should_promote() compare la
-    métrique de validation au seuil du protocole. Le run train-<preset> reçoit les paramètres,
-    les métriques, le modèle avec sa signature, le contrat, le protocole et les tags decision et
+    run_pipeline(preset=preset) lit la table d'entraînement. Le modèle est promu si
+    should_promote() accepte sa métrique de validation et si ses variables sont celles du
+    contrat de données : l'API (A2) refuse de servir un autre modèle. Le préréglage faible, qui
+    n'utilise que deux variables, est donc toujours refusé. Le run train-<preset> reçoit les
+    paramètres, les métriques, le modèle avec sa signature, le contrat, le protocole et le tag
     protocole.
 
     Promu : une fois le run fermé, son modèle devient une version de model_name(), créée avec
     ses tags (decision_threshold, roc_auc_val, contract_version), puis l'alias @champion passe
     sur elle. L'API ne trouve donc jamais un champion sans seuil, et un run qui n'a pas pu être
     fermé ne laisse pas de version. Refusé : aucune version n'est créée, l'alias ne bouge pas,
-    et un avertissement est écrit dans les logs.
+    et un avertissement est écrit dans les logs. Le tag decision du run n'est posé qu'ensuite :
+    si la promotion échoue en route, le run n'a pas de tag decision.
 
     Paramètres
         preset : préréglage de POST /train (default, rapide ou faible).
@@ -120,28 +123,37 @@ def train_and_promote(preset: str = "default") -> TrainResult:
     Lève
         L'exception de run_pipeline() si l'entraînement échoue, celle de MLflow si le serveur
         ne répond pas. L'alias ne bouge pas.
+        ValueError si le seuil de décision n'est pas un nombre fini entre 0 et 1 : aucun run
+        n'est enregistré, puisque le modèle ne pourrait pas être servi.
     """
     cfg = load_config()
     promotion = cfg["promotion"]
     result = run_pipeline(preset=preset, cfg=cfg)
+    _check_decision_threshold(result)
     promoted = should_promote(result.metric_value, promotion["threshold"], promotion["greater_is_better"])
+    outside_contract = _features_outside_contract(result)
+    if promoted and outside_contract:
+        promoted = False
+        logger.warning(
+            "train_and_promote : %s atteint le seuil, mais ses variables ne sont pas celles du contrat "
+            "(%s) : l'API ne pourrait pas le servir.",
+            result.preset, outside_contract,
+        )
     status = DECISION_PROMOTED if promoted else DECISION_REJECTED
 
     with mlflow.start_run(
         experiment_id=experiment_id(TRAIN_EXPERIMENT),
         run_name=train_run_name(result.preset),
-        tags={TAG_DECISION: status, TAG_PROTOCOL: str(cfg["protocol_version"])},
+        tags={TAG_PROTOCOL: str(cfg["protocol_version"])},
     ) as run:
         log_params_and_metrics(result)
         mlflow.log_artifact(str(CONTRACT_PATH), artifact_path=CONTRACT_ARTIFACT_PATH)
         mlflow.log_artifact(str(CONFIG_PATH), artifact_path=CONFIG_ARTIFACT_PATH)
-        model_info = log_sklearn_model(
-            result.model, result.input_example, skops_trusted_types=pipeline_trusted_types()
-        )
+        model_info = log_sklearn_model(result.model, result.input_example)
 
-    version = None
+    version = _promote(model_info.model_uri, result) if promoted else None
+    MlflowClient().set_tag(run.info.run_id, TAG_DECISION, status)
     if promoted:
-        version = _promote(model_info.model_uri, result)
         logger.info(
             "train_and_promote : %s promu (%s %.4f, seuil %.4f), %s version %s sous @%s.",
             result.preset, result.metric_name, result.metric_value, promotion["threshold"], model_name(), version,
@@ -162,6 +174,33 @@ def train_and_promote(preset: str = "default") -> TrainResult:
         model_version=version,
         decision_threshold=float(result.decision_threshold),
     )
+
+
+def _check_decision_threshold(result: PipelineResult) -> None:
+    """Refuse un seuil de décision que load_champion() ne pourrait pas lire : NaN, infini ou hors de [0, 1]."""
+    threshold = result.decision_threshold
+    if isinstance(threshold, bool) or not isinstance(threshold, numbers.Real):
+        raise ValueError(f"Seuil de décision de {result.preset} illisible : {threshold!r}.")
+    if not (math.isfinite(threshold) and 0 <= threshold <= 1):
+        raise ValueError(
+            f"Seuil de décision de {result.preset} invalide : {threshold!r}. Il doit être un nombre fini entre 0 et 1."
+        )
+
+
+def _features_outside_contract(result: PipelineResult) -> str:
+    """Écart entre les variables du modèle et celles du contrat, vide s'il n'y en a pas.
+
+    L'API compare les deux ensembles, sans tenir compte de l'ordre, et refuse un modèle qui en a
+    d'autres : c'est la même règle.
+    """
+    expected = {feature["name"] for feature in load_contract()["features"]}
+    missing, extra = sorted(expected - set(result.features)), sorted(set(result.features) - expected)
+    parts = []
+    if missing:
+        parts.append(f"absentes du modèle : {', '.join(missing)}")
+    if extra:
+        parts.append(f"absentes du contrat : {', '.join(extra)}")
+    return " ; ".join(parts)
 
 
 def _promote(model_uri: str, result: PipelineResult) -> str:
