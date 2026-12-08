@@ -100,15 +100,14 @@ def feedback(payload: FeedbackRequest) -> FeedbackResponse:
     try:
         found = store_feedback(payload.inference_id, payload.feedback)
     except DATABASE_DOWN as error:
+        # Sans ligne retrouvée, l'identifiant est celui du client : il n'est pas journalisé.
         logger.error(
-            "Feedback de l'inférence %s non confirmé : base injoignable, non configurée ou verrou non obtenu (%s). "
-            "Réponse 503.",
-            payload.inference_id,
+            "Feedback non confirmé : base injoignable, non configurée ou verrou non obtenu (%s). Réponse 503.",
             type(error).__name__,
         )
         raise ApiError(503, ErrorCode.DATABASE_UNAVAILABLE, DATABASE_UNAVAILABLE_DETAIL) from None
     if not found:
-        logger.info("Feedback refusé : aucune inférence réussie %s.", payload.inference_id)
+        logger.info("Feedback refusé : aucune inférence réussie ne porte l'identifiant reçu.")
         raise ApiError(404, ErrorCode.NOT_FOUND, NOT_FOUND_DETAIL)
     # La valeur choisie n'est pas journalisée, comme la décision dans POST /predict.
     logger.info("Feedback enregistré pour l'inférence %s.", payload.inference_id)

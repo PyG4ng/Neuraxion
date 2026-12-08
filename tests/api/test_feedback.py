@@ -96,15 +96,19 @@ def test_unknown_inference_answers_404_in_the_common_format(client, store):
 
 
 @pytest.mark.parametrize("value", ["agree", "disagree"])
-def test_refusal_logs_do_not_contain_the_chosen_value(client, store, caplog, value):
+def test_refusal_logs_contain_neither_the_chosen_value_nor_the_submitted_id(client, store, caplog, value):
     with caplog.at_level(logging.INFO, logger="neuraxion"):
         store.found = False
         assert client.post("/feedback", json={"inference_id": INFERENCE_ID, "feedback": value}).status_code == 404
         store.error = psycopg.OperationalError("panne")
         assert client.post("/feedback", json={"inference_id": INFERENCE_ID, "feedback": value}).status_code == 503
     assert "agree" not in caplog.text
+    # Sans ligne trouvée, l'identifiant est celui choisi par le client : il n'est pas journalisé.
+    assert INFERENCE_ID not in caplog.text.lower()
     assert "POST /feedback -> 404" in caplog.text
     assert "POST /feedback -> 503" in caplog.text
+    assert "Feedback refusé : aucune inférence réussie ne porte l'identifiant reçu." in caplog.text
+    assert "Feedback non confirmé : base injoignable" in caplog.text
 
 
 # --- 422 : choix fermé, sans texte libre -----------------------------------------------------
