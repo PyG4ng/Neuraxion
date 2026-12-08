@@ -5,7 +5,8 @@ Contrôles, dans cet ordre :
 1. la clé X-API-Key (src/api/security.py) : 401 si elle manque, 403 si elle est fausse ou si
    TRAIN_API_KEY n'est pas configurée ;
 2. la fonction train_and_promote(preset) du lot P3 (tâche R2, src/registry/promotion.py) :
-   501 tant qu'elle n'est pas livrée ;
+   501 tant qu'elle n'est pas livrée (module absent, fonction absente, ou corps factice de C3
+   qui lève NotImplementedError à l'appel) ;
 3. le corps : 422 pour un préréglage inconnu ;
 4. un seul entraînement à la fois par processus : 409 TRAINING_IN_PROGRESS sinon.
 
@@ -36,6 +37,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Request
 from pydantic import ValidationError
 from starlette.datastructures import State
+from starlette.exceptions import HTTPException
 
 from src.api.errors import ApiError, _app_frames
 from src.api.schemas import ErrorCode, ErrorResponse, TrainRequest, TrainResponse
@@ -88,6 +90,9 @@ def get_train_and_promote() -> TrainAndPromote:
             raise
         logger.warning("POST /train (501) : %s n'existe pas encore (tâche R2).", PROMOTION_MODULE)
         raise ApiError(501, ErrorCode.NOT_IMPLEMENTED, NOT_DELIVERED_DETAIL) from None
+    except (ApiError, HTTPException) as error:
+        # Une erreur HTTP venue de R2 ne choisit ni le statut ni le message renvoyés au client.
+        raise _r2_http_error(f"L'import de {PROMOTION_MODULE}", error) from None
     except Exception:
         raise  # le middleware de A1 en fait une 500 au format commun
     except BaseException as error:  # noqa: BLE001 - sys.exit() pendant l'import du module, par exemple
@@ -121,10 +126,14 @@ def to_response(result: Any) -> TrainResponse:
             result.close()
         logger.error("%s a renvoyé un objet asynchrone : elle doit être synchrone.", PROMOTION_FUNCTION)
         raise ApiError(500, ErrorCode.INTERNAL_ERROR, NON_CONFORMING_DETAIL)
-    if isinstance(result, Mapping):
-        values = {key: result.get(key, _MISSING) for key in TrainResponse.model_fields}
-    else:
-        values = {key: getattr(result, key, _MISSING) for key in TrainResponse.model_fields}
+    try:
+        if isinstance(result, Mapping):
+            values = {key: result.get(key, _MISSING) for key in TrainResponse.model_fields}
+        else:
+            values = {key: getattr(result, key, _MISSING) for key in TrainResponse.model_fields}
+    except (ApiError, HTTPException) as error:
+        # Un attribut de l'objet de R2 ne choisit pas non plus la réponse.
+        raise _r2_http_error(f"La lecture du résultat de {PROMOTION_FUNCTION}", error) from None
     candidate = {key: value for key, value in values.items() if value is not _MISSING}
     try:
         response = TrainResponse.model_validate(candidate)
@@ -151,8 +160,21 @@ def to_response(result: Any) -> TrainResponse:
     return response
 
 
-def reload_served_model(state: State) -> bool:
-    """Appelle app.state.reload_model() (A2). Renvoie True si le rechargement a réussi ; ne lève jamais d'Exception."""
+def _r2_http_error(where: str, error: Exception) -> ApiError:
+    """500 commune pour une erreur HTTP levée par R2 : son type et ses cadres sont journalisés, jamais son message."""
+    logger.error(
+        "%s a levé une erreur HTTP (%s) : POST /train répond 500.\n%s", where, type(error).__name__, _app_frames(error)
+    )
+    return ApiError(500, ErrorCode.INTERNAL_ERROR, FAILED_DETAIL)
+
+
+def reload_served_model(state: State, promoted_version: str | None = None) -> bool:
+    """Appelle app.state.reload_model() (A2). Renvoie True si le rechargement a réussi ; ne lève jamais d'Exception.
+
+    Avec promoted_version, le rechargement ne réussit que si /predict sert cette version : le
+    rechargeur de A2 garde l'ancien modèle si le registre ne répond pas, et ne sert plus rien
+    si le nouveau champion est incompatible.
+    """
     reload = getattr(state, "reload_model", None)
     if reload is None:
         logger.warning(
@@ -176,6 +198,15 @@ def reload_served_model(state: State) -> bool:
             outcome.close()
         logger.warning("app.state.reload_model doit être synchrone : le modèle servi n'a pas été rechargé.")
         return False
+    if promoted_version is not None:
+        served = getattr(outcome, "version", None)
+        if served != promoted_version:
+            logger.error(
+                "Version %s promue @champion, mais POST /predict sert %s : voir le chargement du modèle plus haut.",
+                promoted_version,
+                f"version {served}" if served is not None else "aucun modèle (503)",
+            )
+            return False
     logger.info("Modèle servi rechargé après l'entraînement.")
     return True
 
@@ -214,10 +245,21 @@ def train(
     # L'alias @champion a pu bouger si l'entraînement échoue ou renvoie un résultat non
     # conforme : le modèle servi est alors rechargé aussi, par prudence.
     may_have_promoted = True
+    promoted_version = None
     try:
         logger.info("Entraînement lancé (préréglage %s).", preset)
         try:
             result = train_and_promote(preset)
+        except (ApiError, HTTPException) as error:
+            raise _r2_http_error(PROMOTION_FUNCTION, error) from None
+        except NotImplementedError:
+            # Corps factice de C3 (src/registry/promotion.py) : la fonction existe, R2 non livrée.
+            # Son message n'est pas journalisé, comme pour toute exception de R2.
+            logger.warning(
+                "POST /train (501) : %s a levé NotImplementedError (tâche R2 pas encore livrée).",
+                PROMOTION_FUNCTION,
+            )
+            raise ApiError(501, ErrorCode.NOT_IMPLEMENTED, NOT_DELIVERED_DETAIL) from None
         except Exception:
             raise  # le middleware de A1 en fait une 500 au format commun
         except BaseException as error:  # noqa: BLE001 - traitée puis convertie en ApiError
@@ -226,6 +268,7 @@ def train(
             raise ApiError(500, ErrorCode.INTERNAL_ERROR, FAILED_DETAIL) from None
         response = to_response(result)
         may_have_promoted = response.promoted
+        promoted_version = response.model_version if response.promoted else None
         elapsed = round(time.perf_counter() - started, 1)
         if response.promoted:
             logger.info(
@@ -252,6 +295,6 @@ def train(
     finally:
         try:
             if may_have_promoted:
-                reload_served_model(state)
+                reload_served_model(state, promoted_version)
         finally:
             lock.release()
