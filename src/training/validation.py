@@ -100,8 +100,9 @@ def choose_decision_threshold(
     Pour chaque seuil de la grille decision_threshold.grid (0,01 à 0,99 par pas de 0,01), on
     accepte les prêts dont la probabilité de défaut est inférieure au seuil et on additionne
     leur profit réalisé. On garde le seuil qui donne la plus grande somme, et le plus petit en
-    cas d'égalité. y n'entre pas dans le calcul, car le profit contient déjà l'issue du prêt :
-    il sert à vérifier que les trois tableaux ont la même longueur.
+    cas d'égalité. y n'entre pas dans le calcul, car le profit contient déjà l'issue du prêt.
+    Il sert seulement aux contrôles : même longueur que proba et profit, et rien d'autre que 0
+    et 1. Une cible à une seule classe est donc acceptée.
 
     Paramètres
         y : cible observée sur la validation, 0 ou 1.
@@ -114,7 +115,8 @@ def choose_decision_threshold(
 
     Lève
         ValueError si profit vaut None (colonnes total_pymnt ou funded_amnt absentes), si les
-        tableaux n'ont pas la même longueur ou si une valeur manque.
+        tableaux n'ont pas la même longueur, si y contient autre chose que 0 et 1, ou si une
+        valeur manque.
     """
     if profit is None:
         raise ValueError(

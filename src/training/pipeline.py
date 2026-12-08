@@ -536,8 +536,10 @@ def _check_term(df: pd.DataFrame, cfg: Mapping[str, Any]) -> None:
     """Refuse les prêts dont la durée n'est pas celle du périmètre, si la colonne term est là.
 
     L'ingestion (D1) ne garde que les prêts de 36 mois. Un DataFrame passé directement peut en
-    contenir d'autres, avec une colonne term écrite " 36 months" ou 36 (le fichier Kaggle lu à
-    la main, par exemple). Une durée manquante est refusée elle aussi.
+    contenir d'autres (le fichier Kaggle lu à la main, par exemple). C'est toute la cellule qui
+    est comparée à scope.term_months, pas seulement son premier nombre. Une durée passe si elle
+    vaut exactement 36, en nombre (36 ou 36.0) ou en texte (" 36 months", "36 months" ou "36").
+    36.5, "36 years" ou une durée manquante sont refusés.
 
     Lève
         ValueError si un prêt n'a pas la durée scope.term_months.
@@ -545,8 +547,11 @@ def _check_term(df: pd.DataFrame, cfg: Mapping[str, Any]) -> None:
     if TERM_COLUMN not in df.columns:
         return
     expected = int(cfg["scope"]["term_months"])
-    months = pd.to_numeric(df[TERM_COLUMN].astype(str).str.extract(r"(\d+)", expand=False), errors="coerce")
-    wrong = int((months != expected).sum())
+    values = df[TERM_COLUMN]
+    as_number = pd.to_numeric(values, errors="coerce").eq(expected)
+    as_text = values.astype(str).str.fullmatch(rf"\s*{expected}(?:\s*months)?\s*")
+    right = as_number.to_numpy(dtype=bool, na_value=False) | as_text.to_numpy(dtype=bool, na_value=False)
+    wrong = int((~right).sum())
     if wrong:
         raise ValueError(
             f"Colonne {TERM_COLUMN} : la durée n'est pas de {expected} mois (valeur autre ou "
@@ -560,8 +565,10 @@ def _stable_order(frame: pd.DataFrame, cfg: Mapping[str, Any]) -> pd.DataFrame:
 
     PostgreSQL ne garantit aucun ordre sans ORDER BY. Une fois triés, les mêmes prêts donnent
     les mêmes lignes dans le même ordre : la graine tire alors les mêmes prêts pour rapide, et
-    les modèles qui tirent au hasard voient les lignes dans le même ordre. clean() a retiré les
-    doublons exacts, donc deux lignes ne sont jamais à égalité sur toutes les colonnes.
+    les modèles qui tirent au hasard voient les lignes dans le même ordre. Deux lignes peuvent
+    être à égalité sur toutes les colonnes, car clean() cherche les doublons avant de convertir
+    les valeurs (deux revenus impossibles deviennent tous deux manquants). Elles sont alors
+    identiques, et leur ordre ne change aucun résultat.
     """
     date = cfg["split"]["date_column"]
     keys = [date, *sorted(str(c) for c in frame.columns if c != date)]

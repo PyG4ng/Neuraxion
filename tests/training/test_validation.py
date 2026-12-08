@@ -116,3 +116,14 @@ def test_le_seuil_refuse_un_profit_absent_ou_incomplet(cfg):
         choose_decision_threshold(Y, PROBA, PROFIT[:5], cfg=cfg)
     with pytest.raises(ValueError, match="valeurs manquantes"):
         choose_decision_threshold(Y, PROBA, np.array([500.0, np.nan, 400.0, -2000.0, 300.0, 200.0]), cfg=cfg)
+
+
+def test_le_seuil_ne_depend_pas_de_la_cible(cfg):
+    # Le profit contient déjà l'issue des prêts : une cible à une seule classe donne le même seuil.
+    assert choose_decision_threshold(np.zeros(6), PROBA, PROFIT, cfg=cfg) == pytest.approx(0.41)
+
+
+@pytest.mark.parametrize("y", [np.array([0, 2, 0, 1, 0, 0]), np.array([0, np.nan, 0, 1, 0, 0])])
+def test_le_seuil_refuse_une_cible_autre_que_0_ou_1(cfg, y):
+    with pytest.raises(ValueError, match="que 0"):
+        choose_decision_threshold(y, PROBA, PROFIT, cfg=cfg)

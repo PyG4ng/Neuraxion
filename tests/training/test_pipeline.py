@@ -308,16 +308,18 @@ def test_sans_df_ni_d1_rien_n_est_entraine(cfg, petit_contrat, monkeypatch):
         run_pipeline(preset="faible", cfg=cfg, contract=petit_contrat)
 
 
-@pytest.mark.parametrize("duree", [" 60 months", 60, None])
+@pytest.mark.parametrize("duree", [" 60 months", 60, None, 36.5, "36 years"])
 def test_un_pret_d_une_autre_duree_est_refuse(cfg, petits_prets, petit_contrat, duree):
+    # Toute la cellule compte, pas son premier nombre, et toutes les lignes sont contrôlées :
+    # le prêt fautif est au milieu du tableau.
     prets = petits_prets.assign(term=" 36 months")
     prets["term"] = prets["term"].astype(object)
-    prets.loc[0, "term"] = duree
+    prets.loc[prets.index[len(prets) // 2], "term"] = duree
     with pytest.raises(ValueError, match=r"pas de 36 mois \(valeur autre ou manquante\) pour 1 des 60 prêts"):
         run_pipeline(prets, "default", cfg=cfg, contract=petit_contrat)
 
 
-@pytest.mark.parametrize("duree", [" 36 months", "36 months", 36])
+@pytest.mark.parametrize("duree", [" 36 months", "36 months", "36", 36, 36.0])
 def test_des_prets_de_36_mois_passent_avec_la_colonne_term(cfg, petits_prets, petit_contrat, duree):
     sans = run_pipeline(petits_prets, "default", cfg=cfg, contract=petit_contrat)
     avec = run_pipeline(petits_prets.assign(term=duree), "default", cfg=cfg, contract=petit_contrat)
