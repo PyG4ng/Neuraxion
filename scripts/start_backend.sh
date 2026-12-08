@@ -25,6 +25,7 @@ fail() {
 copy_deposited_file() {
     python - <<'PYTHON'
 import shutil
+import sys
 from pathlib import Path
 
 from src.data.download import EXPECTED_SIZE, FILENAME
@@ -38,7 +39,15 @@ if deposited.is_file() and not complete:
     partial = target.with_name(f"{FILENAME}.copie")
     try:
         shutil.copyfile(deposited, partial)
-        partial.replace(target)
+        copied_size = partial.stat().st_size
+        if copied_size == EXPECTED_SIZE:
+            partial.replace(target)
+        else:
+            print(
+                f"[démarrage] Fichier déposé ignoré : {copied_size} octets copiés, "
+                f"{EXPECTED_SIZE} attendus. L'ingestion poursuit son démarrage normal.",
+                file=sys.stderr,
+            )
     finally:
         partial.unlink(missing_ok=True)
 PYTHON
