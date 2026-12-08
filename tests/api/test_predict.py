@@ -1397,6 +1397,8 @@ def test_object_output_made_of_reals_is_converted(make_app, database, monkeypatc
         np.array([[np.nan, 0.4]]),
         np.array([[1.5, 0.4]]),
         [[np.timedelta64(1, "ns"), 0.4]],
+        [[Decimal("1.00000000000000000001"), 0.4]],
+        np.ma.array([[np.nan, 0.4]], mask=[[True, False]]),
     ],
 )
 def test_object_output_with_a_non_real_value_is_refused(make_app, database, monkeypatch, output):

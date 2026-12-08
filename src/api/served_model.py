@@ -84,6 +84,16 @@ def error_type_name(error: BaseException) -> str:
     return name if TYPE_NAME_PATTERN.fullmatch(name) else GENERIC_ERROR_TYPE
 
 
+def _in_unit_interval(value: numbers.Real | Decimal) -> bool:
+    """Réel fini entre 0 et 1, comparé dans sa précision d'origine."""
+    if isinstance(value, Decimal):
+        return value.is_finite() and 0 <= value <= 1
+    try:
+        return math.isfinite(value) and 0 <= value <= 1
+    except (TypeError, ValueError, OverflowError):
+        return False
+
+
 def _real_scores(scores: np.ndarray) -> np.ndarray:
     """Tableau de réels : un tableau object fait de réels (Decimal compris) est converti."""
     if scores.dtype == object:
@@ -93,6 +103,9 @@ def _real_scores(scores: np.ndarray) -> np.ndarray:
             for value in scores.flat
         ):
             raise ModelOutputError(OUTPUT_NOT_REAL)
+        # Bornes vérifiées avant la conversion, qui arrondirait 1.00000000000000000001 à 1.0.
+        if not all(_in_unit_interval(value) for value in scores.flat):
+            raise ModelOutputError(OUTPUT_RANGE)
         try:
             scores = scores.astype("float64")
         except (TypeError, ValueError, OverflowError, ArithmeticError):
@@ -145,6 +158,9 @@ class ServedChampion:
             raw = self.model.predict_proba(frame)
         except Exception as error:  # noqa: BLE001 - seul le type est gardé, jamais le message
             raise ModelFailure(error_type_name(error)) from None
+        if isinstance(raw, np.ma.MaskedArray):
+            # np.all ignorerait les cases masquées : une seule probabilité validerait la ligne.
+            raise ModelOutputError(OUTPUT_NOT_REAL)
         try:
             # Hors tableau NumPy (liste, DataFrame...), lecture en object : sinon np.asarray
             # convertirait sans bruit un booléen Python en 1.0 avant le contrôle des réels.
