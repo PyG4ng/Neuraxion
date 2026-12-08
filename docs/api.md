@@ -157,8 +157,8 @@ Au démarrage, le `lifespan` du routeur `predict` (fusionné par FastAPI avec ce
 
 - nouveau champion valide : il est servi dès le retour de la fonction ;
 - plus de champion (`load_champion()` renvoie `None`) : plus aucun modèle n'est servi, `POST /predict` répond 503 ;
-- champion qui ne peut pas être servi (variables différentes du contrat, version, seuil ou classes inexploitables) : plus aucun modèle n'est servi, `POST /predict` répond 503 (garde-fou du plan : servir l'ancien modèle donnerait une autre version que `@champion`) ;
-- chargement en échec (MLflow injoignable, exception levée par `load_champion()`) : le modèle déjà servi est gardé, l'échec est journalisé, et la valeur renvoyée permet de voir que la version n'a pas changé.
+- champion qui ne peut pas être servi (variables différentes du contrat, version, seuil ou classes inexploitables), ou `load_champion()` qui lève l'`InvalidChampionError` de R1 (seuil de décision absent ou invalide, variables du modèle introuvables) : plus aucun modèle n'est servi, `POST /predict` répond 503 (garde-fou du plan : servir l'ancien modèle donnerait une autre version que `@champion`). Le log de ce second cas est un texte fixe, sans le message de R1 ;
+- chargement en échec (MLflow injoignable, toute autre exception levée par `load_champion()`) : le modèle déjà servi est gardé, l'échec est journalisé, et la valeur renvoyée permet de voir que la version n'a pas changé.
 
 Aucun délai maximal n'est imposé à `load_champion()` : si MLflow ne répond pas, le démarrage (ou `reload_model()`) attend. Le délai de connexion du client MLflow relève de R1.
 
@@ -472,7 +472,7 @@ Sans configuration PostgreSQL (ni `POSTGRES_USER`, ni `POSTGRES_PASSWORD`, ni `P
 uv run pytest tests/api tests/db
 ```
 
-Résultat attendu : 592 tests réussis et 39 sautés, avec un avertissement final qui rappelle que les tests PostgreSQL n'ont pas tourné.
+Résultat attendu : 605 tests réussis et 39 sautés, avec un avertissement final qui rappelle que les tests PostgreSQL n'ont pas tourné.
 
 Avec le PostgreSQL de Compose (depuis la racine du dépôt, `.env.production` rempli) :
 
@@ -489,7 +489,7 @@ $env:POSTGRES_HOST = "127.0.0.1"; $env:POSTGRES_PORT = "5433"
 uv run --env-file .env.production pytest tests/api tests/db
 ```
 
-Résultat attendu : 631 tests réussis, aucun sauté. Les trois tests d'attente de verrou de `test_feedback_postgres.py` durent environ 5 s, 5 s et 2 s (délais de `lock_timeout`).
+Résultat attendu : 644 tests réussis, aucun sauté. Les trois tests d'attente de verrou de `test_feedback_postgres.py` durent environ 5 s, 5 s et 2 s (délais de `lock_timeout`).
 
 Pour séparer tout à fait les tests de l'historique, on peut aussi les lancer sur une base dédiée du même serveur, créée une fois : `docker compose exec postgres createdb -U neuraxion neuraxion_test` (l'utilisateur est celui de `.env.production`), puis ajouter `POSTGRES_DB=neuraxion_test` devant la commande ci-dessus (sous PowerShell, `$env:POSTGRES_DB = "neuraxion_test"` sur la ligne d'avant). `uv run --env-file` lit l'utilisateur, le mot de passe et la base dans `.env.production` ; les variables déjà posées dans le terminal passent avant celles du fichier, si bien que `POSTGRES_HOST=postgres` et `POSTGRES_PORT=5432`, valables entre conteneurs, sont remplacés par l'adresse vue depuis la machine. Écrire `127.0.0.1` plutôt que `localhost` : sous Windows, `localhost` essaie d'abord `::1`, où Compose ne publie pas le port, et chaque connexion perd alors 2 s (`GET /health` répond `degraded`).
 

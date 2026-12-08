@@ -1121,6 +1121,131 @@ def test_exception_raised_by_load_champion_keeps_the_model_whatever_its_type(mak
     assert SECRET not in caplog.text
 
 
+class InvalidChampionError(ValueError):
+    """Comme l'InvalidChampionError de R1 (#61) : version désignée par @champion inservable."""
+
+
+def _with_invalid_champion_error(monkeypatch, current, error_class=InvalidChampionError):
+    registry = Registry(monkeypatch, current)
+    sys.modules[served_model.CHAMPION_MODULE].InvalidChampionError = error_class
+    return registry
+
+
+def test_invalid_champion_error_on_reload_stops_serving_with_a_fixed_message(make_app, database, monkeypatch, caplog):
+    # v3 servie, puis @champion passe sur une version que R1 déclare inservable : l'API ne
+    # doit pas continuer de servir v3, et le message de R1 (tag brut) n'est pas journalisé.
+    registry = _with_invalid_champion_error(monkeypatch, champion(version="3"))
+    with TestClient(make_app()) as client:
+        app = client.app
+        assert client.post("/predict", json=VALID).json()["model_version"] == "3"
+        registry.current = InvalidChampionError(f"Tag decision_threshold illisible : {SECRET!r}")
+        with caplog.at_level(logging.DEBUG, logger="neuraxion"):
+            assert app.state.reload_model() is None
+        assert app.state.model_info is None
+        answer = client.post("/predict", json=VALID)
+        assert client.get("/health").json()["model"] is None
+    assert answer.status_code == 503
+    assert answer.json()["code"] == "MODEL_UNAVAILABLE"
+    assert "Le @champion ne peut pas être servi : " + served_model.UNSERVABLE_CHAMPION_DETAIL in caplog.text
+    assert "Le modèle déjà servi est gardé" not in caplog.text
+    assert SECRET not in caplog.text
+    assert SECRET not in answer.text
+    assert SECRET not in repr(database.rows)
+    # Le gestionnaire de logs ne reçoit que le texte fixe : ni l'exception, ni un champ en plus.
+    (record,) = [r for r in caplog.records if "ne peut pas être servi" in r.msg]
+    assert record.args == (served_model.UNSERVABLE_CHAMPION_DETAIL,)
+    assert record.exc_info is None
+    assert SECRET not in repr(vars(record))
+
+
+def test_invalid_champion_error_at_startup_gives_503(make_app, database, monkeypatch, caplog):
+    _with_invalid_champion_error(monkeypatch, InvalidChampionError(f"pas de seuil {SECRET}"))
+    with caplog.at_level(logging.DEBUG, logger="neuraxion"):
+        with TestClient(make_app()) as client:
+            assert client.get("/health").status_code == 200
+            assert client.get("/health").json()["model"] is None
+            assert client.post("/predict", json=VALID).status_code == 503
+    assert served_model.UNSERVABLE_CHAMPION_DETAIL in caplog.text
+    assert SECRET not in caplog.text
+
+
+def test_subclass_of_invalid_champion_error_also_stops_serving(make_app, database, monkeypatch):
+    class NoThreshold(InvalidChampionError):
+        pass
+
+    registry = _with_invalid_champion_error(monkeypatch, champion(version="3"))
+    with TestClient(make_app()) as client:
+        registry.current = NoThreshold("seuil absent")
+        assert client.app.state.reload_model() is None
+        assert client.post("/predict", json=VALID).status_code == 503
+
+
+@pytest.mark.parametrize(
+    "error",
+    [ConnectionError("MLflow injoignable"), ValueError("autre ValueError"), served_model.ChampionError("panne R1")],
+)
+def test_other_errors_keep_the_model_even_when_r1_declares_invalid_champion_error(make_app, database, monkeypatch, caplog, error):
+    # Une panne passagère, ou une ValueError qui n'est pas l'InvalidChampionError de R1,
+    # garde v3 : seule l'exception déclarée par R1 retire le modèle servi.
+    registry = _with_invalid_champion_error(monkeypatch, champion(version="3"))
+    with TestClient(make_app()) as client:
+        registry.current = error
+        with caplog.at_level(logging.WARNING, logger="neuraxion"):
+            assert client.app.state.reload_model().version == "3"
+        assert client.post("/predict", json=VALID).json()["model_version"] == "3"
+    assert f"Chargement du @champion impossible ({type(error).__name__})" in caplog.text
+
+
+@pytest.mark.parametrize("attribute", [None, "InvalidChampionError", InvalidChampionError("instance"), BaseException])
+def test_unusable_invalid_champion_error_attribute_changes_nothing(make_app, database, monkeypatch, attribute):
+    # Attribut absent ou qui n'est pas une classe d'Exception : comportement d'avant, l'échec
+    # du chargement garde le modèle servi.
+    registry = _with_invalid_champion_error(monkeypatch, champion(version="3"), error_class=attribute)
+    with TestClient(make_app()) as client:
+        error = InvalidChampionError("pas reconnue")
+        registry.current = error
+        assert client.app.state.reload_model().version == "3"
+    # L'exception de R1 ressort telle quelle : ni traduite, ni remplacée par un TypeError.
+    with pytest.raises(InvalidChampionError) as caught:
+        served_model.load_champion_from_registry()
+    assert caught.value is error
+
+
+def test_load_champion_from_registry_hides_the_r1_message_and_cause(monkeypatch):
+    _with_invalid_champion_error(monkeypatch, InvalidChampionError(f"tag brut {SECRET}"))
+    with pytest.raises(served_model.UnservableChampionError) as caught:
+        served_model.load_champion_from_registry()
+    assert str(caught.value) == served_model.UNSERVABLE_CHAMPION_DETAIL
+    assert caught.value.__cause__ is None
+    assert caught.value.__context__ is None  # l'exception de R1 n'est pas accessible
+    assert isinstance(caught.value, served_model.ChampionError)
+
+
+def test_reloading_from_a_caller_handling_r1_error_keeps_the_raw_message_out_of_traces(monkeypatch):
+    # Un appelant qui relance depuis son propre except InvalidChampionError : la trace
+    # standard de l'exception traduite ne montre aucun des deux messages bruts de R1.
+    import traceback
+
+    registry = _with_invalid_champion_error(monkeypatch, InvalidChampionError(f"premier {SECRET}"))
+    try:
+        sys.modules[served_model.CHAMPION_MODULE].load_champion()
+    except InvalidChampionError:
+        registry.current = InvalidChampionError(f"second {SECRET}")
+        with pytest.raises(served_model.UnservableChampionError) as caught:
+            served_model.load_champion_from_registry()
+    assert caught.value.__cause__ is None
+    assert caught.value.__suppress_context__ is True
+    trace = "".join(traceback.format_exception(caught.value))
+    assert served_model.UNSERVABLE_CHAMPION_DETAIL in trace
+    assert SECRET not in trace
+
+
+def test_load_champion_from_registry_returns_the_champion_when_r1_declares_the_error(monkeypatch):
+    found = champion(version="7")
+    _with_invalid_champion_error(monkeypatch, found)
+    assert served_model.load_champion_from_registry() is found
+
+
 def test_message_of_an_exception_raised_by_the_model_never_reaches_the_database(make_app, database, monkeypatch, caplog):
     Registry(monkeypatch, champion(FakeModel(error=served_model.ModelOutputError(f"témoin {SECRET}"))))
     with caplog.at_level(logging.DEBUG, logger="neuraxion"):
