@@ -1403,6 +1403,7 @@ def test_object_output_made_of_reals_is_converted(make_app, database, monkeypatc
         [np.ma.array([0.6, 0.4], mask=[True, False])],
         [np.array([0, 1], dtype="timedelta64[ns]")],
         [pd.Series([False, True])],
+        pd.DataFrame([[False, 1.0]]),
     ],
 )
 def test_object_output_with_a_non_real_value_is_refused(make_app, database, monkeypatch, output):
@@ -1410,3 +1411,12 @@ def test_object_output_with_a_non_real_value_is_refused(make_app, database, monk
     with TestClient(make_app()) as client:
         assert client.post("/predict", json=VALID).status_code == 500
     assert database.rows[0]["error_message"].startswith("Sortie du modèle inexploitable")
+
+
+def test_dataframe_output_of_reals_is_accepted(make_app, database, monkeypatch):
+    Registry(monkeypatch, champion(FakeModel(lambda frame: pd.DataFrame([[0.6, 0.4]]))))
+    with TestClient(make_app()) as client:
+        response = client.post("/predict", json=VALID)
+    assert response.status_code == 200
+    assert response.json()["default_probability"] == pytest.approx(0.4)
+    assert database.rows[0]["status"] == "success"
