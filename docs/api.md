@@ -9,10 +9,10 @@ Chaque exemple JSON précédé d'un commentaire `exemple` est vérifié par `tes
 | Route | Rôle | Tâche qui l'implémente | Réponse actuelle |
 |---|---|---|---|
 | `POST /predict` | prédire le risque de défaut d'une demande | A2 | 200 |
-| `POST /train` | entraîner, puis promouvoir si le seuil est atteint | A3 | 501 |
+| `POST /train` | entraîner, puis promouvoir si le seuil est atteint | A3 | 200 (501 tant que R2 n'est pas livrée) |
 | `GET /health` | état de l'API, de la base et du modèle | A1 | 200 |
 | `GET /schema` | contrat de données pour le formulaire | A1 | 200 |
-| `POST /feedback` | accord ou désaccord avec une décision (facultatif) | F1 | 501 |
+| `POST /feedback` | accord ou désaccord avec une décision (facultatif) | F1 | 200 |
 
 Les routes encore vides répondent 501 au format d'erreur commun, en nommant la tâche qui les remplira. Toutes les erreurs, y compris les erreurs de validation (422), les routes inconnues (404) et les erreurs imprévues (500), ont le format commun ci-dessous (`src/api/errors.py`).
 
@@ -38,7 +38,7 @@ Toutes les erreurs ont la même forme. Le client teste `code`, qui est stable, p
 | `BAD_REQUEST` | 400 | requête mal formée refusée avant la validation (UTF-8 invalide, JSON trop imbriqué), et tout autre statut 4xx non listé ici |
 | `UNAUTHORIZED` | 401 | `POST /train` sans en-tête `X-API-Key` |
 | `FORBIDDEN` | 403 | clé fausse, ou `TRAIN_API_KEY` non configurée sur le serveur (la route reste fermée) |
-| `NOT_FOUND` | 404 | route inconnue, ou `POST /feedback` sur une inférence inconnue |
+| `NOT_FOUND` | 404 | route inconnue, ou `POST /feedback` sur une inférence inconnue ou enregistrée en erreur |
 | `METHOD_NOT_ALLOWED` | 405 | méthode non prévue pour la route (`GET /predict`), avec l'en-tête `Allow` |
 | `TRAINING_IN_PROGRESS` | 409 | un entraînement est déjà en cours (levé explicitement par A3 ; une autre 409 reçoit `BAD_REQUEST`) |
 | `PAYLOAD_TOO_LARGE` | 413 | corps de plus de 64 Ko |
@@ -157,8 +157,8 @@ Au démarrage, le `lifespan` du routeur `predict` (fusionné par FastAPI avec ce
 
 - nouveau champion valide : il est servi dès le retour de la fonction ;
 - plus de champion (`load_champion()` renvoie `None`) : plus aucun modèle n'est servi, `POST /predict` répond 503 ;
-- champion qui ne peut pas être servi (variables différentes du contrat, version, seuil ou classes inexploitables) : plus aucun modèle n'est servi, `POST /predict` répond 503 (garde-fou du plan : servir l'ancien modèle donnerait une autre version que `@champion`) ;
-- chargement en échec (MLflow injoignable, exception levée par `load_champion()`) : le modèle déjà servi est gardé, l'échec est journalisé, et la valeur renvoyée permet de voir que la version n'a pas changé.
+- champion qui ne peut pas être servi (variables différentes du contrat, version, seuil ou classes inexploitables), ou `load_champion()` qui lève l'`InvalidChampionError` de R1 (seuil de décision absent ou invalide, variables du modèle introuvables) : plus aucun modèle n'est servi, `POST /predict` répond 503 (garde-fou du plan : servir l'ancien modèle donnerait une autre version que `@champion`). Le log de ce second cas est un texte fixe, sans le message de R1 ;
+- chargement en échec (MLflow injoignable, toute autre exception levée par `load_champion()`) : le modèle déjà servi est gardé, l'échec est journalisé, et la valeur renvoyée permet de voir que la version n'a pas changé.
 
 Aucun délai maximal n'est imposé à `load_champion()` : si MLflow ne répond pas, le démarrage (ou `reload_model()`) attend. Le délai de connexion du client MLflow relève de R1.
 
@@ -204,7 +204,7 @@ Si la base ne répond pas pendant l'enregistrement d'une inférence en erreur, l
 
 ## POST /train
 
-Protégée par l'en-tête `X-API-Key`, comparé à `TRAIN_API_KEY`. La clé n'apparaît jamais dans les logs. Le corps choisit un préréglage de `config/training.yaml` ; sans corps, ou sans `preset`, c'est `default`.
+Protégée par l'en-tête `X-API-Key`, comparé à la variable d'environnement `TRAIN_API_KEY` du backend (`.env.example`). La clé n'apparaît jamais dans les logs ni dans les réponses. Le corps choisit un préréglage de `config/training.yaml` ; sans corps, ou sans `preset`, c'est `default`. La réponse arrive à la fin de l'entraînement : avec `curl`, ne pas fixer de délai maximal trop court.
 
 Requête complète, avec une clé fictive :
 
@@ -262,7 +262,57 @@ La décision de promotion est prise par `should_promote()` (lot P3) : pour la RO
 - `status` vaut `promoted` si et seulement si `promoted` est vrai ;
 - `model_version` est renseigné si et seulement si le modèle est promu, et c'est alors un entier écrit en texte.
 
-Erreurs propres à la route : 401 sans clé, 403 avec une mauvaise clé ou une clé non configurée, 409 si un entraînement est en cours, 422 pour un préréglage inconnu.
+### Contrôles et erreurs (A3)
+
+Le code est dans `src/api/train.py` et `src/api/security.py`. Les contrôles se font dans cet ordre, et le premier qui échoue donne la réponse :
+
+| Ordre | Contrôle | Réponse si refus |
+|---|---|---|
+| 1 | en-tête `X-API-Key` présent et non vide | 401 `UNAUTHORIZED`, avec l'en-tête `WWW-Authenticate: APIKey` |
+| 2 | clé égale à `TRAIN_API_KEY` | 403 `FORBIDDEN`, avec le même message si la clé est fausse ou si `TRAIN_API_KEY` est absente ou vide sur le serveur (la route reste alors fermée) |
+| 3 | `train_and_promote` disponible (tâche R2) | 501 `NOT_IMPLEMENTED`, qui nomme R2 et `src/registry/promotion.py` |
+| 4 | préréglage connu | 422 `VALIDATION_ERROR` sur le champ `preset` |
+| 5 | aucun entraînement en cours | 409 `TRAINING_IN_PROGRESS` |
+
+La clé est vérifiée avant le corps : un client sans la bonne clé ne reçoit que 401 ou 403, quel que soit le préréglage. Seuls les corps que FastAPI ou le middleware de A1 refusent avant la lecture des en-têtes de sécurité y échappent : JSON mal formé (422, sur le champ `corps`), UTF-8 invalide ou JSON trop imbriqué (400) et corps de plus de 64 Ko (413). Ces réponses ne disent rien de la clé ni du préréglage. Plusieurs en-têtes `X-API-Key` dans la même requête sont refusés (403), même si le premier est vide, puisque seul le premier serait lu. Les espaces autour de `TRAIN_API_KEY` sont ignorés ; une clé non ASCII doit être envoyée en UTF-8. La comparaison se fait à temps constant (`hmac.compare_digest` sur les empreintes SHA-256 des deux clés, de 32 octets chacune) : la durée de la comparaison ne dépend ni du nombre de caractères justes ni de la longueur des clés. Le calcul des empreintes, lui, dépend de leur longueur. Les logs disent seulement pourquoi la requête est refusée (en-tête absent, plusieurs en-têtes, clé fausse, `TRAIN_API_KEY` non configurée). La route ne limite pas le nombre de tentatives : la clé doit donc être longue et tirée au hasard, par exemple avec `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
+
+Un seul entraînement à la fois : la route prend un verrou sans attendre, et une requête qui arrive pendant un entraînement reçoit aussitôt :
+
+<!-- exemple: ErrorResponse -->
+```json
+{
+  "detail": "Un entraînement est déjà en cours. Réessayez quand il sera terminé.",
+  "code": "TRAINING_IN_PROGRESS",
+  "errors": null
+}
+```
+
+Le verrou est libéré à la fin de l'entraînement, qu'il réussisse ou échoue, même si le client s'est déconnecté entre-temps. Il vaut pour un processus : l'API doit tourner avec un seul processus uvicorn et une seule instance : `--workers 1` explicitement, car uvicorn lit aussi la variable `WEB_CONCURRENCY` quand l'option manque, point à reprendre dans la commande de démarrage du backend (tâche I1). La route est synchrone : FastAPI l'exécute dans un fil, si bien que `/health`, `/schema` et `/predict` continuent de répondre pendant l'entraînement.
+
+Une exception levée par `train_and_promote` ou à l'import de son module, `sys.exit()`, toute autre `BaseException` et une erreur HTTP (`ApiError`, `HTTPException`) compris, donne une 500 `INTERNAL_ERROR` : R2 ne choisit ni le statut ni le message renvoyés au client. Elle est journalisée avec son type et ses cadres dans `src/`, sans son message. Un module introuvable à l'intérieur de R2 est nommé dans les logs. Un résultat qui ne respecte pas `TrainResponse`, ou dont la métrique ou un seuil vaut `NaN` ou l'infini, donne aussi une 500, et les logs nomment les champs fautifs, sans leurs valeurs.
+
+### Rechargement du modèle servi
+
+Après une promotion, la route appelle `app.state.reload_model()`, posée par A2 (#15) dans le `lifespan` du routeur `predict` : une fonction synchrone, sans argument, qui recharge le `@champion` et met à jour `app.state.model_info`. `POST /predict` et `GET /health` donnent alors la nouvelle version. L'appel a lieu avant la libération du verrou, et aussi, par prudence, après un entraînement en échec ou un résultat non conforme, puisque l'alias a pu bouger. Si `reload_model` manque, n'est pas une fonction ou est asynchrone, la réponse reste 200 (l'entraînement a réussi) et un avertissement est journalisé ; si elle lève une exception (`SystemExit` et toute autre `BaseException` comprises), la réponse reste aussi 200 et l'erreur est journalisée avec son type et ses cadres, sans son message. Dans tous ces cas, `/predict` garde le modèle précédent jusqu'au prochain rechargement ou redémarrage. `reload_model()` peut aussi rendre la main sans lever : si le registre ne répond pas, A2 garde l'ancien modèle et renvoie sa description ; si le nouveau champion ne peut pas être servi, A2 ne sert plus rien (`/predict` répond 503) et renvoie `None`. La route compare alors la version servie à la version promue : si elles diffèrent, la réponse reste 200 (la promotion a bien eu lieu dans le registre) et une erreur est journalisée, qui dit la version servie ou l'absence de modèle.
+
+### Raccord avec R2 (lot P3)
+
+`train_and_promote(preset)` n'existe pas encore (#14). La route l'importe seulement à la demande (`get_train_and_promote`, dans `src/api/train.py`) : l'API démarre sans le module, et sans charger MLflow. Tant que `src/registry/promotion.py` manque, qu'il ne définit pas `train_and_promote`, ou que celle-ci lève `NotImplementedError` à l'appel (le corps factice posé par C3, #60), une requête authentifiée reçoit 501 `NOT_IMPLEMENTED`. Dans ce dernier cas seulement, le verrou est déjà pris : le 501 vient après le contrôle du corps (422) et du verrou (409), et le rechargement prudent du modèle servi a lieu comme après tout échec ; le message de l'exception n'est pas journalisé. Ce statut est le même que celui des routes encore vides du contrat : la fonctionnalité n'est pas encore dans le code, ce n'est pas une panne passagère (503, qu'un client ou une sonde de santé pourrait réessayer). Une dépendance manquante à l'intérieur du module de R2 (MLflow absent, par exemple) n'est pas masquée : elle donne une 500 et ses cadres dans les logs.
+
+Ce que la route attend de R2 :
+
+- `train_and_promote(preset)` est synchrone et reçoit `default`, `rapide` ou `faible` en argument positionnel ;
+- elle renvoie une `TrainResponse`, un dictionnaire ou un objet qui ont au moins les huit champs de la réponse ci-dessus ; un champ en plus est ignoré, et les valeurs sont validées selon les règles souples de Pydantic (un entier pour un nombre décimal, par exemple) ;
+- elle lève une exception si l'entraînement échoue (préréglage absent de `config/training.yaml`, données manquantes) ;
+- elle déplace elle-même `@champion` et pose le tag `decision_threshold` ; la route ne touche pas au Model Registry.
+
+Quand R2 sera livrée, il restera à :
+
+1. vérifier que la valeur renvoyée par `train_and_promote` passe `TrainResponse` (un test de bout en bout avec le préréglage `rapide`) ;
+2. vérifier avec le vrai `@champion` de R1 que `/predict` renvoie la nouvelle version après une promotion (critère de l'issue #21). Avec un faux `@champion` et le vrai `app.state.reload_model` de A2, c'est déjà testé : `tests/api/test_train.py::test_a_promotion_makes_predict_serve_the_new_version`, et sur PostgreSQL `tests/db/test_api_postgres.py::test_the_recorded_version_follows_a_promotion` ;
+3. retirer de ce document la mention « 501 tant que R2 n'est pas livrée » du tableau des routes.
+
+Les tests (`tests/api/test_train.py`) remplacent `train_and_promote` par une fausse fonction (`app.dependency_overrides[train.get_train_and_promote]`) ou par un faux module `src.registry.promotion`.
 
 ## GET /health
 
@@ -339,7 +389,28 @@ Un choix fermé, sans texte libre, rattaché à une inférence existante. Le fee
 {"inference_id": "6f1c2a7e-3b4d-4c8a-9e21-5d7f0a1b2c3d", "feedback": "disagree"}
 ```
 
-Erreurs : 404 si l'inférence n'existe pas, 422 pour une autre valeur que `agree` ou `disagree`.
+Erreurs : 404 si l'inférence n'existe pas ou a été enregistrée en erreur, 422 pour une autre valeur que `agree` ou `disagree`, 503 si la base ne répond pas, 500 si la colonne manque et que le rôle ne peut pas la créer.
+
+Comportement (F1, `src/api/feedback.py`) :
+
+- `inference_id` est celui d'une réponse 200 de `POST /predict`. Une inférence enregistrée en erreur n'a pas de décision : elle répond 404 comme une inférence inconnue (`NOT_FOUND`) ;
+- le choix est écrit dans la colonne `feedback` de la ligne ; un nouvel appel le remplace ;
+- `feedback` n'accepte que `agree` ou `disagree`, en minuscules : tout autre texte, une autre casse, une valeur vide ou d'un autre type est refusé (422 `VALIDATION_ERROR`, champ `feedback`), de même qu'un champ en plus (`champ inconnu`). Un `inference_id` qui n'est pas un UUID est refusé (422, champ `inference_id`). Une valeur refusée n'est recopiée ni dans la réponse ni dans les logs ; la valeur acceptée est renvoyée dans la réponse 200, mais pas journalisée. Après un 200, les logs gardent l'identifiant de l'inférence, que l'API a généré et que `POST /predict` journalise déjà ; après un 404 ou un 503, l'identifiant reçu n'est pas journalisé, puisque aucune ligne ne prouve qu'il vient de l'API ;
+- base injoignable ou non configurée : 503 `DATABASE_UNAVAILABLE`. Si la connexion tombe pendant la validation de la transaction, le choix peut être enregistré malgré ce 503 : le message dit donc que l'enregistrement n'a pas pu être confirmé. Renvoyer le même choix redonne le même résultat, tant qu'aucun autre avis n'a été envoyé entre-temps : chaque appel remplace le précédent ;
+- ligne verrouillée par une autre transaction : la route attend au plus 2 s (`lock_timeout`), puis répond 503 `DATABASE_UNAVAILABLE` sans rien enregistrer. Sur le chemin qui complète le schéma, c'est le délai de `create_schema()` qui s'applique (5 s par verrou attendu) ;
+- si la table ou la colonne manque encore (base absente au démarrage), la route exécute `create_schema()` puis réessaie une fois. Compléter le schéma demande d'être propriétaire de la table : avec les seuls droits ci-dessous, la route répond alors 500 `INTERNAL_ERROR`, et il faut lancer `uv run python -m src.db.init_db` avec le rôle propriétaire, puis refaire le `GRANT` ci-dessous (un droit sur une colonne disparaît avec elle) ;
+- le feedback n'est jamais utilisé pour l'entraînement (décision d'équipe H14) : il sert seulement à suivre l'avis des utilisateurs sur les décisions.
+
+Droits PostgreSQL du rôle de l'API pour cette route : `SELECT` sur `id` et `status`, `UPDATE` sur `feedback`, par exemple `GRANT SELECT (id, status), UPDATE (feedback) ON inferences TO <rôle>`. La colonne doit déjà exister (créée par le rôle propriétaire de la table). Si la table n'est pas dans le schéma `public`, le rôle a aussi besoin de `USAGE` sur son schéma.
+
+Pour suivre les avis :
+
+```sql
+SELECT decision, feedback, count(*)
+FROM inferences
+WHERE status = 'success'
+GROUP BY decision, feedback;
+```
 
 ## Table inferences
 
@@ -349,7 +420,7 @@ Créée par `src/db/schema.sql`, que le backend exécute à chaque démarrage (`
 uv run python -m src.db.init_db
 ```
 
-La commande lit les variables `POSTGRES_*`, affiche `Table inferences prête (src/db/schema.sql).` et sort avec le code 0, ou affiche `Schéma non créé : ...` et sort avec le code 1, sans le message de psycopg. Le script est idempotent : une table qui existe déjà garde ses lignes, et seuls les index manquants sont créés.
+La commande lit les variables `POSTGRES_*`, affiche `Table inferences prête (src/db/schema.sql).` et sort avec le code 0, ou affiche `Schéma non créé : ...` et sort avec le code 1, sans le message de psycopg. Le script est idempotent : une table qui existe déjà garde ses lignes, et seuls les index et la colonne `feedback` manquants sont créés.
 
 | Colonne | Type | Rôle |
 |---|---|---|
@@ -364,6 +435,7 @@ La commande lit les variables `POSTGRES_*`, affiche `Table inferences prête (sr
 | `status` | text | `success` ou `error` |
 | `error_message` | text | cause maîtrisée de l'échec, non vide si `status = 'error'`, vide sinon ; jamais un message d'exception brut qui recopierait la demande |
 | `latency_ms` | integer | durée du traitement en millisecondes |
+| `feedback` | text | `agree` ou `disagree`, posé par `POST /feedback` (F1) ; vide tant qu'aucun avis n'est donné |
 
 Règles :
 
@@ -375,7 +447,8 @@ Règles :
 - la décision enregistrée suit le seuil : `reject` si `prediction >= decision_threshold`, sinon `approve` (contrainte `CHECK`) ;
 - une ligne `error` garde les valeurs déjà connues (version du modèle, par exemple) et laisse vides les autres ;
 - ni adresse IP ni navigateur ne sont enregistrés, et les logs ne contiennent pas les données de la demande ;
-- la colonne `feedback` sera ajoutée par la tâche F1, avec `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`.
+- la colonne `feedback` (F1) est ajoutée à la fin de `src/db/schema.sql` par `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`, avec sa contrainte `CHECK (feedback IN ('agree', 'disagree'))` : une table créée avant F1 est complétée au démarrage suivant, sans perdre ses lignes. Cet `ALTER TABLE` prend un verrou exclusif bref à chaque passage. `create_schema()` borne à 5 s l'attente de chaque verrou (`lock_timeout`, posé avant le verrou consultatif) : une transaction restée ouverte sur la table, ou une autre création bloquée, retarde le démarrage de 5 s par verrou attendu (environ 10 s pour une instance qui démarre pendant qu'une autre attend déjà : verrou consultatif, puis table), puis la création échoue (`LockNotAvailable`, journalisée) et le démarrage continue. `CREATE INDEX IF NOT EXISTS` verrouille aussi la table à chaque passage, sous le même délai. Pendant cette attente, les écritures des autres instances patientent aussi ;
+- `POST /feedback` n'écrit un feedback que sur une ligne `success` (condition de sa requête `UPDATE`) ; la contrainte `CHECK` porte seulement sur la valeur, une écriture SQL directe sur une ligne `error` reste donc possible.
 
 Pour retrouver une inférence et la version du modèle :
 
@@ -385,6 +458,58 @@ FROM inferences
 ORDER BY created_at DESC
 LIMIT 5;
 ```
+
+## Tests de l'API et de la base (A4)
+
+Deux dossiers :
+
+- `tests/api` : l'API sans base ni MLflow (fausses connexions, faux `@champion`, fausse `train_and_promote`). Les variables `POSTGRES_*` y sont retirées pendant chaque test ;
+- `tests/db` : l'application complète contre un vrai PostgreSQL, configuré par les variables `POSTGRES_*` (`src/db/connection.py`).
+
+Sans configuration PostgreSQL (ni `POSTGRES_USER`, ni `POSTGRES_PASSWORD`, ni `POSTGRES_DB` dans l'environnement), les 39 tests de `tests/db` sont sautés. Si ces variables sont posées et la base arrêtée, ils échouent (voir les règles plus bas) :
+
+```bash
+uv run pytest tests/api tests/db
+```
+
+Résultat attendu : 605 tests réussis et 39 sautés, avec un avertissement final qui rappelle que les tests PostgreSQL n'ont pas tourné.
+
+Avec le PostgreSQL de Compose (depuis la racine du dépôt, `.env.production` rempli) :
+
+```bash
+docker compose up -d --wait postgres
+POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5433 uv run --env-file .env.production pytest tests/api tests/db
+```
+
+Sous PowerShell :
+
+```powershell
+docker compose up -d --wait postgres
+$env:POSTGRES_HOST = "127.0.0.1"; $env:POSTGRES_PORT = "5433"
+uv run --env-file .env.production pytest tests/api tests/db
+```
+
+Résultat attendu : 644 tests réussis, aucun sauté. Les trois tests d'attente de verrou de `test_feedback_postgres.py` durent environ 5 s, 5 s et 2 s (délais de `lock_timeout`).
+
+Pour séparer tout à fait les tests de l'historique, on peut aussi les lancer sur une base dédiée du même serveur, créée une fois : `docker compose exec postgres createdb -U neuraxion neuraxion_test` (l'utilisateur est celui de `.env.production`), puis ajouter `POSTGRES_DB=neuraxion_test` devant la commande ci-dessus (sous PowerShell, `$env:POSTGRES_DB = "neuraxion_test"` sur la ligne d'avant). `uv run --env-file` lit l'utilisateur, le mot de passe et la base dans `.env.production` ; les variables déjà posées dans le terminal passent avant celles du fichier, si bien que `POSTGRES_HOST=postgres` et `POSTGRES_PORT=5432`, valables entre conteneurs, sont remplacés par l'adresse vue depuis la machine. Écrire `127.0.0.1` plutôt que `localhost` : sous Windows, `localhost` essaie d'abord `::1`, où Compose ne publie pas le port, et chaque connexion perd alors 2 s (`GET /health` répond `degraded`).
+
+Règles de `tests/db/conftest.py` :
+
+- sans `POSTGRES_USER`, `POSTGRES_PASSWORD` ou `POSTGRES_DB`, chaque test est sauté et le motif le dit ;
+- `POSTGRES_PORT` qui n'est pas un entier, ou base configurée mais injoignable : chaque test échoue, avec le type de l'erreur et l'adresse à vérifier, pour qu'une base arrêtée ne passe pas pour un succès ;
+- chaque test travaille dans un schéma temporaire `neuraxion_test_...`, supprimé à la fin. `PGOPTIONS` le place seul dans le `search_path` de toutes les connexions du processus : les connexions ouvertes par l'API et par les tests n'écrivent pas dans la table `inferences` du schéma `public`, qui garde l'historique de la base de Compose (un test le vérifie). Un code qui changerait lui-même son `search_path`, ou qui nommerait `public.inferences` en toutes lettres, échapperait à cette protection : `src/` n'en contient aucun. C'est une protection par le `search_path`, pas par les droits : l'utilisateur de `.env.production` garde l'accès à `public`. Pour une séparation stricte, utiliser la base dédiée décrite plus haut. `PGSERVICE` et `PGSERVICEFILE` sont retirés, car un fichier de service passerait avant `PGOPTIONS`. Avant chaque test, la fixture vérifie que `current_schema()` est bien le schéma temporaire, et sinon échoue sans lancer le test ;
+- un processus tué en plein test (Ctrl+C répété, coupure) peut laisser un schéma `neuraxion_test_...`. Pour les lister, quand aucun test ne tourne : `SELECT nspname FROM pg_namespace WHERE nspname ~ '^neuraxion_test_[0-9a-f]{12}$';`, puis `DROP SCHEMA <nom> CASCADE;` pour chacun ;
+- des tests créent des rôles temporaires, puis les suppriment : `neuraxion_api_limitee_...`, qui a seulement le droit d'insérer, et `neuraxion_feedback_limitee_...`, qui a seulement `USAGE` sur le schéma de test et le `GRANT` de `POST /feedback`. Leurs droits portent sur le schéma de test, jamais sur `public`. L'utilisateur de `.env.production` doit donc pouvoir créer un schéma et un rôle, ce qui est le cas de l'utilisateur créé par l'image `postgres` ;
+- le `@champion` (R1) est remplacé par un faux module `src.registry.champion`, et `train_and_promote` (R2) par une fausse fonction : ni MLflow ni entraînement réel.
+
+Vérifications du §13, de l'issue #22 et de F1 (#38) :
+
+| Vérification | Sans base (`tests/api`) | Avec PostgreSQL (`tests/db`) |
+|---|---|---|
+| §13 n° 3 : `POST /predict` avec une entrée valide et une entrée invalide | `test_predict.py` (`test_prediction_returns_a_decision_and_records_one_row_with_the_version`, `test_unknown_fields_are_refused_and_not_recorded`, `test_validation_errors_are_not_recorded`) | `test_api_postgres.py::test_valid_then_invalid_request_and_the_documented_query` ; `test_delivered_contract_v0_and_examples_are_recorded` : contrat v0 et exemples livrés par C1, les trois profils et une demande sans `emp_length` enregistrés avec les 15 variables (`null` pour l'absente), `open_acc` en texte refusé sans ligne |
+| §13 n° 4 et critère I : une prédiction réussie est enregistrée avec la version du modèle | `test_predict.py` (même test, sur une fausse connexion ; `test_model_name_defaults_to_the_environment_then_credit_default` pour le nom) | `test_predict_postgres.py::test_prediction_creates_a_row_with_the_version` et `test_the_row_records_the_name_of_the_served_model` ; `test_api_postgres.py` : requête SQL de la section « Table inferences », version après une promotion, lignes gardées après un redémarrage |
+| `POST /train` sans clé et avec une mauvaise clé | `test_train.py` (`test_without_header_answers_401_in_the_common_format`, `test_a_wrong_key_answers_403`) | `test_api_postgres.py::test_train_without_key_or_with_a_wrong_key_changes_nothing` : 401 ou 403, ni entraînement, ni rechargement, ni ligne en base ; `test_train_stays_closed_when_the_server_key_is_not_configured` : 403 si `TRAIN_API_KEY` est absente, vide ou faite d'espaces |
+| `POST /feedback` (F1) : choix fermé enregistré sur une inférence existante | `test_feedback.py` (succès, 404, 422 pour un texte libre, 503, réessai après complétion du schéma, requête et `GRANT` documentés) | `test_feedback_postgres.py` : colonne ajoutée de façon idempotente, choix remplacé, 404 pour une inférence inconnue ou en erreur, contrainte `CHECK`, droits documentés, attentes de verrou bornées |
 
 ## Points à confirmer à la revue des contrats (C6)
 
