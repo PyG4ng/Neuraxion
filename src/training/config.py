@@ -67,13 +67,31 @@ def load_config(path: str | Path | None = None) -> dict[str, Any]:
     missing += [f"presets.{name}" for name in PRESET_NAMES if name not in presets]
     if missing:
         raise ValueError(f"{path} : clés manquantes : {', '.join(missing)}.")
-    metric = (cfg["promotion"] or {}).get("metric")
+    check_promotion_metric(cfg, source=str(path))
+    return cfg
+
+
+def check_promotion_metric(cfg: Mapping[str, Any], source: str = "protocole") -> None:
+    """Vérifie que la métrique de promotion du protocole est permise (roc_auc seulement).
+
+    load_config() l'applique au fichier, et run_pipeline() à un protocole qu'on lui passe tel
+    quel, depuis un notebook par exemple. Une autre clé de evaluate(), comme acceptance_rate,
+    ne peut donc décider de la promotion par aucun des deux chemins.
+
+    Paramètres
+        cfg : protocole, lu par load_config() ou construit à la main.
+        source : origine du protocole, reprise au début du message d'erreur.
+
+    Lève
+        ValueError si promotion.metric n'est pas dans PROMOTION_METRICS.
+    """
+    promotion = cfg.get("promotion")
+    metric = promotion.get("metric") if isinstance(promotion, Mapping) else None
     if metric not in PROMOTION_METRICS:
         raise ValueError(
-            f"{path} : promotion.metric = {metric!r} n'est pas permis. "
+            f"{source} : promotion.metric = {metric!r} n'est pas permis. "
             f"Valeurs permises : {', '.join(PROMOTION_METRICS)}."
         )
-    return cfg
 
 
 def load_contract(path: str | Path | None = None) -> dict[str, Any]:
@@ -113,11 +131,12 @@ def resolve_preset(
     Renvoie
         Un nouveau dictionnaire avec les clés name, model, model_params, variables,
         transformation, sample_size (None pour toute la période) et features (None pour
-        toutes les variables du contrat).
+        toutes les variables du contrat, sinon une liste non vide).
 
     Lève
         ValueError pour un préréglage inconnu, une clé hors de PRESET_KEYS, une valeur non
-        permise, ou un dictionnaire qui prend le nom d'un préréglage sans en avoir le contenu.
+        permise (dont une liste features vide), ou un dictionnaire qui prend le nom d'un
+        préréglage sans en avoir le contenu.
     """
     cfg = load_config() if cfg is None else cfg
     if isinstance(preset, str):
@@ -150,6 +169,13 @@ def resolve_preset(
         if isinstance(features, str) or not all(isinstance(name, str) for name in features):
             raise ValueError("features doit être une liste de noms de colonnes, ou null.")
         spec["features"] = list(features)
+        # null veut dire toutes les variables du contrat. Une liste vide vient plutôt d'un
+        # filtrage qui n'a rien gardé : la prendre pour null entraînerait sur tout le contrat.
+        if not spec["features"]:
+            raise ValueError(
+                "features ne peut pas être une liste vide. Pour garder toutes les variables du "
+                "contrat, retirez features ou mettez null."
+            )
 
     # Un run ne doit pas être étiqueté rapide (ou default, ou faible) sans en être un.
     if not isinstance(preset, str) and spec["name"] in PRESET_NAMES:
