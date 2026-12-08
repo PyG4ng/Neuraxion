@@ -157,8 +157,8 @@ Au démarrage, le `lifespan` du routeur `predict` (fusionné par FastAPI avec ce
 
 - nouveau champion valide : il est servi dès le retour de la fonction ;
 - plus de champion (`load_champion()` renvoie `None`) : plus aucun modèle n'est servi, `POST /predict` répond 503 ;
-- champion qui ne peut pas être servi (variables différentes du contrat, version, seuil ou classes inexploitables) : plus aucun modèle n'est servi, `POST /predict` répond 503 (garde-fou du plan : servir l'ancien modèle donnerait une autre version que `@champion`) ;
-- chargement en échec (MLflow injoignable, exception levée par `load_champion()`) : le modèle déjà servi est gardé, l'échec est journalisé, et la valeur renvoyée permet de voir que la version n'a pas changé.
+- champion qui ne peut pas être servi (variables différentes du contrat, version, seuil ou classes inexploitables), ou `load_champion()` qui lève l'`InvalidChampionError` de R1 (seuil de décision absent ou invalide, variables du modèle introuvables) : plus aucun modèle n'est servi, `POST /predict` répond 503 (garde-fou du plan : servir l'ancien modèle donnerait une autre version que `@champion`). Le log de ce second cas est un texte fixe, sans le message de R1 ;
+- chargement en échec (MLflow injoignable, toute autre exception levée par `load_champion()`) : le modèle déjà servi est gardé, l'échec est journalisé, et la valeur renvoyée permet de voir que la version n'a pas changé.
 
 Aucun délai maximal n'est imposé à `load_champion()` : si MLflow ne répond pas, le démarrage (ou `reload_model()`) attend. Le délai de connexion du client MLflow relève de R1.
 

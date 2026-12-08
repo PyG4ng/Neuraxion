@@ -42,11 +42,23 @@ from src.api.schemas import MODEL_VERSION_PATTERN, ModelInfo
 logger = logging.getLogger("neuraxion.api")
 
 CHAMPION_MODULE = "src.registry.champion"
+UNSERVABLE_CHAMPION_DETAIL = (
+    "R1 signale une version de @champion inservable (InvalidChampionError : seuil de décision "
+    "absent ou invalide, ou variables du modèle introuvables)."
+)
 DEFAULT_MODEL_NAME = "credit-default"
 
 
 class ChampionError(ValueError):
     """Ce que load_champion() renvoie ne peut pas être servi. Le message ne cite aucune donnée."""
+
+
+class UnservableChampionError(ChampionError):
+    """load_champion() a levé l'InvalidChampionError de R1 : la version désignée est inservable.
+
+    Seule cette exception de load_champion() retire le modèle servi (503) ; toute autre est
+    traitée comme une panne passagère. Le message est fixe : celui de R1 peut citer un tag brut.
+    """
 
 
 class ModelOutputError(ValueError):
@@ -205,7 +217,14 @@ def load_champion_from_registry() -> Any:
             CHAMPION_MODULE,
         )
         return None
-    return module.load_champion()
+    invalid = getattr(module, "InvalidChampionError", None)
+    if not (isinstance(invalid, type) and issubclass(invalid, Exception)):
+        # R1 sans InvalidChampionError : toute exception reste une panne passagère.
+        return module.load_champion()
+    try:
+        return module.load_champion()
+    except invalid:
+        raise UnservableChampionError(UNSERVABLE_CHAMPION_DETAIL) from None
 
 
 def _read(champion: Any, *names: str) -> Any:
