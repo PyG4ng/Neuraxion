@@ -1,35 +1,45 @@
-"""Tests de load_champion() et du modèle factice (R1), sans réseau et sans serveur.
+"""Tests de load_champion() et du modèle factice (R1), sans réseau extérieur.
 
 Chaque MLflow de ces tests est une base SQLite dans un dossier temporaire, qui reçoit aussi
-les artefacts. Le script du modèle factice ne tourne qu'une fois pour le module (fixture
-registre_factice).
+les artefacts. Le script du modèle factice tourne en entier une fois pour le module (fixture
+registre_factice). Les tests d'un serveur absent ou en panne ouvrent un port sur 127.0.0.1.
 """
 
+import http.server
 import importlib.util
 import json
 import socket
+import threading
 import time
 from pathlib import Path
 
+import mlflow
+import numpy as np
 import pandas as pd
 import pytest
 from mlflow import MlflowClient
+from mlflow.environment_variables import MLFLOW_HTTP_REQUEST_MAX_RETRIES, MLFLOW_HTTP_REQUEST_TIMEOUT
+from mlflow.exceptions import MlflowException
+from sklearn.linear_model import LogisticRegression
 
-from src.registry import Champion, champion as champion_module, load_champion
+from src.registry import Champion, InvalidChampionError, champion as champion_module, load_champion
 from src.registry.champion import champion_version
 from src.registry.conventions import (
     DEFAULT_MODEL_ALIAS,
     DEFAULT_MODEL_NAME,
     MODEL_ALIAS_ENV,
+    MODEL_ARTIFACT_PATH,
     MODEL_NAME_ENV,
     TAG_DUMMY,
     TAG_YES,
     TRAIN_EXPERIMENT,
     VERSION_TAG_DECISION_THRESHOLD,
 )
-from src.training import load_contract
+from src.training import load_config, load_contract
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+# Assez de prêts pour que le modèle factice apprenne, assez peu pour un test rapide.
+N_PRETS_RAPIDE = 2_000
 
 
 def charger_script():
@@ -76,6 +86,37 @@ def version_sans_artefact(client: MlflowClient, dossier: Path) -> str:
     return str(client.create_model_version(DEFAULT_MODEL_NAME, source=dossier.as_uri()).version)
 
 
+def port_libre() -> int:
+    """Un port de 127.0.0.1 où personne n'écoute."""
+    with socket.socket() as sonde:
+        sonde.bind(("127.0.0.1", 0))
+        return sonde.getsockname()[1]
+
+
+class BaseEnPanne(http.server.BaseHTTPRequestHandler):
+    """Serveur MLflow dont la base est en panne : /health répond 200, tout autre appel 500."""
+
+    def do_GET(self):
+        self.send_response(200 if self.path == "/health" else 500)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    do_POST = do_GET
+
+    def log_message(self, format, *args):
+        """Pas de ligne par requête dans la sortie des tests."""
+
+
+@pytest.fixture
+def serveur_base_en_panne(monkeypatch):
+    serveur = http.server.ThreadingHTTPServer(("127.0.0.1", 0), BaseEnPanne)
+    threading.Thread(target=serveur.serve_forever, daemon=True).start()
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", f"http://127.0.0.1:{serveur.server_port}")
+    yield
+    serveur.shutdown()
+    serveur.server_close()
+
+
 # Ce que demande l'issue de R1.
 
 
@@ -94,6 +135,25 @@ def test_apres_le_script_load_champion_renvoie_la_version_1_et_son_seuil(registr
     assert champion.contract_version == load_contract()["version"]
 
 
+def test_load_champion_suit_l_alias_quand_il_passe_sur_une_version_2(mlflow_vide, monkeypatch):
+    script = charger_script()
+    monkeypatch.setattr(script, "N_LOANS", N_PRETS_RAPIDE)
+    contrat, cfg = load_contract(), load_config()
+    modele, entrees = script.build_dummy_model(contrat, cfg)
+    client = MlflowClient()
+    v1 = script.register(modele, entrees, contrat, cfg["seed"])
+    client.set_registered_model_alias(DEFAULT_MODEL_NAME, DEFAULT_MODEL_ALIAS, v1)
+    monkeypatch.setattr(script, "DECISION_THRESHOLD", 0.27)
+    v2 = script.register(modele, entrees, contrat, cfg["seed"])
+
+    avant = load_champion()
+    client.set_registered_model_alias(DEFAULT_MODEL_NAME, DEFAULT_MODEL_ALIAS, v2)
+    apres = load_champion()
+
+    assert (avant.version, avant.decision_threshold) == ("1", 0.5)
+    assert (apres.version, apres.decision_threshold) == ("2", 0.27)
+
+
 # Le modèle factice.
 
 
@@ -101,8 +161,8 @@ def test_le_champion_factice_a_la_forme_attendue_par_l_api(registre_factice):
     champion = load_champion()
     contrat = load_contract()
 
-    # Contrôles de src/api/served_model.py (A2) : variables du contrat, classes 0 et 1.
-    assert sorted(champion.features) == sorted(f["name"] for f in contrat["features"])
+    # Contrôles de src/api/served_model.py (A2) : variables du contrat dans leur ordre, classes 0 et 1.
+    assert champion.features == tuple(f["name"] for f in contrat["features"])
     assert list(champion.model.classes_) == [0, 1]
     # Une demande sans la variable facultative emp_length donne une ligne de probabilités.
     demande = charger_script().model_inputs(pd.DataFrame([{**exemple("moyen"), "emp_length": None}]), contrat)
@@ -144,6 +204,9 @@ def test_la_version_et_le_run_du_modele_factice_sont_marques(registre_factice):
     assert run.data.tags[TAG_DUMMY] == TAG_YES
     assert run.info.run_name == "modele-factice"
     assert client.get_experiment(run.info.experiment_id).name == TRAIN_EXPERIMENT
+    # La version n'est créée qu'une fois le run fermé.
+    assert run.info.status == "FINISHED"
+    assert version.creation_timestamp >= run.info.end_time
 
 
 def test_le_script_ne_remplace_pas_un_champion_existant(registre_factice):
@@ -151,6 +214,29 @@ def test_le_script_ne_remplace_pas_un_champion_existant(registre_factice):
 
     versions = MlflowClient().search_model_versions(f"name = '{DEFAULT_MODEL_NAME}'")
     assert [str(v.version) for v in versions] == ["1"]
+    assert champion_version() == "1"
+
+
+def test_un_champion_promu_pendant_l_entrainement_garde_l_alias(mlflow_vide, monkeypatch):
+    script = charger_script()
+    monkeypatch.setattr(script, "N_LOANS", N_PRETS_RAPIDE)
+    client = MlflowClient()
+    entrainer = script.build_dummy_model
+
+    def entrainer_pendant_une_promotion(contrat, cfg):
+        resultat = entrainer(contrat, cfg)
+        # POST /train promeut un vrai modèle pendant que le script entraîne le sien.
+        promu = version_sans_artefact(client, mlflow_vide)
+        client.set_registered_model_alias(DEFAULT_MODEL_NAME, DEFAULT_MODEL_ALIAS, promu)
+        return resultat
+
+    monkeypatch.setattr(script, "build_dummy_model", entrainer_pendant_une_promotion)
+
+    assert script.main() == 0
+    assert champion_version() == "1"
+    factice = client.get_model_version(DEFAULT_MODEL_NAME, "2")
+    assert factice.tags[TAG_DUMMY] == TAG_YES
+    assert factice.aliases == []
 
 
 def test_le_script_refuse_de_tourner_sans_mlflow_tracking_uri(tmp_path, monkeypatch):
@@ -175,12 +261,29 @@ def test_un_champion_sans_seuil_valide_ne_peut_pas_etre_servi(mlflow_vide):
     version = version_sans_artefact(client, mlflow_vide)
     client.set_registered_model_alias(DEFAULT_MODEL_NAME, DEFAULT_MODEL_ALIAS, version)
 
-    with pytest.raises(ValueError, match="pas de tag decision_threshold"):
+    with pytest.raises(InvalidChampionError, match="pas de tag decision_threshold"):
         load_champion()
     for valeur in ("abc", "1.5", "-0.1", "nan"):
         client.set_model_version_tag(DEFAULT_MODEL_NAME, version, VERSION_TAG_DECISION_THRESHOLD, valeur)
-        with pytest.raises(ValueError, match="decision_threshold"):
+        with pytest.raises(InvalidChampionError, match="decision_threshold"):
             load_champion()
+
+
+def test_un_champion_qui_ne_donne_pas_ses_variables_ne_peut_pas_etre_servi(mlflow_vide):
+    # Entraîné sur un tableau numpy, le modèle n'a pas de feature_names_in_.
+    modele = LogisticRegression().fit(np.array([[0.0], [1.0], [2.0], [3.0]]), [0, 0, 1, 1])
+    mlflow.set_experiment(TRAIN_EXPERIMENT)
+    with mlflow.start_run():
+        info = mlflow.sklearn.log_model(
+            modele,
+            name=MODEL_ARTIFACT_PATH,
+            pip_requirements=mlflow.sklearn.get_default_pip_requirements(include_skops=True),
+        )
+    version = mlflow.register_model(info.model_uri, DEFAULT_MODEL_NAME, tags={VERSION_TAG_DECISION_THRESHOLD: "0.5"})
+    MlflowClient().set_registered_model_alias(DEFAULT_MODEL_NAME, DEFAULT_MODEL_ALIAS, str(version.version))
+
+    with pytest.raises(InvalidChampionError, match="feature_names_in_"):
+        load_champion()
 
 
 @pytest.mark.parametrize("ecoute", [False, True], ids=["port_ferme", "serveur_muet"])
@@ -200,3 +303,28 @@ def test_un_serveur_injoignable_fait_echouer_le_chargement_sans_attendre(monkeyp
         with pytest.raises(ConnectionError, match="injoignable"):
             load_champion()
         assert time.monotonic() - debut < 5
+
+
+def test_l_erreur_de_connexion_ne_montre_pas_le_mot_de_passe_de_l_adresse(monkeypatch):
+    monkeypatch.setattr(champion_module, "SERVER_TIMEOUT_S", 0.5)
+    port = port_libre()
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", f"http://neuraxion:mot-de-passe@127.0.0.1:{port}")
+
+    with pytest.raises(ConnectionError) as erreur:
+        load_champion()
+    assert str(erreur.value).startswith(f"Serveur MLflow injoignable à http://127.0.0.1:{port} :")
+    assert "mot-de-passe" not in str(erreur.value)
+
+
+def test_une_base_mlflow_en_panne_fait_echouer_le_chargement_en_quelques_secondes(
+    serveur_base_en_panne, monkeypatch, read_env_file
+):
+    # Réglages du client MLflow du backend. Avec ceux de MLflow par défaut, il faut environ quatre minutes.
+    env = read_env_file(".env.example")
+    for variable in (MLFLOW_HTTP_REQUEST_MAX_RETRIES, MLFLOW_HTTP_REQUEST_TIMEOUT):
+        monkeypatch.setenv(variable.name, env[variable.name])
+
+    debut = time.monotonic()
+    with pytest.raises(MlflowException, match="error code 500"):
+        load_champion()
+    assert time.monotonic() - debut < 10

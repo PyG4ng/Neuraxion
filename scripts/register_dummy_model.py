@@ -6,11 +6,12 @@ credit-default (MLFLOW_MODEL_NAME), dans l'expérience credit-train. Sa version 
 decision_threshold, contract_version et factice=oui, puis l'alias champion (MLFLOW_MODEL_ALIAS).
 Les tags sont posés avant l'alias, pour que l'API ne trouve jamais un champion sans seuil.
 
-Si le modèle a déjà un @champion, le script ne fait rien : il ne remplace jamais un champion.
+Le script ne remplace jamais un champion. S'il y a déjà un @champion, il ne fait rien. S'il en
+apparaît un pendant l'entraînement, la version factice est enregistrée mais ne reçoit pas l'alias.
 
 Depuis la racine du dépôt, avec le MLflow local de docs/conventions_mlflow.md :
 
-    MLFLOW_TRACKING_URI=http://127.0.0.1:5001 uv run python scripts/register_dummy_model.py
+    uv run --env-file .env.experiment python scripts/register_dummy_model.py
 
 Code de sortie : 0 si le modèle a un @champion à la fin, 1 si MLFLOW_TRACKING_URI manque.
 """
@@ -98,8 +99,11 @@ def build_dummy_model(contract: Mapping[str, Any], cfg: Mapping[str, Any]) -> tu
 
 
 def register(model: Pipeline, inputs: pd.DataFrame, contract: Mapping[str, Any], seed: int) -> str:
-    """Enregistre le modèle, pose ses tags puis l'alias. Renvoie le numéro de version."""
-    name, alias = model_name(), model_alias()
+    """Enregistre le run et son modèle, puis crée la version avec ses tags, sans l'alias.
+
+    La version n'est créée qu'une fois le run fermé : si la fermeture échoue, il ne reste pas de
+    version sans tags. Renvoie le numéro de version.
+    """
     example = inputs.head(5)
     mlflow.set_experiment(TRAIN_EXPERIMENT)
     with mlflow.start_run(run_name=RUN_NAME, tags={TAG_DUMMY: TAG_YES}):
@@ -116,18 +120,16 @@ def register(model: Pipeline, inputs: pd.DataFrame, contract: Mapping[str, Any],
             name=MODEL_ARTIFACT_PATH,
             signature=infer_signature(example),
             input_example=example,
-            registered_model_name=name,
             # Liste donnée à la main : sinon MLflow la déduit du projet entier (uv export), ce qui est lent.
             pip_requirements=mlflow.sklearn.get_default_pip_requirements(include_skops=True),
             skops_trusted_types=SKOPS_TRUSTED_TYPES,
         )
-    version = str(info.registered_model_version)
-    client = MlflowClient()
-    client.set_model_version_tag(name, version, VERSION_TAG_DECISION_THRESHOLD, str(DECISION_THRESHOLD))
-    client.set_model_version_tag(name, version, VERSION_TAG_CONTRACT, str(contract["version"]))
-    client.set_model_version_tag(name, version, TAG_DUMMY, TAG_YES)
-    client.set_registered_model_alias(name, alias, version)
-    return version
+    tags = {
+        VERSION_TAG_DECISION_THRESHOLD: str(DECISION_THRESHOLD),
+        VERSION_TAG_CONTRACT: str(contract["version"]),
+        TAG_DUMMY: TAG_YES,
+    }
+    return str(mlflow.register_model(info.model_uri, model_name(), tags=tags).version)
 
 
 def main() -> int:
@@ -144,6 +146,20 @@ def main() -> int:
     contract, cfg = load_contract(), load_config()
     model, inputs = build_dummy_model(contract, cfg)
     version = register(model, inputs, contract, cfg["seed"])
+    # L'entraînement a pris un moment : on relit l'alias juste avant de le poser, pour ne pas
+    # remplacer un champion arrivé entre-temps.
+    current = champion_version()
+    if current is not None:
+        logger.warning(
+            "%s a reçu un @%s pendant l'entraînement (version %s) : il reste en place. "
+            "La version factice %s est enregistrée, sans l'alias.",
+            name,
+            alias,
+            current,
+            version,
+        )
+        return 0
+    MlflowClient().set_registered_model_alias(name, alias, version)
     logger.info(
         "Modèle factice enregistré : %s version %s sous @%s, seuil de décision %s.",
         name,

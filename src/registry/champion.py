@@ -6,6 +6,7 @@ Conventions : docs/conventions_mlflow.md.
 import logging
 import math
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from typing import Any
@@ -20,8 +21,8 @@ from .conventions import VERSION_TAG_CONTRACT, VERSION_TAG_DECISION_THRESHOLD, m
 logger = logging.getLogger(__name__)
 
 # Délai pour joindre le serveur MLflow, en secondes. Sans ce contrôle, quand le serveur ne
-# répond pas, le client MLflow réessaie pendant environ quatre minutes, et le démarrage de
-# l'API attendrait autant.
+# répond pas, le client MLflow attend chaque requête, puis la réessaie : environ quatre minutes
+# avec ses réglages par défaut, et le démarrage de l'API attendrait autant.
 SERVER_TIMEOUT_S = 5.0
 
 
@@ -77,7 +78,8 @@ def load_champion() -> Champion | None:
         L'API répond alors 503.
         ConnectionError si le serveur MLflow ne répond pas en SERVER_TIMEOUT_S secondes, et
         l'exception de MLflow pour une autre erreur du serveur : panne passagère, l'API garde
-        le modèle qu'elle servait déjà.
+        le modèle qu'elle servait déjà. Le client MLflow réessaie une erreur du serveur autant
+        de fois que le permet MLFLOW_HTTP_REQUEST_MAX_RETRIES, réglée dans .env.example.
     """
     name, alias = model_name(), model_alias()
     version = champion_version()
@@ -132,24 +134,35 @@ def _check_server(tracking_uri: str) -> None:
     """
     if not tracking_uri.startswith(("http://", "https://")):
         return
+    # MLflow sert /health sans authentification : l'adresse n'a pas besoin de ses identifiants,
+    # et le message d'erreur ne les montre pas.
+    address = _strip_credentials(tracking_uri)
     try:
-        with urllib.request.urlopen(f"{tracking_uri.rstrip('/')}/health", timeout=SERVER_TIMEOUT_S):
+        with urllib.request.urlopen(f"{address.rstrip('/')}/health", timeout=SERVER_TIMEOUT_S):
             pass
     except OSError as error:  # URLError, HTTPError et délai dépassé en héritent
-        raise ConnectionError(f"Serveur MLflow injoignable à {tracking_uri} : {error}") from error
+        raise ConnectionError(f"Serveur MLflow injoignable à {address} : {error}") from error
+
+
+def _strip_credentials(uri: str) -> str:
+    """L'adresse sans identifiant ni mot de passe : http://user:mdp@hôte:5000 donne http://hôte:5000."""
+    parts = urllib.parse.urlsplit(uri)
+    return parts._replace(netloc=parts.netloc.rpartition("@")[2]).geturl()
 
 
 def _decision_threshold(raw: str | None, name: str, version: str) -> float:
     """Seuil de décision lu dans le tag de version : un nombre entre 0 et 1."""
     where = f"{name} version {version}"
     if raw is None:
-        raise ValueError(f"{where} n'a pas de tag {VERSION_TAG_DECISION_THRESHOLD} : elle ne peut pas être servie.")
+        raise InvalidChampionError(
+            f"{where} n'a pas de tag {VERSION_TAG_DECISION_THRESHOLD} : elle ne peut pas être servie."
+        )
     try:
         threshold = float(raw)
     except ValueError:
-        raise ValueError(f"Tag {VERSION_TAG_DECISION_THRESHOLD} illisible pour {where} : {raw!r}.") from None
+        raise InvalidChampionError(f"Tag {VERSION_TAG_DECISION_THRESHOLD} illisible pour {where} : {raw!r}.") from None
     if not (math.isfinite(threshold) and 0 <= threshold <= 1):
-        raise ValueError(f"Tag {VERSION_TAG_DECISION_THRESHOLD} hors de [0, 1] pour {where} : {raw!r}.")
+        raise InvalidChampionError(f"Tag {VERSION_TAG_DECISION_THRESHOLD} hors de [0, 1] pour {where} : {raw!r}.")
     return threshold
 
 
@@ -157,7 +170,7 @@ def _features(model: Any, name: str, version: str) -> tuple[str, ...]:
     """Variables vues par le modèle à l'entraînement, dans leur ordre."""
     names = getattr(model, "feature_names_in_", None)
     if names is None:
-        raise ValueError(
+        raise InvalidChampionError(
             f"{name} version {version} ne donne pas ses variables (feature_names_in_) : "
             "elle ne peut pas être servie."
         )
