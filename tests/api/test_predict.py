@@ -1139,6 +1139,8 @@ def test_invalid_champion_error_on_reload_stops_serving_with_a_fixed_message(mak
     assert "Le @champion ne peut pas être servi : " + served_model.UNSERVABLE_CHAMPION_DETAIL in caplog.text
     assert "Le modèle déjà servi est gardé" not in caplog.text
     assert SECRET not in caplog.text
+    assert SECRET not in answer.text
+    assert SECRET not in repr(database.rows)
 
 
 def test_invalid_champion_error_at_startup_gives_503(make_app, database, monkeypatch, caplog):
@@ -1185,8 +1187,13 @@ def test_unusable_invalid_champion_error_attribute_changes_nothing(make_app, dat
     # du chargement garde le modèle servi.
     registry = _with_invalid_champion_error(monkeypatch, champion(version="3"), error_class=attribute)
     with TestClient(make_app()) as client:
-        registry.current = InvalidChampionError("pas reconnue")
+        error = InvalidChampionError("pas reconnue")
+        registry.current = error
         assert client.app.state.reload_model().version == "3"
+    # L'exception de R1 ressort telle quelle : ni traduite, ni remplacée par un TypeError.
+    with pytest.raises(InvalidChampionError) as caught:
+        served_model.load_champion_from_registry()
+    assert caught.value is error
 
 
 def test_load_champion_from_registry_hides_the_r1_message_and_cause(monkeypatch):

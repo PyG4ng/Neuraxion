@@ -129,10 +129,11 @@ def _make_reloader(app: FastAPI, features: tuple[str, ...], categorical: frozens
     def reload_model() -> ModelInfo | None:
         """Recharge le @champion et met à jour le modèle servi et app.state.model_info.
 
-        Sans champion, ou avec un champion qui ne peut pas être servi (variables différentes
-        du contrat, version, seuil ou classes inexploitables), plus aucun modèle n'est servi
-        (503). Si le chargement échoue (MLflow injoignable, exception de load_champion()),
-        le modèle déjà servi est gardé. Chaque échec est journalisé. Renvoie la description
+        Sans champion, avec un champion qui ne peut pas être servi (variables différentes
+        du contrat, version, seuil ou classes inexploitables), ou si load_champion() lève
+        l'InvalidChampionError de R1, plus aucun modèle n'est servi (503). Si le chargement
+        échoue autrement (MLflow injoignable, toute autre exception de load_champion()), le
+        modèle déjà servi est gardé. Chaque échec est journalisé. Renvoie la description
         du modèle servi après l'appel. Fonction synchrone et bloquante : à appeler hors de la
         boucle d'événements (route def, ou run_in_threadpool depuis une route async).
         """
