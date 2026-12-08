@@ -1,0 +1,53 @@
+{
+  "prudent": {
+    "loan_amnt": 8000,
+    "annual_inc": 95000,
+    "dti": 8.2,
+    "emp_length": "10+ years",
+    "home_ownership": "MORTGAGE",
+    "verification_status": "Verified",
+    "purpose": "credit_card",
+    "fico_range_low": 780,
+    "revol_bal": 6500,
+    "revol_util": 18.0,
+    "open_acc": 9,
+    "total_acc": 31,
+    "delinq_2yrs": 0,
+    "inq_last_6mths": 0,
+    "mort_acc": 2
+  },
+  "moyen": {
+    "loan_amnt": 12000,
+    "annual_inc": 60000,
+    "dti": 18.5,
+    "emp_length": "5 years",
+    "home_ownership": "RENT",
+    "verification_status": "Source Verified",
+    "purpose": "debt_consolidation",
+    "fico_range_low": 700,
+    "revol_bal": 14000,
+    "revol_util": 55.0,
+    "open_acc": 10,
+    "total_acc": 24,
+    "delinq_2yrs": 0,
+    "inq_last_6mths": 1,
+    "mort_acc": 1
+  },
+  "risque": {
+    "loan_amnt": 25000,
+    "annual_inc": 38000,
+    "dti": 31.4,
+    "emp_length": "< 1 year",
+    "home_ownership": "RENT",
+    "verification_status": "Not Verified",
+    "purpose": "small_business",
+    "fico_range_low": 665,
+    "revol_bal": 21000,
+    "revol_util": 92.0,
+    "open_acc": 14,
+    "total_acc": 17,
+    "delinq_2yrs": 2,
+    "inq_last_6mths": 4,
+    "mort_acc": 0
+  }
+}
