@@ -26,7 +26,7 @@ Toutes les erreurs ont la même forme. Le client teste `code`, qui est stable, p
   "detail": "La demande a été refusée : 2 champs ne respectent pas le contrat. Les champs attendus sont décrits par GET /schema.",
   "code": "VALIDATION_ERROR",
   "errors": [
-    {"field": "annual_inc", "message": "doit être supérieur ou égal à 0"},
+    {"field": "annual_inc", "message": "doit être supérieur ou égal à 1000"},
     {"field": "nickname", "message": "champ inconnu"}
   ]
 }
@@ -55,7 +55,7 @@ Lancement : `uv run uvicorn src.api.main:app`. Au démarrage, `src/api/main.py` 
 2. lit `contracts/examples.json`, un objet dont chaque clé est un profil et chaque valeur une demande complète, et valide chaque exemple avec cette classe ;
 3. inclut les routeurs `predict`, `train` et `feedback`, puis `GET /health` et `GET /schema`.
 
-Si l'un des deux fichiers manque, est illisible ou ne respecte pas le contrat, l'API ne démarre pas : uvicorn affiche une seule ligne `Démarrage impossible : ...`, qui nomme le fichier (et le profil fautif pour un exemple). Le contrat est contrôlé variable par variable : nom en lettres, chiffres et `_` (pas de `model_` en tête), `min` et `max` numériques (entiers pour une variable `integer`), `allowed` liste non vide, sans doublon, du bon type et dans les bornes, sans caractère NUL et, pour un nombre, sans valeur au-delà de 2^53 en valeur absolue, `example` conforme à la variable, `required` booléen, `label` et `unit` textes. Un fichier illisible (droits, encodage) est signalé de la même façon. `version` s'écrit entre guillemets (`version: "1.10"`), sinon YAML la lit comme un nombre.
+Si l'un des deux fichiers manque, est illisible ou ne respecte pas le contrat, l'API ne démarre pas : uvicorn affiche une seule ligne `Démarrage impossible : ...`, qui nomme le fichier (et le profil fautif pour un exemple). Le contrat est contrôlé variable par variable : nom en lettres, chiffres et `_` (pas de `model_` en tête), `min` et `max` numériques (entiers pour une variable `integer`), `allowed` liste non vide, sans doublon, du bon type et dans les bornes, sans caractère NUL et, pour un nombre, sans valeur au-delà de 2^53 en valeur absolue, `example` conforme à la variable, `required` booléen, `label` et `unit` textes. Un fichier illisible (droits, encodage) est signalé de la même façon. `version: v0` est lu tel quel, et un entier (`version: 1`) est publié en texte (`"1"`). Une version décimale s'écrit entre guillemets (`version: "1.10"`) : sans eux, YAML la lit comme le nombre 1.1 et le démarrage échoue.
 
 Validation de la requête de `POST /predict` :
 
@@ -69,7 +69,7 @@ Validation de la requête de `POST /predict` :
 
 Les routes signalent une erreur maîtrisée en levant `ApiError(status_code, code, detail, headers=None)` (`src/api/errors.py`), par exemple `ApiError(503, ErrorCode.MODEL_UNAVAILABLE, ...)` dans A2 ou `ApiError(401, ErrorCode.UNAUTHORIZED, ...)` dans A3. Une exception imprévue donne une 500 `INTERNAL_ERROR`, sans son message. Une exception levée après le début de la réponse (tâche d'arrière-plan, réponse en flux) est aussi rattrapée et journalisée sans son message.
 
-Logs (`neuraxion.api`, sortie d'erreur) : une ligne par requête avec la méthode (`<méthode inconnue>` si le client en invente une), le modèle de route (`/predict`, `/essai/{code}`, jamais le chemin brut ni les paramètres), le statut et la durée, par exemple `POST /predict -> 422 (3 ms)`. Une demande refusée ajoute une ligne qui nomme les champs de premier niveau déclarés par la route (les variables du contrat pour `/predict`) et compte les autres (champs inconnus, clés de dictionnaire) sans les nommer. Les messages de `errors` ne reprennent que des textes fixes ou les valeurs du contrat : le message d'un validateur personnalisé devient `valeur invalide`. Une erreur interne ajoute le type de l'exception et les cadres de pile situés dans `src/` (fichier, ligne, fonction), sans le message. Le journal d'accès d'uvicorn, qui contient l'adresse IP du client, est coupé à la création de l'application et de nouveau au démarrage ; la commande de démarrage d'I1 peut aussi passer `--no-access-log`.
+Logs (`neuraxion.api`, sortie d'erreur) : une ligne par requête avec la méthode (`<méthode inconnue>` si le client en invente une), le modèle de route (`/predict`, `/essai/{code}`, jamais le chemin brut ni les paramètres), le statut et la durée, par exemple `POST /predict -> 422 (3 ms)`. Un corps refusé dès l'en-tête `Content-Length` (413), avant le routage, est journalisé avec `<route inconnue>` à la place du modèle de route. Une demande refusée par la validation (422) ajoute une ligne qui nomme les champs de premier niveau déclarés par la route (les variables du contrat pour `/predict`) et compte les autres (champs inconnus, clés de dictionnaire) sans les nommer. Les messages de `errors` ne reprennent que des textes fixes ou les valeurs du contrat : le message d'un validateur personnalisé devient `valeur invalide`. Une exception imprévue qui remonte jusqu'au middleware (réponse 500 si elle n'a pas encore commencé) ajoute le type de l'exception et les cadres de pile situés dans `src/` (fichier, ligne, fonction), sans le message. Le journal d'accès d'uvicorn, qui contient l'adresse IP du client, est coupé à la création de l'application et de nouveau au démarrage ; la commande de démarrage d'I1 peut aussi passer `--no-access-log`.
 
 Raccord avec A2 : le modèle servi est décrit par `app.state.model_info` (`ModelInfo`, un objet qui a les attributs `name`, `version` et `decision_threshold`, ou `None` tant qu'aucun modèle n'est chargé). A2 le renseigne depuis le routeur `predict` (paramètre `lifespan` de l'`APIRouter`, que FastAPI fusionne avec celui de l'application), sans modifier `main.py`. Une valeur mal formée est traitée comme absente par `/health`, avec un avertissement dans les logs. Les tests de A2 doivent ouvrir le client avec `with TestClient(app) as client`, sans quoi le lifespan ne s'exécute pas.
 
@@ -85,29 +85,32 @@ Ouverte, sans clé. Le corps contient les variables du contrat de données (`con
 
 Changer la liste des variables ne demande donc aucun changement de code dans l'API.
 
-Les exemples de ce document utilisent un contrat d'illustration, en attendant le contrat v0 de P1 :
+Les exemples de ce document utilisent le contrat v0 livré par P1 : `contracts/features.yaml` (15 variables, dont 14 obligatoires ; seule `emp_length` est facultative) et `contracts/examples.json`. Les tests de `tests/api/` relisent ces deux fichiers pour vérifier les exemples ci-dessous.
 
-<!-- contrat-illustration -->
-```yaml
-version: illustration
-features:
-  - {name: loan_amnt, type: numeric, min: 1000, max: 40000, unit: dollars, label: Montant demandé, example: 12000}
-  - {name: annual_inc, type: numeric, min: 0, unit: dollars par an, label: Revenu annuel, example: 55000}
-  - {name: dti, type: numeric, min: 0, max: 100, unit: pourcentage, label: Taux d'endettement, required: false, example: 18.4}
-  - {name: home_ownership, type: categorical, allowed: [RENT, OWN, MORTGAGE], label: Logement, example: RENT}
-```
-
-Requête :
+Requête (le profil `moyen` de `contracts/examples.json`) :
 
 <!-- exemple-requete: predict -->
 ```json
 {
   "loan_amnt": 12000,
-  "annual_inc": 55000,
-  "dti": 18.4,
-  "home_ownership": "RENT"
+  "annual_inc": 60000,
+  "dti": 18.5,
+  "emp_length": "5 years",
+  "home_ownership": "RENT",
+  "verification_status": "Source Verified",
+  "purpose": "debt_consolidation",
+  "fico_range_low": 700,
+  "revol_bal": 14000,
+  "revol_util": 55.0,
+  "open_acc": 10,
+  "total_acc": 24,
+  "delinq_2yrs": 0,
+  "inq_last_6mths": 1,
+  "mort_acc": 1
 }
 ```
+
+Les nombres partent en nombres JSON, et les entiers sans partie décimale : `"12000"` ou `10.0` sont refusés. Pour envoyer une ligne d'un DataFrame, par exemple une ligne de `make_synthetic_loans()` (`src/data/synthetic.py`), ne garder que les 15 variables du contrat et remplacer une `emp_length` manquante (`NaN`) par `null`, ou retirer la clé. Une ligne entière contient aussi `issue_d`, `loan_status`, `funded_amnt` et `total_pymnt`, refusées comme champs inconnus.
 
 Réponse 200 :
 
@@ -181,13 +184,16 @@ Réponses de `POST /predict` et lignes enregistrées :
 |---|---|---|
 | prédiction réussie | 200 `PredictResponse` | `success`, avec la probabilité, la décision, le seuil, le nom et la version |
 | entrée refusée par le contrat | 422 `VALIDATION_ERROR` | aucune |
+| corps de plus de 64 Ko (voir A1) | 413 `PAYLOAD_TOO_LARGE` | aucune |
+| JSON mal formé ou qui n'est pas un objet (voir A1) | 422 `VALIDATION_ERROR` | aucune |
+| corps refusé par le décodeur : UTF-8 invalide, JSON imbriqué à l'extrême (voir A1) | 400 `BAD_REQUEST` | aucune |
 | pas de modèle servi | 503 `MODEL_UNAVAILABLE` | `error`, `Aucun modèle validé n'est disponible.` |
-| le modèle lève une exception ou renvoie autre chose qu'une probabilité entre 0 et 1 | 500 `INTERNAL_ERROR` | `error`, avec le nom, la version et le seuil du modèle, et une cause fixe (type de l'exception, jamais son message) |
-| PostgreSQL injoignable ou non configurée pendant l'enregistrement d'une prédiction | 503 `DATABASE_UNAVAILABLE` | aucune (la base ne répond pas) |
+| le modèle lève une exception ou renvoie autre chose qu'une probabilité entre 0 et 1 | 500 `INTERNAL_ERROR` | `error`, avec le nom, la version et le seuil du modèle, et une cause fixe : type de l'exception (jamais son message) si `predict_proba` lève, `Sortie du modèle inexploitable : ...` sinon |
+| PostgreSQL injoignable ou non configurée pendant l'enregistrement d'une prédiction | 503 `DATABASE_UNAVAILABLE` | aucune en général ; enregistrement non confirmé si la connexion tombe pendant la validation (la ligne peut alors exister) |
 
-Si la base ne répond pas pendant l'enregistrement d'une inférence en erreur, la réponse garde la cause première (503 `MODEL_UNAVAILABLE` ou 500) et l'échec de la base est journalisé. Une ligne refusée par une contrainte `CHECK` est une erreur de programmation : 500 `INTERNAL_ERROR`. Une table absente (base injoignable au démarrage, table supprimée depuis) est créée, puis l'insertion est retentée une fois.
+Si la base ne répond pas pendant l'enregistrement d'une inférence en erreur, la réponse garde la cause première (503 `MODEL_UNAVAILABLE` ou 500) et l'échec de la base est journalisé. Une ligne `success` refusée par une contrainte `CHECK` est une erreur de programmation : 500 `INTERNAL_ERROR`. Pour une ligne `error` refusée, la réponse garde la cause première et le refus est journalisé. Une table absente (base injoignable au démarrage, table supprimée depuis) est créée, puis l'insertion est retentée une fois.
 
-`created_at` est l'heure à laquelle la route reçoit la demande validée, en UTC (suffixe `Z`, par exemple `2026-11-27T09:15:42.120000Z` ; l'exemple plus haut montre qu'un autre fuseau est aussi valide pour le contrat). `latency_ms` mesure le traitement jusqu'à la décision, ou jusqu'à l'échec pour une ligne `error`, sans l'écriture en base. Pour un échec du modèle, `error_message` vaut `Le modèle a échoué pendant la prédiction (ValueError).` (le type de l'exception, jamais son message ; un nom de type qui n'est pas un identifiant Python d'au plus 64 caractères devient `exception`) ou `Sortie du modèle inexploitable : ...`. Une sortie de `predict_proba` en tableau `object` faite de réels ou de `Decimal` est convertie en `float64` ; un booléen ou un complexe est refusé. `input_data` contient toutes les variables du contrat et elles seules, `null` pour une variable facultative absente. Logs : chaque requête a sa ligne d'accès (méthode, route, statut, durée, voir A1) ; une inférence réussie ajoute une ligne avec son identifiant, le nom et la version du modèle et la durée ; une erreur du modèle ou une base injoignable ajoute une ligne avec l'identifiant et le type de l'erreur ; sans modèle, seule la ligne d'accès est écrite (l'absence de modèle est signalée au chargement). Jamais les données de la demande, la probabilité ni le message d'une exception.
+`created_at` est l'heure à laquelle la route reçoit la demande validée, en UTC (suffixe `Z`, par exemple `2026-11-27T09:15:42.120000Z` ; l'exemple plus haut montre qu'un autre fuseau est aussi valide pour le contrat). `latency_ms` mesure le traitement jusqu'à la décision, ou jusqu'à l'échec pour une ligne `error`, sans l'écriture en base. Pour un échec du modèle, `error_message` vaut `Le modèle a échoué pendant la prédiction (ValueError).` (le type de l'exception, jamais son message ; un nom de type qui n'est pas un identifiant Python d'au plus 64 caractères devient `exception`) ou `Sortie du modèle inexploitable : ...`. Une sortie de `predict_proba` en tableau `object` faite de réels ou de `Decimal` est convertie en `float64` ; un booléen, un complexe, une durée ou une date NumPy est refusé, quelle que soit la forme de la sortie (tableau, liste, DataFrame). Les deux colonnes doivent être finies et comprises entre 0 et 1. `input_data` contient toutes les variables du contrat et elles seules, `null` pour une variable facultative absente. Logs : chaque requête a sa ligne d'accès (méthode, route, statut, durée, voir A1) ; une inférence réussie ajoute une ligne avec son identifiant, le nom et la version du modèle et la durée ; une erreur du modèle ou une base injoignable ajoute une ligne avec l'identifiant et le type de l'erreur ; sans modèle, seule la ligne d'accès est écrite (l'absence de modèle est signalée au chargement), plus un avertissement avec l'identifiant si la ligne `error` ne peut pas être enregistrée. Jamais les données de la demande, la probabilité ni le message d'une exception venue du modèle, de `load_champion()` ou de PostgreSQL. Seuls les textes fixes écrits par l'API sont repris : variables `POSTGRES_*` manquantes ou port non entier au démarrage, cause du refus d'un champion (par exemple les noms des variables différentes du contrat).
 
 À raccorder quand R1 (#8) sera livré :
 
@@ -332,91 +338,39 @@ Avant la première promotion :
 
 Requête : `GET /schema`, sans corps ni clé. La réponse donne le JSON Schema de la requête de `POST /predict`, produit par la même classe que la validation, et des demandes complètes tirées de `contracts/examples.json`. L'interface génère le formulaire à partir de `request_schema` et propose un bouton par exemple. Chaque exemple est une demande valide pour ce schéma.
 
-Réponse 200 avec le contrat d'illustration :
+Réponse 200 avec le contrat v0 (une propriété par ligne) :
 
 <!-- exemple: SchemaResponse -->
 ```json
 {
-  "contract_version": "illustration",
+  "contract_version": "v0",
   "request_schema": {
     "additionalProperties": false,
     "properties": {
-      "loan_amnt": {
-        "description": "Unité : dollars",
-        "examples": [
-          12000
-        ],
-        "maximum": 40000,
-        "minimum": 1000,
-        "title": "Montant demandé",
-        "type": "number"
-      },
-      "annual_inc": {
-        "description": "Unité : dollars par an",
-        "examples": [
-          55000
-        ],
-        "minimum": 0,
-        "title": "Revenu annuel",
-        "type": "number"
-      },
-      "dti": {
-        "anyOf": [
-          {
-            "maximum": 100,
-            "minimum": 0,
-            "type": "number"
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null,
-        "description": "Unité : pourcentage",
-        "examples": [
-          18.4
-        ],
-        "title": "Taux d'endettement"
-      },
-      "home_ownership": {
-        "enum": [
-          "RENT",
-          "OWN",
-          "MORTGAGE"
-        ],
-        "examples": [
-          "RENT"
-        ],
-        "title": "Logement",
-        "type": "string"
-      }
+      "loan_amnt": {"description": "Unité : dollars", "examples": [12000], "maximum": 35000, "minimum": 500, "title": "Montant demandé", "type": "number"},
+      "annual_inc": {"description": "Unité : dollars par an", "examples": [60000], "maximum": 10000000, "minimum": 1000, "title": "Revenu annuel déclaré", "type": "number"},
+      "dti": {"description": "Unité : pourcentage", "examples": [18.5], "maximum": 100, "minimum": 0, "title": "Taux d'endettement hors prêt immobilier (mensualités / revenu mensuel)", "type": "number"},
+      "emp_length": {"anyOf": [{"enum": ["< 1 year", "1 year", "2 years", "3 years", "4 years", "5 years", "6 years", "7 years", "8 years", "9 years", "10+ years"], "type": "string"}, {"type": "null"}], "default": null, "examples": ["5 years"], "title": "Ancienneté dans l'emploi actuel (vide si sans emploi)"},
+      "home_ownership": {"enum": ["RENT", "MORTGAGE", "OWN", "OTHER"], "examples": ["RENT"], "title": "Logement", "type": "string"},
+      "verification_status": {"enum": ["Not Verified", "Source Verified", "Verified"], "examples": ["Source Verified"], "title": "Vérification du revenu", "type": "string"},
+      "purpose": {"enum": ["debt_consolidation", "credit_card", "home_improvement", "major_purchase", "small_business", "car", "medical", "moving", "vacation", "house", "wedding", "renewable_energy", "educational", "other"], "examples": ["debt_consolidation"], "title": "Objet du prêt", "type": "string"},
+      "fico_range_low": {"description": "Unité : points", "examples": [700], "maximum": 850, "minimum": 300, "title": "Score FICO (borne basse de la tranche)", "type": "integer"},
+      "revol_bal": {"description": "Unité : dollars", "examples": [14000], "maximum": 5000000, "minimum": 0, "title": "Encours des crédits renouvelables", "type": "number"},
+      "revol_util": {"description": "Unité : pourcentage", "examples": [55.0], "maximum": 200, "minimum": 0, "title": "Utilisation des crédits renouvelables", "type": "number"},
+      "open_acc": {"description": "Unité : comptes", "examples": [10], "maximum": 100, "minimum": 0, "title": "Lignes de crédit ouvertes", "type": "integer"},
+      "total_acc": {"description": "Unité : comptes", "examples": [24], "maximum": 200, "minimum": 1, "title": "Lignes de crédit au total, fermées comprises", "type": "integer"},
+      "delinq_2yrs": {"description": "Unité : incidents", "examples": [0], "maximum": 50, "minimum": 0, "title": "Retards de plus de 30 jours sur les 2 dernières années", "type": "integer"},
+      "inq_last_6mths": {"description": "Unité : demandes", "examples": [1], "maximum": 40, "minimum": 0, "title": "Demandes de crédit sur les 6 derniers mois", "type": "integer"},
+      "mort_acc": {"description": "Unité : comptes", "examples": [1], "maximum": 50, "minimum": 0, "title": "Prêts immobiliers en cours", "type": "integer"}
     },
-    "required": [
-      "loan_amnt",
-      "annual_inc",
-      "home_ownership"
-    ],
+    "required": ["loan_amnt", "annual_inc", "dti", "home_ownership", "verification_status", "purpose", "fico_range_low", "revol_bal", "revol_util", "open_acc", "total_acc", "delinq_2yrs", "inq_last_6mths", "mort_acc"],
     "title": "PredictRequest",
     "type": "object"
   },
   "examples": {
-    "prudent": {
-      "loan_amnt": 8000,
-      "annual_inc": 90000,
-      "dti": 9.5,
-      "home_ownership": "MORTGAGE"
-    },
-    "moyen": {
-      "loan_amnt": 12000,
-      "annual_inc": 55000,
-      "dti": 18.4,
-      "home_ownership": "RENT"
-    },
-    "risque": {
-      "loan_amnt": 30000,
-      "annual_inc": 32000,
-      "home_ownership": "RENT"
-    }
+    "prudent": {"loan_amnt": 8000, "annual_inc": 95000, "dti": 8.2, "emp_length": "10+ years", "home_ownership": "MORTGAGE", "verification_status": "Verified", "purpose": "credit_card", "fico_range_low": 780, "revol_bal": 6500, "revol_util": 18.0, "open_acc": 9, "total_acc": 31, "delinq_2yrs": 0, "inq_last_6mths": 0, "mort_acc": 2},
+    "moyen": {"loan_amnt": 12000, "annual_inc": 60000, "dti": 18.5, "emp_length": "5 years", "home_ownership": "RENT", "verification_status": "Source Verified", "purpose": "debt_consolidation", "fico_range_low": 700, "revol_bal": 14000, "revol_util": 55.0, "open_acc": 10, "total_acc": 24, "delinq_2yrs": 0, "inq_last_6mths": 1, "mort_acc": 1},
+    "risque": {"loan_amnt": 25000, "annual_inc": 38000, "dti": 31.4, "emp_length": "< 1 year", "home_ownership": "RENT", "verification_status": "Not Verified", "purpose": "small_business", "fico_range_low": 665, "revol_bal": 21000, "revol_util": 92.0, "open_acc": 14, "total_acc": 17, "delinq_2yrs": 2, "inq_last_6mths": 4, "mort_acc": 0}
   }
 }
 ```
@@ -487,8 +441,8 @@ Règles :
 
 - une requête refusée par la validation (422) n'est pas enregistrée ;
 - une inférence validée qui échoue ensuite (modèle indisponible, erreur du modèle) est enregistrée avec `status = 'error'` ;
-- si PostgreSQL ne répond pas (ou n'est pas configurée) au moment d'enregistrer une prédiction calculée, l'API répond 503 (`DATABASE_UNAVAILABLE`) sans renvoyer la prédiction, et l'écrit dans les logs, sans les données de la demande. Il n'y a pas de reprise différée ;
-- si c'est une ligne `error` qui ne peut pas être enregistrée, la réponse garde la cause première (503 `MODEL_UNAVAILABLE` ou 500) et la ligne manque ;
+- si PostgreSQL ne répond pas (ou n'est pas configurée) au moment d'enregistrer une prédiction calculée, l'API répond 503 (`DATABASE_UNAVAILABLE`) sans renvoyer la prédiction, et l'écrit dans les logs, sans les données de la demande. Il n'y a pas de reprise différée. Si la connexion tombe pendant la validation de la transaction, la ligne peut exister malgré ce 503 : le message dit donc que l'enregistrement n'a pas pu être confirmé ;
+- si c'est une ligne `error` qui ne peut pas être enregistrée, la réponse garde la cause première (503 `MODEL_UNAVAILABLE` ou 500) et la ligne manque, sauf si la connexion tombe pendant la validation de la transaction : elle peut alors exister ;
 - une ligne `success` a forcément une prédiction, une décision, un seuil, un nom et une version de modèle (contrainte `CHECK`) ;
 - la décision enregistrée suit le seuil : `reject` si `prediction >= decision_threshold`, sinon `approve` (contrainte `CHECK`) ;
 - une ligne `error` garde les valeurs déjà connues (version du modèle, par exemple) et laisse vides les autres ;
@@ -512,13 +466,13 @@ Deux dossiers :
 - `tests/api` : l'API sans base ni MLflow (fausses connexions, faux `@champion`, fausse `train_and_promote`). Les variables `POSTGRES_*` y sont retirées pendant chaque test ;
 - `tests/db` : l'application complète contre un vrai PostgreSQL, configuré par les variables `POSTGRES_*` (`src/db/connection.py`).
 
-Sans base, les 37 tests de `tests/db` sont sautés :
+Sans configuration PostgreSQL (ni `POSTGRES_USER`, ni `POSTGRES_PASSWORD`, ni `POSTGRES_DB` dans l'environnement), les 38 tests de `tests/db` sont sautés. Si ces variables sont posées et la base arrêtée, ils échouent (voir les règles plus bas) :
 
 ```bash
 uv run pytest tests/api tests/db
 ```
 
-Résultat attendu : 569 tests réussis et 37 sautés, avec un avertissement final qui rappelle que les tests PostgreSQL n'ont pas tourné.
+Résultat attendu : 586 tests réussis et 38 sautés, avec un avertissement final qui rappelle que les tests PostgreSQL n'ont pas tourné.
 
 Avec le PostgreSQL de Compose (depuis la racine du dépôt, `.env.production` rempli) :
 
@@ -535,16 +489,16 @@ $env:POSTGRES_HOST = "127.0.0.1"; $env:POSTGRES_PORT = "5433"
 uv run --env-file .env.production pytest tests/api tests/db
 ```
 
-Résultat attendu : 606 tests réussis, aucun sauté. Les trois tests d'attente de verrou de `test_feedback_postgres.py` durent environ 5 s, 5 s et 2 s (délais de `lock_timeout`).
+Résultat attendu : 624 tests réussis, aucun sauté. Les trois tests d'attente de verrou de `test_feedback_postgres.py` durent environ 5 s, 5 s et 2 s (délais de `lock_timeout`).
 
-Pour séparer tout à fait les tests de l'historique, on peut aussi les lancer sur une base dédiée du même serveur, créée une fois : `docker compose exec postgres createdb -U neuraxion neuraxion_test` (l'utilisateur est celui de `.env.production`), puis ajouter `POSTGRES_DB=neuraxion_test` devant la commande ci-dessus. `uv run --env-file` lit l'utilisateur, le mot de passe et la base dans `.env.production` ; les variables déjà posées dans le terminal passent avant celles du fichier, si bien que `POSTGRES_HOST=postgres` et `POSTGRES_PORT=5432`, valables entre conteneurs, sont remplacés par l'adresse vue depuis la machine. Écrire `127.0.0.1` plutôt que `localhost` : sous Windows, `localhost` essaie d'abord `::1`, où Compose ne publie pas le port, et chaque connexion perd alors 2 s (`GET /health` répond `degraded`).
+Pour séparer tout à fait les tests de l'historique, on peut aussi les lancer sur une base dédiée du même serveur, créée une fois : `docker compose exec postgres createdb -U neuraxion neuraxion_test` (l'utilisateur est celui de `.env.production`), puis ajouter `POSTGRES_DB=neuraxion_test` devant la commande ci-dessus (sous PowerShell, `$env:POSTGRES_DB = "neuraxion_test"` sur la ligne d'avant). `uv run --env-file` lit l'utilisateur, le mot de passe et la base dans `.env.production` ; les variables déjà posées dans le terminal passent avant celles du fichier, si bien que `POSTGRES_HOST=postgres` et `POSTGRES_PORT=5432`, valables entre conteneurs, sont remplacés par l'adresse vue depuis la machine. Écrire `127.0.0.1` plutôt que `localhost` : sous Windows, `localhost` essaie d'abord `::1`, où Compose ne publie pas le port, et chaque connexion perd alors 2 s (`GET /health` répond `degraded`).
 
 Règles de `tests/db/conftest.py` :
 
 - sans `POSTGRES_USER`, `POSTGRES_PASSWORD` ou `POSTGRES_DB`, chaque test est sauté et le motif le dit ;
 - `POSTGRES_PORT` qui n'est pas un entier, ou base configurée mais injoignable : chaque test échoue, avec le type de l'erreur et l'adresse à vérifier, pour qu'une base arrêtée ne passe pas pour un succès ;
-- chaque test travaille dans un schéma temporaire `neuraxion_test_...`, supprimé à la fin. `PGOPTIONS` le place seul dans le `search_path` de toutes les connexions du processus : les connexions ouvertes par l'API et par les tests n'écrivent pas dans la table `inferences` du schéma `public`, qui garde l'historique de la base de Compose (un test le vérifie). Un code qui changerait lui-même son `search_path` échapperait à cette protection : `src/` n'en contient aucun. `PGSERVICE` et `PGSERVICEFILE` sont retirés, car un fichier de service passerait avant `PGOPTIONS`. Avant chaque test, la fixture vérifie que `current_schema()` est bien le schéma temporaire, et sinon échoue sans lancer le test ;
-- un processus tué en plein test (Ctrl+C répété, coupure) peut laisser un schéma `neuraxion_test_...`. Pour les lister, quand aucun test ne tourne : `SELECT nspname FROM pg_namespace WHERE nspname LIKE 'neuraxion\_test\_%';`, puis `DROP SCHEMA <nom> CASCADE;` pour chacun ;
+- chaque test travaille dans un schéma temporaire `neuraxion_test_...`, supprimé à la fin. `PGOPTIONS` le place seul dans le `search_path` de toutes les connexions du processus : les connexions ouvertes par l'API et par les tests n'écrivent pas dans la table `inferences` du schéma `public`, qui garde l'historique de la base de Compose (un test le vérifie). Un code qui changerait lui-même son `search_path`, ou qui nommerait `public.inferences` en toutes lettres, échapperait à cette protection : `src/` n'en contient aucun. C'est une protection par le `search_path`, pas par les droits : l'utilisateur de `.env.production` garde l'accès à `public`. Pour une séparation stricte, utiliser la base dédiée décrite plus haut. `PGSERVICE` et `PGSERVICEFILE` sont retirés, car un fichier de service passerait avant `PGOPTIONS`. Avant chaque test, la fixture vérifie que `current_schema()` est bien le schéma temporaire, et sinon échoue sans lancer le test ;
+- un processus tué en plein test (Ctrl+C répété, coupure) peut laisser un schéma `neuraxion_test_...`. Pour les lister, quand aucun test ne tourne : `SELECT nspname FROM pg_namespace WHERE nspname ~ '^neuraxion_test_[0-9a-f]{12}$';`, puis `DROP SCHEMA <nom> CASCADE;` pour chacun ;
 - des tests créent des rôles temporaires, puis les suppriment : `neuraxion_api_limitee_...`, qui a seulement le droit d'insérer, et `neuraxion_feedback_limitee_...`, qui a seulement `USAGE` sur le schéma de test et le `GRANT` de `POST /feedback`. Leurs droits portent sur le schéma de test, jamais sur `public`. L'utilisateur de `.env.production` doit donc pouvoir créer un schéma et un rôle, ce qui est le cas de l'utilisateur créé par l'image `postgres` ;
 - le `@champion` (R1) est remplacé par un faux module `src.registry.champion`, et `train_and_promote` (R2) par une fausse fonction : ni MLflow ni entraînement réel.
 
@@ -552,16 +506,16 @@ Vérifications du §13, de l'issue #22 et de F1 (#38) :
 
 | Vérification | Sans base (`tests/api`) | Avec PostgreSQL (`tests/db`) |
 |---|---|---|
-| §13 n° 3 : `POST /predict` avec une entrée valide et une entrée invalide | `test_predict.py` (`test_prediction_returns_a_decision_and_records_one_row_with_the_version`, `test_unknown_fields_are_refused_and_not_recorded`, `test_validation_errors_are_not_recorded`) | `test_api_postgres.py::test_valid_then_invalid_request_and_the_documented_query` |
+| §13 n° 3 : `POST /predict` avec une entrée valide et une entrée invalide | `test_predict.py` (`test_prediction_returns_a_decision_and_records_one_row_with_the_version`, `test_unknown_fields_are_refused_and_not_recorded`, `test_validation_errors_are_not_recorded`) | `test_api_postgres.py::test_valid_then_invalid_request_and_the_documented_query` ; `test_delivered_contract_v0_and_examples_are_recorded` : contrat v0 et exemples livrés par C1, les trois profils et une demande sans `emp_length` enregistrés avec les 15 variables (`null` pour l'absente), `open_acc` en texte refusé sans ligne |
 | §13 n° 4 et critère I : une prédiction réussie est enregistrée avec la version du modèle | `test_predict.py` (même test, sur une fausse connexion ; `test_model_name_defaults_to_the_environment_then_credit_default` pour le nom) | `test_predict_postgres.py::test_prediction_creates_a_row_with_the_version` et `test_the_row_records_the_name_of_the_served_model` ; `test_api_postgres.py` : requête SQL de la section « Table inferences », version après une promotion, lignes gardées après un redémarrage |
 | `POST /train` sans clé et avec une mauvaise clé | `test_train.py` (`test_without_header_answers_401_in_the_common_format`, `test_a_wrong_key_answers_403`) | `test_api_postgres.py::test_train_without_key_or_with_a_wrong_key_changes_nothing` : 401 ou 403, ni entraînement, ni rechargement, ni ligne en base ; `test_train_stays_closed_when_the_server_key_is_not_configured` : 403 si `TRAIN_API_KEY` est absente, vide ou faite d'espaces |
 | `POST /feedback` (F1) : choix fermé enregistré sur une inférence existante | `test_feedback.py` (succès, 404, 422 pour un texte libre, 503, réessai après complétion du schéma, requête et `GRANT` documentés) | `test_feedback_postgres.py` : colonne ajoutée de façon idempotente, choix remplacé, 404 pour une inférence inconnue ou en erreur, contrainte `CHECK`, droits documentés, attentes de verrou bornées |
 
 ## Points à confirmer à la revue des contrats (C6)
 
-- Le format de `contracts/features.yaml` (lot P1). `build_request_model()` suppose pour chaque variable : `name` et `type` (`numeric`, `integer` ou `categorical`) obligatoires ; `min`, `max`, `allowed`, `required` (vrai par défaut), `label`, `unit` et `example` facultatifs.
-- Le format de `contracts/examples.json` (lot P1) : un objet profil → demande complète, par exemple `{"prudent": {...}, "moyen": {...}, "risque": {...}}`.
-- Les types stricts de la requête : l'interface envoie des nombres JSON, jamais du texte.
+- Le format de `contracts/features.yaml` (lot P1), confirmé par le contrat v0 : pour chaque variable, `name` et `type` (`numeric`, `integer` ou `categorical`) obligatoires ; `min`, `max`, `allowed`, `required` (vrai par défaut), `label`, `unit` et `example` facultatifs pour l'API. Les tests de C1 (`tests/data/test_contract.py`) exigent en plus `label`, `example` et `allowed` pour chaque catégorie.
+- Le format de `contracts/examples.json` (lot P1), confirmé par le contrat v0 : un objet profil → demande complète, `{"prudent": {...}, "moyen": {...}, "risque": {...}}`.
+- Les types stricts de la requête : l'interface envoie des nombres JSON, jamais du texte. Vérifié avec le contrat v0 (`tests/api/test_app.py`, test `test_delivered_contract_v0_is_strict_on_numbers`).
 - Les valeurs `agree` et `disagree` du feedback.
 - Le raccordement A1 → A2 : A1 construit la classe de requête et appelle `predict.build_router()` ; A2 remplit le corps de la route sans changer sa signature.
 - Les choix propres à C4 : codes d'erreur supplémentaires, `GET /health` toujours en 200 avec `ok` ou `degraded`.

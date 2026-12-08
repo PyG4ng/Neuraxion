@@ -17,6 +17,7 @@ from decimal import Decimal
 from uuid import UUID
 
 import numpy as np
+import pandas as pd
 import psycopg
 import pytest
 import yaml
@@ -212,6 +213,29 @@ def test_prediction_returns_a_decision_and_records_one_row_with_the_version(clie
     assert isinstance(row["latency_ms"], int) and row["latency_ms"] >= 0
 
 
+def test_delivered_contract_v0_examples_are_predicted_and_recorded(database, monkeypatch):
+    """Contrat v0 et exemples livrés par C1 (chemins par défaut), champion sur les 15 variables."""
+    delivered = yaml.safe_load(main.CONTRACT_PATH.read_text(encoding="utf-8"))
+    names = [feature["name"] for feature in delivered["features"]]
+    model = FakeModel()
+    Registry(monkeypatch, champion(model, features=list(reversed(names))))
+    examples = json.loads(main.EXAMPLES_PATH.read_text(encoding="utf-8"))
+    with TestClient(main.create_app(database_check=lambda: True)) as client:
+        for request in examples.values():
+            assert client.post("/predict", json=request).status_code == 200
+        without_job = {key: value for key, value in examples["moyen"].items() if key != "emp_length"}
+        assert client.post("/predict", json=without_job).status_code == 200
+        assert client.post("/predict", json={**examples["moyen"], "open_acc": "9"}).status_code == 422
+    assert len(database.rows) == 4
+    assert all(set(row["input_data"]) == set(names) for row in database.rows)
+    assert database.rows[-1]["input_data"]["emp_length"] is None
+    frame = model.frames[-1]
+    assert list(frame.columns) == list(reversed(names))
+    assert math.isnan(frame["emp_length"].iloc[0])
+    categorical = {f["name"] for f in delivered["features"] if f["type"] == "categorical"}
+    assert {name for name in names if frame[name].dtype == object} == categorical
+
+
 def test_only_contract_fields_are_stored_in_input_data(client, database):
     assert client.post("/predict", json=VALID).status_code == 200
     stored = database.rows[0]["input_data"]
@@ -371,11 +395,17 @@ def test_ordered_feature_sequences_are_accepted(make_app, database, monkeypatch,
         assert client.post("/predict", json=VALID).status_code == 200
 
 
-def test_prediction_logs_contain_no_submitted_value(client, caplog):
-    with caplog.at_level(logging.DEBUG, logger="neuraxion"):
-        assert client.post("/predict", json={**VALID, "purpose": SECRET}).status_code == 200
+def test_prediction_logs_contain_no_submitted_value_nor_probability(make_app, database, monkeypatch, caplog):
+    """Ni valeur soumise ni probabilité calculée dans les logs, seulement le modèle servi."""
+    Registry(monkeypatch, champion(FakeModel(probability=0.987654)))
+    with TestClient(make_app()) as client, caplog.at_level(logging.DEBUG, logger="neuraxion"):
+        response = client.post("/predict", json={**VALID, "purpose": SECRET})
+    assert response.status_code == 200
+    assert response.json()["default_probability"] == pytest.approx(0.987654)
     assert SECRET not in caplog.text
     assert "12000" not in caplog.text
+    for shown in ("987654", "98.77", "98,77", "0.99", "0,99"):
+        assert shown not in caplog.text
     assert "modèle credit-default version 3" in caplog.text
 
 
@@ -1372,6 +1402,19 @@ def test_object_output_made_of_reals_is_converted(make_app, database, monkeypatc
         np.array([[0.6, 0.4j]], dtype=object),
         np.array([[0.6, Decimal("NaN")]], dtype=object),
         np.array([[0.6, Decimal("1e400")]], dtype=object),
+        [[0.0, True]],
+        [[0.6, np.bool_(True)]],
+        [[Decimal("NaN"), 0.4]],
+        [[Decimal("Infinity"), 0.4]],
+        np.array([[np.nan, 0.4]]),
+        np.array([[1.5, 0.4]]),
+        [[np.timedelta64(1, "ns"), 0.4]],
+        [[Decimal("1.00000000000000000001"), 0.4]],
+        np.ma.array([[np.nan, 0.4]], mask=[[True, False]]),
+        [np.ma.array([0.6, 0.4], mask=[True, False])],
+        [np.array([0, 1], dtype="timedelta64[ns]")],
+        [pd.Series([False, True])],
+        pd.DataFrame([[False, 1.0]]),
     ],
 )
 def test_object_output_with_a_non_real_value_is_refused(make_app, database, monkeypatch, output):
@@ -1379,3 +1422,12 @@ def test_object_output_with_a_non_real_value_is_refused(make_app, database, monk
     with TestClient(make_app()) as client:
         assert client.post("/predict", json=VALID).status_code == 500
     assert database.rows[0]["error_message"].startswith("Sortie du modèle inexploitable")
+
+
+def test_dataframe_output_of_reals_is_accepted(make_app, database, monkeypatch):
+    Registry(monkeypatch, champion(FakeModel(lambda frame: pd.DataFrame([[0.6, 0.4]]))))
+    with TestClient(make_app()) as client:
+        response = client.post("/predict", json=VALID)
+    assert response.status_code == 200
+    assert response.json()["default_probability"] == pytest.approx(0.4)
+    assert database.rows[0]["status"] == "success"

@@ -84,14 +84,37 @@ def error_type_name(error: BaseException) -> str:
     return name if TYPE_NAME_PATTERN.fullmatch(name) else GENERIC_ERROR_TYPE
 
 
+def _in_unit_interval(value: numbers.Real | Decimal) -> bool:
+    """Réel fini entre 0 et 1, comparé dans sa précision d'origine."""
+    if isinstance(value, Decimal):
+        return value.is_finite() and 0 <= value <= 1
+    try:
+        return math.isfinite(value) and 0 <= value <= 1
+    except (TypeError, ValueError, OverflowError):
+        return False
+
+
+def _plain_row(row: Any) -> bool:
+    """Ligne d'une sortie en liste : une ligne typée (tableau NumPy, Series) doit être de réels
+    ou object, sans masque. np.asarray(..., dtype=object) convertirait sinon une durée en entier."""
+    if isinstance(row, np.ma.MaskedArray):
+        return False
+    kind = getattr(getattr(row, "dtype", None), "kind", None)
+    return kind is None or kind in "fiuO"
+
+
 def _real_scores(scores: np.ndarray) -> np.ndarray:
     """Tableau de réels : un tableau object fait de réels (Decimal compris) est converti."""
     if scores.dtype == object:
         if not all(
-            isinstance(value, numbers.Real | Decimal) and not isinstance(value, bool | np.bool_)
+            isinstance(value, numbers.Real | Decimal)
+            and not isinstance(value, bool | np.bool_ | np.timedelta64 | np.datetime64)
             for value in scores.flat
         ):
             raise ModelOutputError(OUTPUT_NOT_REAL)
+        # Bornes vérifiées avant la conversion, qui arrondirait 1.00000000000000000001 à 1.0.
+        if not all(_in_unit_interval(value) for value in scores.flat):
+            raise ModelOutputError(OUTPUT_RANGE)
         try:
             scores = scores.astype("float64")
         except (TypeError, ValueError, OverflowError, ArithmeticError):
@@ -144,16 +167,22 @@ class ServedChampion:
             raw = self.model.predict_proba(frame)
         except Exception as error:  # noqa: BLE001 - seul le type est gardé, jamais le message
             raise ModelFailure(error_type_name(error)) from None
+        if isinstance(raw, np.ma.MaskedArray) or (isinstance(raw, list | tuple) and not all(map(_plain_row, raw))):
+            # np.all ignorerait les cases masquées : une seule probabilité validerait la ligne.
+            raise ModelOutputError(OUTPUT_NOT_REAL)
         try:
-            scores = np.asarray(raw)
+            # Hors tableau NumPy (liste, DataFrame...), lecture en object : sinon np.asarray
+            # convertirait sans bruit un booléen Python en 1.0 avant le contrôle des réels.
+            scores = raw if isinstance(raw, np.ndarray) else np.asarray(raw, dtype=object)
         except Exception:  # noqa: BLE001 - sortie que numpy ne sait pas lire
             raise ModelOutputError(OUTPUT_NOT_REAL) from None
         if scores.shape != (1, 2):
             raise ModelOutputError(OUTPUT_SHAPE)
         scores = _real_scores(scores)
-        value = float(scores[0, self.positive_column])
-        if not math.isfinite(value) or not 0 <= value <= 1:
+        # Les deux colonnes sont contrôlées : un NaN dans la classe 0 trahit une sortie fausse.
+        if not np.all(np.isfinite(scores)) or not np.all((scores >= 0) & (scores <= 1)):
             raise ModelOutputError(OUTPUT_RANGE)
+        value = float(scores[0, self.positive_column])
         return value
 
     def decide(self, probability: float) -> str:
