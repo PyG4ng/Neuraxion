@@ -16,7 +16,7 @@ from sklearn.dummy import DummyClassifier
 from sklearn.pipeline import Pipeline
 
 from .cleaning import clean
-from .config import load_config, load_contract, resolve_preset
+from .config import check_promotion_metric, load_config, load_contract, resolve_preset
 from .split import temporal_split
 from .validation import choose_decision_threshold, evaluate
 
@@ -128,7 +128,8 @@ def run_pipeline(
             l'appelle. Les notebooks passent read_dev_frame(), les tests des données factices.
         preset : nom d'un préréglage (default, rapide, faible), ou dictionnaire des changements
             appliqués à la configuration de référence (voir resolve_preset()).
-        cfg : protocole déjà chargé. Par défaut, load_config().
+        cfg : protocole déjà chargé. Par défaut, load_config(). Un protocole passé tel quel
+            est contrôlé comme le fichier : promotion.metric doit valoir roc_auc.
         contract : contrat déjà chargé. Par défaut, load_contract().
 
     Renvoie
@@ -136,12 +137,15 @@ def run_pipeline(
 
     Corps factice (C2). Le vrai enchaînement, avec les corps factices des autres fonctions.
     La ROC-AUC annoncée est fixe : 0,90 pour default, rapide et les dictionnaires, 0,50 pour
-    faible. Sans contrat, les colonnes numériques qui ne sont ni la cible, ni la date, ni
-    l'évaluation métier, ni interdites servent de variables. Sans df, les prêts viennent de
+    faible. Sans contrat (fichier absent), les colonnes numériques qui ne sont ni la cible, ni
+    la date, ni l'évaluation métier, ni interdites servent de variables. Un contrat présent
+    dont aucune variable n'est lisible est refusé. Sans df, les prêts viennent de
     make_synthetic_loans(n, seed) si C1 est fusionné, sinon d'un petit jeu interne.
     """
     started = time.perf_counter()
     cfg = load_config() if cfg is None else cfg
+    # load_config() contrôle le fichier, mais pas un protocole passé tel quel (notebook).
+    check_promotion_metric(cfg, source="protocole passé à run_pipeline()")
     spec = resolve_preset(preset, cfg)
     fake_auc = _FAKE_ROC_AUC.get(spec["name"], _FAKE_ROC_AUC_OTHERS)
     logger.warning(
@@ -269,6 +273,12 @@ def _check_requested_columns(
 ) -> None:
     """Contrôle les variables demandées par le contrat et par le préréglage.
 
+    Un contrat présent doit avoir au moins une variable lisible, c'est-à-dire une entrée de
+    features avec un name. Sinon (une simple liste de noms, par exemple), il serait pris pour
+    un contrat absent, et le repli du corps factice ferait entrer toutes les colonnes
+    numériques dans le modèle, recoveries comprise. Seul le contrat vide, celui que renvoie
+    _contract_or_empty() quand le fichier n'existe pas, garde ce repli.
+
     Une colonne réservée (voir _reserved_columns) est refusée dans le contrat comme dans les
     features, quel que soit le préréglage. Quand le contrat liste des variables, les features
     doivent en faire partie : /predict ne reçoit que les variables du contrat, et une colonne
@@ -276,9 +286,15 @@ def _check_requested_columns(
     contrat (avant C1), ce second contrôle est sauté.
 
     Lève
-        ValueError si une colonne réservée est demandée, ou si une feature est hors du contrat.
+        ValueError si un contrat présent n'a aucune variable lisible, si une colonne réservée
+        est demandée, ou si une feature est hors du contrat.
     """
     contract_names = _contract_feature_names(contract)
+    if contract and not contract_names:
+        raise ValueError(
+            "Contrat de données sans variable lisible : chaque entrée de features doit avoir "
+            "un name, comme dans contracts/features.yaml (C1)."
+        )
     features = list(spec["features"] or [])
     reserved = _reserved_columns(cfg)
     refused = [c for c in dict.fromkeys([*contract_names, *features]) if c in reserved]
