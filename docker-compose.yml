@@ -1,5 +1,6 @@
 # Services de production (tâche I1) : postgres, mlflow, backend et ui ; jupyter dans le profil experiment.
 # Avant le premier lancement : cp .env.example .env.production, puis renseigner les valeurs vides.
+# Si Kaggle refuse le téléchargement : déposer accepted_2007_to_2018Q4.csv.gz dans data/raw/, puis relancer.
 #   docker compose up --build                         lance l'application
 #   docker compose --profile experiment up jupyter    lance Jupyter (jeton : JUPYTER_TOKEN de .env.experiment)
 # Ports publiés seulement sur la machine locale :
@@ -59,9 +60,14 @@ services:
       - "127.0.0.1:8000:8000"
     volumes:
       - data:/app/data
+      # data/raw/ du dépôt, en lecture seule : un fichier Kaggle déposé à la main y est recopié
+      # dans le volume au démarrage (scripts/start_backend.sh). En écriture, ce dossier créé
+      # par Docker appartiendrait à root sous Linux, et le téléchargement échouerait.
+      - ./data/raw:/mnt/data/raw:ro
     healthcheck:
-      # /health répond 200 dès que l'API tourne, même sans modèle (docs/api.md).
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=4)"]
+      # /health répond 200 même sans modèle et sans base (docs/api.md) : la sonde vérifie aussi
+      # la base. Sans modèle, le backend reste sain, et POST /predict répond 503.
+      test: ["CMD", "python", "-c", "import json, urllib.request; body = json.load(urllib.request.urlopen('http://localhost:8000/health', timeout=4)); raise SystemExit(body.get('database') != 'ok')"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -100,6 +106,9 @@ services:
     environment:
       # Le MLflow de Compose, et non le MLflow local de .env.experiment, lancé hors de Docker.
       MLFLOW_TRACKING_URI: http://mlflow:5000
+      # La clé de POST /train ne sert pas dans Jupyter : elle est vidée. Le jeton Kaggle reste,
+      # le notebook 01 s'en sert.
+      TRAIN_API_KEY: ""
     depends_on:
       mlflow:
         condition: service_healthy

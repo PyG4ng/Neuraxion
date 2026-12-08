@@ -18,9 +18,10 @@ mlartifacts
 **/*.csv.gz
 **/*.parquet
 
-# Secrets : seuls les modèles de fichiers .env entrent dans l'image
-.env
-.env.*
+# Secrets : aucun fichier .env n'entre dans l'image, quel que soit son dossier, sauf les deux
+# modèles de la racine
+**/.env
+**/.env.*
 !.env.example
 !.env.experiment.example
 

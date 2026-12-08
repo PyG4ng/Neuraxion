@@ -4,3 +4,6 @@ node_modules
 dist
 Dockerfile
 .dockerignore
+
+# Secrets : aucun fichier .env (.env.local, .env.production...) n'entre dans l'image
+**/.env*

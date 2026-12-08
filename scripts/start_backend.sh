@@ -5,46 +5,62 @@
 #   3. premier entraînement, seulement s'il n'existe pas encore de @champion
 #                                         python -m src.registry.bootstrap  (tâche R2)
 #   4. API, en un seul processus          uvicorn src.api.main:app          (tâche A1)
-# Si une étape échoue, le script nomme l'étape et s'arrête : le conteneur s'arrête avec lui.
-# Une étape dont le module n'existe pas encore est sautée, avec un avertissement : Compose
-# démarre ainsi avec les bouchons, avant que toutes les tâches soient livrées. L'API, elle,
-# est indispensable.
+# Toutes les étapes sont obligatoires. Si l'une échoue, y compris parce que son module ne
+# s'importe pas, le script la nomme et s'arrête : le conteneur s'arrête avec lui.
 set -uo pipefail
 
 log() {
     printf '[démarrage] %s\n' "$*"
 }
 
-module_exists() {
-    python -c 'import importlib.util, sys; sys.exit(0 if importlib.util.find_spec(sys.argv[1]) else 1)' "$1" 2>/dev/null
+fail() {
+    log "$1 : le backend s'arrête. Corrigez l'erreur affichée ci-dessus, puis relancez docker compose up." >&2
+    exit "$2"
+}
+
+# Si Kaggle refuse le téléchargement, les messages de D1 (src/data/download.py) demandent de
+# déposer le fichier dans data/raw/. Compose monte ce dossier du dépôt en lecture seule sur
+# /mnt/data/raw : le fichier déposé est recopié dans le volume des données, où l'ingestion le
+# trouve. Un fichier complet déjà présent dans le volume est gardé.
+copy_deposited_file() {
+    python - <<'PYTHON'
+import shutil
+from pathlib import Path
+
+from src.data.download import EXPECTED_SIZE, FILENAME
+
+deposited = Path("/mnt/data/raw") / FILENAME
+target = Path("/app/data/raw") / FILENAME
+complete = target.is_file() and target.stat().st_size == EXPECTED_SIZE
+if deposited.is_file() and not complete:
+    print(f"[démarrage] Fichier déposé dans data/raw/ : copie de {FILENAME} dans le volume des données.")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    partial = target.with_name(f"{FILENAME}.copie")
+    try:
+        shutil.copyfile(deposited, partial)
+        partial.replace(target)
+    finally:
+        partial.unlink(missing_ok=True)
+PYTHON
 }
 
 run_step() {
-    local label="$1" module="$2" task="$3"
-    if ! module_exists "$module"; then
-        log "Étape « $label » sautée : $module n'existe pas encore (tâche $task)."
-        return 0
-    fi
+    local label="$1" module="$2"
     log "Étape « $label » : python -m $module"
     local start=$SECONDS
     python -m "$module"
     local code=$?
-    if [ "$code" -ne 0 ]; then
-        log "Échec de l'étape « $label » (code $code) : le backend s'arrête. Corrigez l'erreur affichée ci-dessus, puis relancez docker compose up." >&2
-        exit "$code"
-    fi
+    [ "$code" -eq 0 ] || fail "Échec de l'étape « $label » (code $code)" "$code"
     log "Étape « $label » terminée en $((SECONDS - start)) s."
 }
 
-run_step "ingestion des données" src.data.ingest D1
-run_step "création du schéma" src.db.init_db A2
-run_step "premier entraînement" src.registry.bootstrap R2
+copy_deposited_file || fail "Échec de la copie du fichier déposé dans data/raw/" 1
+run_step "ingestion des données" src.data.ingest
+run_step "création du schéma" src.db.init_db
+run_step "premier entraînement" src.registry.bootstrap
 
-if ! module_exists src.api.main; then
-    log "Démarrage impossible : src.api.main n'existe pas encore (tâche A1)." >&2
-    exit 1
-fi
 log "Lancement de l'API sur le port 8000."
-# Un seul processus (pas de --workers) : le verrou de POST /train vaut pour un processus (docs/api.md).
+# --workers 1 : un seul processus, même si WEB_CONCURRENCY est défini. Le modèle chargé et le
+# verrou de POST /train valent pour un processus (docs/api.md).
 # --no-access-log : le journal d'accès d'uvicorn contient l'adresse IP des clients.
-exec uvicorn src.api.main:app --host 0.0.0.0 --port 8000 --no-access-log
+exec uvicorn src.api.main:app --host 0.0.0.0 --port 8000 --workers 1 --no-access-log
