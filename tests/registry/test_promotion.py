@@ -2,7 +2,8 @@
 train_and_promote() au seuil du protocole (R3, vérification du §13).
 
 La fixture decisions entraîne sur un MLflow local vide, sans PostgreSQL : installer_mlflow et
-pipeline_sans_base viennent de conftest.py, qui impose la ROC-AUC de chaque préréglage.
+pipeline_sans_base viennent de conftest.py, qui impose la ROC-AUC. Les trois entraînements sont
+ceux du même préréglage, default : seule la ROC-AUC change, et c'est elle qui décide.
 """
 
 import math
@@ -18,7 +19,7 @@ from src.training import load_config
 
 SEUIL = load_config()["promotion"]["threshold"]
 # Le flottant juste sous le seuil, le seuil lui-même et le flottant juste au-dessus.
-ROC_AUC_IMPOSEES = {"faible": math.nextafter(SEUIL, 0), "default": SEUIL, "rapide": math.nextafter(SEUIL, 1)}
+ROC_AUC_IMPOSEES = {"sous": math.nextafter(SEUIL, 0), "au seuil": SEUIL, "au-dessus": math.nextafter(SEUIL, 1)}
 
 
 @pytest.mark.parametrize(("metric_value", "attendu"), [(0.71, True), (0.65, True), (0.6499, False)])
@@ -80,9 +81,9 @@ def test_un_sens_qui_n_est_pas_un_booleen_est_refuse(sens):
 
 def test_la_frontiere_est_exactement_le_seuil_du_protocole():
     # metric_new >= threshold : le seuil est promu, le flottant juste en dessous ne l'est pas.
-    assert should_promote(ROC_AUC_IMPOSEES["faible"], SEUIL) is False
-    assert should_promote(ROC_AUC_IMPOSEES["default"], SEUIL) is True
-    assert should_promote(ROC_AUC_IMPOSEES["rapide"], SEUIL) is True
+    assert should_promote(ROC_AUC_IMPOSEES["sous"], SEUIL) is False
+    assert should_promote(ROC_AUC_IMPOSEES["au seuil"], SEUIL) is True
+    assert should_promote(ROC_AUC_IMPOSEES["au-dessus"], SEUIL) is True
 
 
 # Décision de train_and_promote() au seuil du protocole (§13).
@@ -90,18 +91,22 @@ def test_la_frontiere_est_exactement_le_seuil_du_protocole():
 
 @pytest.fixture(scope="module")
 def decisions(tmp_path_factory, installer_mlflow, pipeline_sans_base) -> dict[str, tuple[TrainResult, str | None]]:
-    """Sous le seuil (faible), au seuil (default), puis au-dessus (rapide), sur un MLflow vide.
+    """default sous le seuil, au seuil, puis au-dessus, sur un MLflow vide.
 
-    Pour chaque préréglage : le TrainResult, et la version de @champion juste après.
+    Pour chaque cas : le TrainResult, et la version de @champion juste après. Un code qui
+    déciderait d'après le nom du préréglage donnerait trois fois la même décision.
     """
     with pytest.MonkeyPatch.context() as mp:
         installer_mlflow(mp, tmp_path_factory.mktemp("decisions"))
-        pipeline_sans_base(mp, roc_auc=ROC_AUC_IMPOSEES)
-        yield {preset: (train_and_promote(preset), champion_version()) for preset in ROC_AUC_IMPOSEES}
+        faits = {}
+        for cas, roc_auc in ROC_AUC_IMPOSEES.items():
+            pipeline_sans_base(mp, roc_auc={"default": roc_auc})
+            faits[cas] = (train_and_promote("default"), champion_version())
+        yield faits
 
 
 def test_juste_sous_le_seuil_le_modele_est_refuse(decisions):
-    resultat, champion = decisions["faible"]
+    resultat, champion = decisions["sous"]
 
     assert resultat.metric_value < resultat.promotion_threshold == SEUIL
     assert (resultat.status, resultat.promoted, resultat.model_version) == ("rejected", False, None)
@@ -109,7 +114,7 @@ def test_juste_sous_le_seuil_le_modele_est_refuse(decisions):
 
 
 def test_au_seuil_exactement_le_modele_est_promu(decisions):
-    resultat, champion = decisions["default"]
+    resultat, champion = decisions["au seuil"]
 
     assert resultat.metric_value == resultat.promotion_threshold == SEUIL
     assert (resultat.status, resultat.promoted, resultat.model_version) == ("promoted", True, "1")
@@ -117,7 +122,7 @@ def test_au_seuil_exactement_le_modele_est_promu(decisions):
 
 
 def test_au_dessus_du_seuil_le_modele_est_promu_et_prend_l_alias(decisions):
-    resultat, champion = decisions["rapide"]
+    resultat, champion = decisions["au-dessus"]
 
     assert resultat.metric_value > resultat.promotion_threshold == SEUIL
     assert (resultat.status, resultat.promoted, resultat.model_version) == ("promoted", True, "2")
@@ -126,9 +131,9 @@ def test_au_dessus_du_seuil_le_modele_est_promu_et_prend_l_alias(decisions):
 
 def test_le_tag_decision_de_chaque_run_suit_la_decision(decisions):
     client = MlflowClient()
-    tags = {preset: client.get_run(resultat.run_id).data.tags[TAG_DECISION] for preset, (resultat, _) in decisions.items()}
+    tags = {cas: client.get_run(resultat.run_id).data.tags[TAG_DECISION] for cas, (resultat, _) in decisions.items()}
     versions = client.search_model_versions(f"name = '{DEFAULT_MODEL_NAME}'")
 
-    assert tags == {"faible": "rejected", "default": "promoted", "rapide": "promoted"}
+    assert tags == {"sous": "rejected", "au seuil": "promoted", "au-dessus": "promoted"}
     # Seuls les deux modèles promus ont une version.
-    assert {v.run_id for v in versions} == {decisions["default"][0].run_id, decisions["rapide"][0].run_id}
+    assert {v.run_id for v in versions} == {decisions["au seuil"][0].run_id, decisions["au-dessus"][0].run_id}

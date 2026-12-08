@@ -1,9 +1,11 @@
 """Un entraînement refusé laisse @champion sur la même version (R3, vérification du §13).
 
 Scénario du module, sur un MLflow local vide et sans PostgreSQL : default est promu (version 1,
-sous @champion), puis faible est refusé. L'état du registre est relevé juste avant et juste après
-le refus. installer_mlflow et pipeline_sans_base viennent de conftest.py : la ROC-AUC y est
-imposée, 0,90 pour default et 0,50 pour faible, sous le seuil du protocole.
+sous @champion), puis default est entraîné de nouveau et refusé. L'état du registre est relevé
+juste avant et juste après le refus. installer_mlflow et pipeline_sans_base viennent de
+conftest.py : la ROC-AUC y est imposée, 0,90 la première fois, puis 0,50, sous le seuil du
+protocole. C'est le même préréglage, avec toutes les variables du contrat : seule la ROC-AUC
+explique le refus.
 """
 
 import dataclasses
@@ -20,6 +22,7 @@ class Registre:
     """Ce que l'API et la soutenance voient du modèle enregistré."""
 
     aliases: dict[str, str]  # alias -> numéro de version
+    tags: dict[str, str]  # tags du modèle enregistré
     versions: dict[str, dict[str, str]]  # numéro de version -> tags de la version
 
     @classmethod
@@ -29,13 +32,13 @@ class Registre:
         versions = client.search_model_versions(f"name = '{DEFAULT_MODEL_NAME}'")
         # MLflow donne les numéros en entiers ici ; le projet les écrit en texte, comme champion_version().
         aliases = {alias: str(version) for alias, version in modele.aliases.items()}
-        return cls(aliases=aliases, versions={str(v.version): dict(v.tags) for v in versions})
+        return cls(aliases=aliases, tags=dict(modele.tags), versions={str(v.version): dict(v.tags) for v in versions})
 
 
 @dataclasses.dataclass(frozen=True)
 class Refus:
     promu: TrainResult  # default, promu avant le refus
-    refuse: TrainResult  # faible
+    refuse: TrainResult  # default de nouveau, sous le seuil
     avant: Registre
     apres: Registre
 
@@ -44,10 +47,11 @@ class Refus:
 def refus(tmp_path_factory, installer_mlflow, pipeline_sans_base) -> Refus:
     with pytest.MonkeyPatch.context() as mp:
         installer_mlflow(mp, tmp_path_factory.mktemp("refus"))
-        pipeline_sans_base(mp)
+        pipeline_sans_base(mp, roc_auc={"default": 0.90})
         promu = train_and_promote("default")
         avant = Registre.lire()
-        refuse = train_and_promote("faible")
+        pipeline_sans_base(mp, roc_auc={"default": 0.50})
+        refuse = train_and_promote("default")
         yield Refus(promu, refuse, avant, Registre.lire())
 
 
@@ -58,8 +62,10 @@ def test_le_refus_laisse_champion_sur_la_meme_version(refus):
 
 
 def test_le_refus_ne_cree_aucune_version_et_ne_touche_pas_aux_tags(refus):
+    # Tags du modèle enregistré et tags de chaque version.
     assert list(refus.avant.versions) == ["1"]
     assert refus.apres.versions == refus.avant.versions
+    assert refus.apres.tags == refus.avant.tags
 
 
 def test_le_resultat_du_refus_est_celui_de_post_train(refus):
