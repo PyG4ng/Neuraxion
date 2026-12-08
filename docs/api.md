@@ -85,7 +85,7 @@ Ouverte, sans clé. Le corps contient les variables du contrat de données (`con
 
 Changer la liste des variables ne demande donc aucun changement de code dans l'API.
 
-Les exemples de ce document utilisent le contrat v0 livré par P1 : `contracts/features.yaml` (15 variables, dont 14 obligatoires ; seule `emp_length` est facultative) et `contracts/examples.json`. Les tests de `tests/api/` relisent ces deux fichiers pour vérifier les exemples ci-dessous.
+Les exemples de ce document utilisent le contrat v1 livré par P1 : `contracts/features.yaml` (15 variables, dont 7 obligatoires et 8 facultatives ; voir `docs/dictionnaire_variables.md`) et `contracts/examples.json`. Les tests de `tests/api/` relisent ces deux fichiers pour vérifier les exemples ci-dessous.
 
 Requête (le profil `moyen` de `contracts/examples.json`) :
 
@@ -95,22 +95,22 @@ Requête (le profil `moyen` de `contracts/examples.json`) :
   "loan_amnt": 12000,
   "annual_inc": 60000,
   "dti": 18.5,
-  "emp_length": "5 years",
   "home_ownership": "RENT",
-  "verification_status": "Source Verified",
   "purpose": "debt_consolidation",
   "fico_range_low": 700,
   "revol_bal": 14000,
-  "revol_util": 55.0,
-  "open_acc": 10,
-  "total_acc": 24,
-  "delinq_2yrs": 0,
   "inq_last_6mths": 1,
-  "mort_acc": 1
+  "mort_acc": 1,
+  "bc_open_to_buy": 9000,
+  "tot_hi_cred_lim": 150000,
+  "acc_open_past_24mths": 4,
+  "percent_bc_gt_75": 50,
+  "mo_sin_old_rev_tl_op": 150,
+  "num_rev_tl_bal_gt_0": 6
 }
 ```
 
-Les nombres partent en nombres JSON, et les entiers sans partie décimale : `"12000"` ou `10.0` sont refusés. Pour envoyer une ligne d'un DataFrame, par exemple une ligne de `make_synthetic_loans()` (`src/data/synthetic.py`), ne garder que les 15 variables du contrat et remplacer une `emp_length` manquante (`NaN`) par `null`, ou retirer la clé. Une ligne entière contient aussi `issue_d`, `loan_status`, `funded_amnt` et `total_pymnt`, refusées comme champs inconnus.
+Les nombres partent en nombres JSON, et les entiers sans partie décimale : `"12000"` ou `10.0` sont refusés. Pour envoyer une ligne d'un DataFrame, par exemple une ligne de `make_synthetic_loans()` (`src/data/synthetic.py`), ne garder que les 15 variables du contrat et remplacer les valeurs facultatives manquantes (`NaN`) par `null`, ou retirer leurs clés. Une ligne entière contient aussi `issue_d`, `loan_status`, `funded_amnt` et `total_pymnt`, refusées comme champs inconnus.
 
 Réponse 200 :
 
@@ -288,39 +288,307 @@ Avant la première promotion :
 
 Requête : `GET /schema`, sans corps ni clé. La réponse donne le JSON Schema de la requête de `POST /predict`, produit par la même classe que la validation, et des demandes complètes tirées de `contracts/examples.json`. L'interface génère le formulaire à partir de `request_schema` et propose un bouton par exemple. Chaque exemple est une demande valide pour ce schéma.
 
-Réponse 200 avec le contrat v0 (une propriété par ligne) :
+Réponse 200 avec le contrat v1 :
 
 <!-- exemple: SchemaResponse -->
 ```json
 {
-  "contract_version": "v0",
+  "contract_version": "v1",
   "request_schema": {
     "additionalProperties": false,
     "properties": {
-      "loan_amnt": {"description": "Unité : dollars", "examples": [12000], "maximum": 35000, "minimum": 500, "title": "Montant demandé", "type": "number"},
-      "annual_inc": {"description": "Unité : dollars par an", "examples": [60000], "maximum": 10000000, "minimum": 1000, "title": "Revenu annuel déclaré", "type": "number"},
-      "dti": {"description": "Unité : pourcentage", "examples": [18.5], "maximum": 100, "minimum": 0, "title": "Taux d'endettement hors prêt immobilier (mensualités / revenu mensuel)", "type": "number"},
-      "emp_length": {"anyOf": [{"enum": ["< 1 year", "1 year", "2 years", "3 years", "4 years", "5 years", "6 years", "7 years", "8 years", "9 years", "10+ years"], "type": "string"}, {"type": "null"}], "default": null, "examples": ["5 years"], "title": "Ancienneté dans l'emploi actuel (vide si sans emploi)"},
-      "home_ownership": {"enum": ["RENT", "MORTGAGE", "OWN", "OTHER"], "examples": ["RENT"], "title": "Logement", "type": "string"},
-      "verification_status": {"enum": ["Not Verified", "Source Verified", "Verified"], "examples": ["Source Verified"], "title": "Vérification du revenu", "type": "string"},
-      "purpose": {"enum": ["debt_consolidation", "credit_card", "home_improvement", "major_purchase", "small_business", "car", "medical", "moving", "vacation", "house", "wedding", "renewable_energy", "educational", "other"], "examples": ["debt_consolidation"], "title": "Objet du prêt", "type": "string"},
-      "fico_range_low": {"description": "Unité : points", "examples": [700], "maximum": 850, "minimum": 300, "title": "Score FICO (borne basse de la tranche)", "type": "integer"},
-      "revol_bal": {"description": "Unité : dollars", "examples": [14000], "maximum": 5000000, "minimum": 0, "title": "Encours des crédits renouvelables", "type": "number"},
-      "revol_util": {"description": "Unité : pourcentage", "examples": [55.0], "maximum": 200, "minimum": 0, "title": "Utilisation des crédits renouvelables", "type": "number"},
-      "open_acc": {"description": "Unité : comptes", "examples": [10], "maximum": 100, "minimum": 0, "title": "Lignes de crédit ouvertes", "type": "integer"},
-      "total_acc": {"description": "Unité : comptes", "examples": [24], "maximum": 200, "minimum": 1, "title": "Lignes de crédit au total, fermées comprises", "type": "integer"},
-      "delinq_2yrs": {"description": "Unité : incidents", "examples": [0], "maximum": 50, "minimum": 0, "title": "Retards de plus de 30 jours sur les 2 dernières années", "type": "integer"},
-      "inq_last_6mths": {"description": "Unité : demandes", "examples": [1], "maximum": 40, "minimum": 0, "title": "Demandes de crédit sur les 6 derniers mois", "type": "integer"},
-      "mort_acc": {"description": "Unité : comptes", "examples": [1], "maximum": 50, "minimum": 0, "title": "Prêts immobiliers en cours", "type": "integer"}
+      "loan_amnt": {
+        "description": "Unité : dollars",
+        "examples": [
+          12000
+        ],
+        "maximum": 35000,
+        "minimum": 500,
+        "title": "Montant demandé",
+        "type": "number"
+      },
+      "annual_inc": {
+        "description": "Unité : dollars par an",
+        "examples": [
+          60000
+        ],
+        "maximum": 10000000,
+        "minimum": 1000,
+        "title": "Revenu annuel déclaré",
+        "type": "number"
+      },
+      "dti": {
+        "description": "Unité : pourcentage",
+        "examples": [
+          18.5
+        ],
+        "maximum": 100,
+        "minimum": 0,
+        "title": "Endettement hors prêt immobilier et prêt demandé",
+        "type": "number"
+      },
+      "home_ownership": {
+        "enum": [
+          "RENT",
+          "MORTGAGE",
+          "OWN",
+          "OTHER",
+          "NONE",
+          "ANY"
+        ],
+        "examples": [
+          "RENT"
+        ],
+        "title": "Logement",
+        "type": "string"
+      },
+      "purpose": {
+        "enum": [
+          "debt_consolidation",
+          "credit_card",
+          "home_improvement",
+          "major_purchase",
+          "small_business",
+          "car",
+          "medical",
+          "moving",
+          "vacation",
+          "house",
+          "wedding",
+          "renewable_energy",
+          "educational",
+          "other"
+        ],
+        "examples": [
+          "debt_consolidation"
+        ],
+        "title": "Objet du prêt",
+        "type": "string"
+      },
+      "fico_range_low": {
+        "description": "Unité : points",
+        "examples": [
+          700
+        ],
+        "maximum": 850,
+        "minimum": 300,
+        "title": "Score FICO (borne basse de la tranche)",
+        "type": "integer"
+      },
+      "revol_bal": {
+        "description": "Unité : dollars",
+        "examples": [
+          14000
+        ],
+        "maximum": 5000000,
+        "minimum": 0,
+        "title": "Encours des crédits renouvelables",
+        "type": "number"
+      },
+      "inq_last_6mths": {
+        "anyOf": [
+          {
+            "maximum": 40,
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Unité : demandes",
+        "examples": [
+          1
+        ],
+        "title": "Demandes de crédit sur 6 mois (hors auto et immobilier)"
+      },
+      "mort_acc": {
+        "anyOf": [
+          {
+            "maximum": 50,
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Unité : comptes",
+        "examples": [
+          1
+        ],
+        "title": "Comptes de crédit immobilier dans l'historique"
+      },
+      "bc_open_to_buy": {
+        "anyOf": [
+          {
+            "minimum": 0,
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Unité : dollars",
+        "examples": [
+          9000
+        ],
+        "title": "Crédit disponible sur les cartes renouvelables"
+      },
+      "tot_hi_cred_lim": {
+        "anyOf": [
+          {
+            "minimum": 0,
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Unité : dollars",
+        "examples": [
+          150000
+        ],
+        "title": "Plafond total de crédit"
+      },
+      "acc_open_past_24mths": {
+        "anyOf": [
+          {
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Unité : comptes",
+        "examples": [
+          4
+        ],
+        "title": "Comptes de crédit ouverts sur les 24 derniers mois"
+      },
+      "percent_bc_gt_75": {
+        "anyOf": [
+          {
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Unité : pourcentage",
+        "examples": [
+          50
+        ],
+        "title": "Part des cartes utilisées à plus de 75 %"
+      },
+      "mo_sin_old_rev_tl_op": {
+        "anyOf": [
+          {
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Unité : mois",
+        "examples": [
+          150
+        ],
+        "title": "Ancienneté du plus vieux compte renouvelable"
+      },
+      "num_rev_tl_bal_gt_0": {
+        "anyOf": [
+          {
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Unité : comptes",
+        "examples": [
+          6
+        ],
+        "title": "Comptes renouvelables avec un solde positif"
+      }
     },
-    "required": ["loan_amnt", "annual_inc", "dti", "home_ownership", "verification_status", "purpose", "fico_range_low", "revol_bal", "revol_util", "open_acc", "total_acc", "delinq_2yrs", "inq_last_6mths", "mort_acc"],
+    "required": [
+      "loan_amnt",
+      "annual_inc",
+      "dti",
+      "home_ownership",
+      "purpose",
+      "fico_range_low",
+      "revol_bal"
+    ],
     "title": "PredictRequest",
     "type": "object"
   },
   "examples": {
-    "prudent": {"loan_amnt": 8000, "annual_inc": 95000, "dti": 8.2, "emp_length": "10+ years", "home_ownership": "MORTGAGE", "verification_status": "Verified", "purpose": "credit_card", "fico_range_low": 780, "revol_bal": 6500, "revol_util": 18.0, "open_acc": 9, "total_acc": 31, "delinq_2yrs": 0, "inq_last_6mths": 0, "mort_acc": 2},
-    "moyen": {"loan_amnt": 12000, "annual_inc": 60000, "dti": 18.5, "emp_length": "5 years", "home_ownership": "RENT", "verification_status": "Source Verified", "purpose": "debt_consolidation", "fico_range_low": 700, "revol_bal": 14000, "revol_util": 55.0, "open_acc": 10, "total_acc": 24, "delinq_2yrs": 0, "inq_last_6mths": 1, "mort_acc": 1},
-    "risque": {"loan_amnt": 25000, "annual_inc": 38000, "dti": 31.4, "emp_length": "< 1 year", "home_ownership": "RENT", "verification_status": "Not Verified", "purpose": "small_business", "fico_range_low": 665, "revol_bal": 21000, "revol_util": 92.0, "open_acc": 14, "total_acc": 17, "delinq_2yrs": 2, "inq_last_6mths": 4, "mort_acc": 0}
+    "prudent": {
+      "loan_amnt": 8000,
+      "annual_inc": 95000,
+      "dti": 8.2,
+      "home_ownership": "MORTGAGE",
+      "purpose": "credit_card",
+      "fico_range_low": 780,
+      "revol_bal": 6500,
+      "inq_last_6mths": 0,
+      "mort_acc": 2,
+      "bc_open_to_buy": 45000,
+      "tot_hi_cred_lim": 320000,
+      "acc_open_past_24mths": 1,
+      "percent_bc_gt_75": 0,
+      "mo_sin_old_rev_tl_op": 260,
+      "num_rev_tl_bal_gt_0": 3
+    },
+    "moyen": {
+      "loan_amnt": 12000,
+      "annual_inc": 60000,
+      "dti": 18.5,
+      "home_ownership": "RENT",
+      "purpose": "debt_consolidation",
+      "fico_range_low": 700,
+      "revol_bal": 14000,
+      "inq_last_6mths": 1,
+      "mort_acc": 1,
+      "bc_open_to_buy": 9000,
+      "tot_hi_cred_lim": 150000,
+      "acc_open_past_24mths": 4,
+      "percent_bc_gt_75": 50,
+      "mo_sin_old_rev_tl_op": 150,
+      "num_rev_tl_bal_gt_0": 6
+    },
+    "risque": {
+      "loan_amnt": 25000,
+      "annual_inc": 38000,
+      "dti": 31.4,
+      "home_ownership": "RENT",
+      "purpose": "small_business",
+      "fico_range_low": 665,
+      "revol_bal": 21000,
+      "inq_last_6mths": 4,
+      "mort_acc": 0,
+      "bc_open_to_buy": 500,
+      "tot_hi_cred_lim": 30000,
+      "acc_open_past_24mths": 10,
+      "percent_bc_gt_75": 100,
+      "mo_sin_old_rev_tl_op": 48,
+      "num_rev_tl_bal_gt_0": 10
+    }
   }
 }
 ```

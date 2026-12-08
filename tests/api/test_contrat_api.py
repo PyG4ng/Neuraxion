@@ -30,7 +30,7 @@ def _doc_examples() -> list[tuple[str, dict]]:
 
 
 def _doc_contract() -> dict:
-    """Contrat utilisé par les exemples de docs/api.md : le contrat v0 livré par C1."""
+    """Contrat courant utilisé par les exemples de docs/api.md."""
     return yaml.safe_load((CONTRACTS / "features.yaml").read_text(encoding="utf-8"))
 
 

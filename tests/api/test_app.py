@@ -46,7 +46,7 @@ DOC_TEXT = (REPO_ROOT / "docs" / "api.md").read_text(encoding="utf-8")
 
 
 def doc_contract() -> dict:
-    """Contrat utilisé par les exemples de docs/api.md : le contrat v0 livré par C1."""
+    """Contrat courant utilisé par les exemples de docs/api.md."""
     return yaml.safe_load(main.CONTRACT_PATH.read_text(encoding="utf-8"))
 
 
@@ -505,8 +505,8 @@ def test_doc_validation_example_is_what_the_api_returns(tmp_path):
     assert response.json() == doc_examples()["ErrorResponse"]
 
 
-def test_delivered_contract_v0_is_strict_on_numbers():
-    """Fichiers livrés par C1, chemins par défaut : un nombre envoyé en texte est refusé."""
+def test_delivered_contract_is_strict_on_numbers():
+    """Contrat courant, chemins par défaut : un nombre envoyé en texte est refusé."""
     client = TestClient(main.create_app(database_check=lambda: True))
     published = client.get("/schema").json()
     delivered = yaml.safe_load(main.CONTRACT_PATH.read_text(encoding="utf-8"))
@@ -515,8 +515,8 @@ def test_delivered_contract_v0_is_strict_on_numbers():
     for request in published["examples"].values():  # validation passée ; sans modèle : 503
         assert client.post("/predict", json=request).json()["code"] == "MODEL_UNAVAILABLE"
     request = published["examples"]["moyen"]
-    assert client.post("/predict", json={**request, "open_acc": 9}).json()["code"] == "MODEL_UNAVAILABLE"
-    for field, value in [("open_acc", "9"), ("open_acc", 9.0), ("loan_amnt", "12000"), ("dti", True)]:
+    assert client.post("/predict", json={**request, "inq_last_6mths": 9}).json()["code"] == "MODEL_UNAVAILABLE"
+    for field, value in [("inq_last_6mths", "9"), ("inq_last_6mths", 9.0), ("loan_amnt", "12000"), ("dti", True)]:
         response = client.post("/predict", json={**request, field: value})
         assert response.status_code == 422, (field, value)
         assert [error["field"] for error in response.json()["errors"]] == [field]

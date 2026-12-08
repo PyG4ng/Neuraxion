@@ -1,6 +1,7 @@
 # Contrat de données (C1, lot P1). Seule source de la liste des variables du modèle servi.
 # Lu par l'API (schéma de POST /predict et GET /schema), le pipeline et src/data/synthetic.py.
-# v0 : liste provisoire fixée avant l'EDA. La v1 (D4) la révisera selon le notebook 02.
+# v1 (D4) : 14 entrées proposées par D3 + revol_bal conservée pour le ratio V2.
+# Décisions, unités, champs facultatifs et migration : docs/dictionnaire_variables.md.
 #
 # Format d'une variable :
 #   name      nom de la colonne dans le jeu LendingClub
@@ -12,7 +13,7 @@
 #   label     libellé français du formulaire
 #   example   valeur d'exemple, qui respecte les bornes et les valeurs permises
 
-version: v0
+version: v1
 
 # Prêts étudiés. Mêmes valeurs que la section scope de config/training.yaml.
 scope:
@@ -90,28 +91,14 @@ features:
     unit: pourcentage
     min: 0
     max: 100
-    label: Taux d'endettement hors prêt immobilier (mensualités / revenu mensuel)
+    label: Endettement hors prêt immobilier et prêt demandé
     example: 18.5
-
-  - name: emp_length
-    type: categorical
-    allowed: ["< 1 year", "1 year", "2 years", "3 years", "4 years", "5 years",
-              "6 years", "7 years", "8 years", "9 years", "10+ years"]
-    required: false
-    label: Ancienneté dans l'emploi actuel (vide si sans emploi)
-    example: "5 years"
 
   - name: home_ownership
     type: categorical
-    allowed: [RENT, MORTGAGE, OWN, OTHER]
+    allowed: [RENT, MORTGAGE, OWN, OTHER, NONE, ANY]
     label: Logement
     example: RENT
-
-  - name: verification_status
-    type: categorical
-    allowed: [Not Verified, Source Verified, Verified]
-    label: Vérification du revenu
-    example: Source Verified
 
   - name: purpose
     type: categorical
@@ -137,44 +124,13 @@ features:
     label: Encours des crédits renouvelables
     example: 14000
 
-  - name: revol_util
-    type: numeric
-    unit: pourcentage
-    min: 0
-    max: 200
-    label: Utilisation des crédits renouvelables
-    example: 55.0
-
-  - name: open_acc
-    type: integer
-    unit: comptes
-    min: 0
-    max: 100
-    label: Lignes de crédit ouvertes
-    example: 10
-
-  - name: total_acc
-    type: integer
-    unit: comptes
-    min: 1
-    max: 200
-    label: Lignes de crédit au total, fermées comprises
-    example: 24
-
-  - name: delinq_2yrs
-    type: integer
-    unit: incidents
-    min: 0
-    max: 50
-    label: Retards de plus de 30 jours sur les 2 dernières années
-    example: 0
-
   - name: inq_last_6mths
     type: integer
     unit: demandes
     min: 0
     max: 40
-    label: Demandes de crédit sur les 6 derniers mois
+    required: false
+    label: Demandes de crédit sur 6 mois (hors auto et immobilier)
     example: 1
 
   - name: mort_acc
@@ -182,5 +138,55 @@ features:
     unit: comptes
     min: 0
     max: 50
-    label: Prêts immobiliers en cours
+    required: false
+    label: Comptes de crédit immobilier dans l'historique
     example: 1
+
+  - name: bc_open_to_buy
+    type: numeric
+    unit: dollars
+    min: 0
+    required: false
+    label: Crédit disponible sur les cartes renouvelables
+    example: 9000
+
+  - name: tot_hi_cred_lim
+    type: numeric
+    unit: dollars
+    min: 0
+    required: false
+    label: Plafond total de crédit
+    example: 150000
+
+  - name: acc_open_past_24mths
+    type: integer
+    unit: comptes
+    min: 0
+    required: false
+    label: Comptes de crédit ouverts sur les 24 derniers mois
+    example: 4
+
+  - name: percent_bc_gt_75
+    type: numeric
+    unit: pourcentage
+    min: 0
+    max: 100
+    required: false
+    label: Part des cartes utilisées à plus de 75 %
+    example: 50
+
+  - name: mo_sin_old_rev_tl_op
+    type: integer
+    unit: mois
+    min: 0
+    required: false
+    label: Ancienneté du plus vieux compte renouvelable
+    example: 150
+
+  - name: num_rev_tl_bal_gt_0
+    type: integer
+    unit: comptes
+    min: 0
+    required: false
+    label: Comptes renouvelables avec un solde positif
+    example: 6
