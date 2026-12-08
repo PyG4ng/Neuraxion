@@ -94,6 +94,15 @@ def _in_unit_interval(value: numbers.Real | Decimal) -> bool:
         return False
 
 
+def _plain_row(row: Any) -> bool:
+    """Ligne d'une sortie en liste : une ligne typée (tableau NumPy, Series) doit être de réels
+    ou object, sans masque. np.asarray(..., dtype=object) convertirait sinon une durée en entier."""
+    if isinstance(row, np.ma.MaskedArray):
+        return False
+    kind = getattr(getattr(row, "dtype", None), "kind", None)
+    return kind is None or kind in "fiuO"
+
+
 def _real_scores(scores: np.ndarray) -> np.ndarray:
     """Tableau de réels : un tableau object fait de réels (Decimal compris) est converti."""
     if scores.dtype == object:
@@ -158,9 +167,7 @@ class ServedChampion:
             raw = self.model.predict_proba(frame)
         except Exception as error:  # noqa: BLE001 - seul le type est gardé, jamais le message
             raise ModelFailure(error_type_name(error)) from None
-        if isinstance(raw, np.ma.MaskedArray) or (
-            isinstance(raw, list | tuple) and any(isinstance(row, np.ma.MaskedArray) for row in raw)
-        ):
+        if isinstance(raw, np.ma.MaskedArray) or (isinstance(raw, list | tuple) and not all(map(_plain_row, raw))):
             # np.all ignorerait les cases masquées : une seule probabilité validerait la ligne.
             raise ModelOutputError(OUTPUT_NOT_REAL)
         try:
