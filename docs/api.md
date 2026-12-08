@@ -472,7 +472,7 @@ Sans configuration PostgreSQL (ni `POSTGRES_USER`, ni `POSTGRES_PASSWORD`, ni `P
 uv run pytest tests/api tests/db
 ```
 
-Résultat attendu : 586 tests réussis et 39 sautés, avec un avertissement final qui rappelle que les tests PostgreSQL n'ont pas tourné.
+Résultat attendu : 592 tests réussis et 39 sautés, avec un avertissement final qui rappelle que les tests PostgreSQL n'ont pas tourné.
 
 Avec le PostgreSQL de Compose (depuis la racine du dépôt, `.env.production` rempli) :
 
@@ -489,7 +489,7 @@ $env:POSTGRES_HOST = "127.0.0.1"; $env:POSTGRES_PORT = "5433"
 uv run --env-file .env.production pytest tests/api tests/db
 ```
 
-Résultat attendu : 625 tests réussis, aucun sauté. Les trois tests d'attente de verrou de `test_feedback_postgres.py` durent environ 5 s, 5 s et 2 s (délais de `lock_timeout`).
+Résultat attendu : 631 tests réussis, aucun sauté. Les trois tests d'attente de verrou de `test_feedback_postgres.py` durent environ 5 s, 5 s et 2 s (délais de `lock_timeout`).
 
 Pour séparer tout à fait les tests de l'historique, on peut aussi les lancer sur une base dédiée du même serveur, créée une fois : `docker compose exec postgres createdb -U neuraxion neuraxion_test` (l'utilisateur est celui de `.env.production`), puis ajouter `POSTGRES_DB=neuraxion_test` devant la commande ci-dessus (sous PowerShell, `$env:POSTGRES_DB = "neuraxion_test"` sur la ligne d'avant). `uv run --env-file` lit l'utilisateur, le mot de passe et la base dans `.env.production` ; les variables déjà posées dans le terminal passent avant celles du fichier, si bien que `POSTGRES_HOST=postgres` et `POSTGRES_PORT=5432`, valables entre conteneurs, sont remplacés par l'adresse vue depuis la machine. Écrire `127.0.0.1` plutôt que `localhost` : sous Windows, `localhost` essaie d'abord `::1`, où Compose ne publie pas le port, et chaque connexion perd alors 2 s (`GET /health` répond `degraded`).
 
