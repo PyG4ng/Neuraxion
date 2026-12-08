@@ -10,6 +10,15 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 
+class InvalidChampionError(ValueError):
+    """La version désignée par @champion ne peut pas être servie.
+
+    load_champion() la lève si cette version n'a pas de seuil de décision valide, ou si son modèle
+    ne donne pas ses variables d'entrée. L'API la traite comme un champion inservable : POST
+    /predict répond 503, au lieu de servir une autre version que celle du registre.
+    """
+
+
 @dataclass(frozen=True)
 class Champion:
     """Modèle servi, tel que le renvoie load_champion().
@@ -47,8 +56,9 @@ def load_champion() -> Champion | None:
         Un Champion, ou None si le modèle enregistré ou l'alias n'existe pas encore.
 
     Lève
-        L'exception de MLflow si le serveur ne répond pas. L'API garde alors le modèle qu'elle
-        servait déjà.
+        InvalidChampionError si la version désignée ne peut pas être servie : l'API répond 503.
+        L'exception de MLflow si le serveur ne répond pas : panne passagère, l'API garde le
+        modèle qu'elle servait déjà.
 
     Corps factice (C3) : renvoie None, comme s'il n'y avait pas de champion.
     """

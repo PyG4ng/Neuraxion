@@ -41,6 +41,20 @@ def test_une_valeur_non_finie_est_refusee(valeur):
         should_promote(0.70, valeur)
 
 
+@pytest.mark.parametrize("valeur", [1.2, -0.01, 1.0001])
+def test_une_valeur_hors_de_0_1_est_refusee(valeur):
+    # Une ROC-AUC est entre 0 et 1 : une autre valeur vient d'un fichier mal écrit.
+    with pytest.raises(ValueError, match="entre 0 et 1"):
+        should_promote(valeur, 0.65)
+    with pytest.raises(ValueError, match="entre 0 et 1"):
+        should_promote(0.70, valeur)
+
+
+def test_les_bornes_0_et_1_sont_acceptees():
+    assert should_promote(1.0, 1.0) is True
+    assert should_promote(0.0, 0.0) is True
+
+
 @pytest.mark.parametrize("valeur", ["0.70", None, True])
 def test_une_valeur_qui_n_est_pas_un_nombre_reel_est_refusee(valeur):
     with pytest.raises(TypeError):

@@ -44,7 +44,8 @@ def should_promote(metric_value: float, threshold: float, greater_is_better: boo
     """Règle de promotion du §6 du cahier des charges.
 
     Le modèle est promu si sa métrique atteint le seuil : metric_value >= threshold, ou
-    metric_value <= threshold quand une valeur plus basse est meilleure.
+    metric_value <= threshold quand une valeur plus basse est meilleure. La seule métrique de
+    promotion du protocole est la ROC-AUC (C2) : les deux valeurs sont donc entre 0 et 1.
 
     Paramètres
         metric_value : métrique de promotion du modèle sur la validation
@@ -58,13 +59,16 @@ def should_promote(metric_value: float, threshold: float, greater_is_better: boo
     Lève
         TypeError si metric_value ou threshold n'est pas un nombre réel (un texte lu dans un
         fichier mal écrit, par exemple), ou si greater_is_better n'est pas un booléen.
-        ValueError si metric_value ou threshold vaut NaN ou l'infini.
+        ValueError si metric_value ou threshold n'est pas entre 0 et 1 (NaN et l'infini
+        compris) : c'est alors un fichier mal écrit, pas une ROC-AUC.
     """
     for name, value in (("metric_value", metric_value), ("threshold", threshold)):
         if isinstance(value, bool) or not isinstance(value, numbers.Real):
             raise TypeError(f"{name} doit être un nombre réel, pas {value!r}.")
         if not math.isfinite(value):
             raise ValueError(f"{name} doit être un nombre fini, pas {value!r}.")
+        if not 0 <= value <= 1:
+            raise ValueError(f"{name} doit être entre 0 et 1, comme une ROC-AUC, pas {value!r}.")
     if not isinstance(greater_is_better, bool):
         raise TypeError(f"greater_is_better doit être un booléen, pas {greater_is_better!r}.")
     if greater_is_better:
@@ -78,9 +82,9 @@ def train_and_promote(preset: str = "default") -> TrainResult:
     Comportement prévu (R2). run_pipeline(preset=preset) lit la table d'entraînement. Le run
     train-<preset> reçoit les paramètres, les métriques, le modèle avec sa signature, le contrat
     et le protocole. should_promote() compare la métrique au seuil du protocole. Promu : une
-    version est créée, l'alias @champion passe sur elle et elle reçoit ses tags. Refusé : le
-    run est marqué decision=rejected, l'alias ne bouge pas et un avertissement est écrit dans
-    les logs.
+    fois le run fermé, une version est créée avec ses tags, puis l'alias @champion passe sur
+    elle. Refusé : le run est marqué decision=rejected, l'alias ne bouge pas et un
+    avertissement est écrit dans les logs.
 
     Paramètres
         preset : préréglage de POST /train (default, rapide ou faible).

@@ -33,7 +33,8 @@ VERSION_TAG_DECISION_THRESHOLD = "decision_threshold"
 VERSION_TAG_ROC_AUC = "roc_auc_val"
 VERSION_TAG_CONTRACT = "contract_version"
 
-# Dossiers des artefacts d'un run d'entraînement.
+# Nom du modèle d'un run (MLflow 3 le range à part, hors des artefacts du run), puis dossiers
+# des artefacts d'un run d'entraînement.
 MODEL_ARTIFACT_PATH = "model"
 CONTRACT_ARTIFACT_PATH = "contract"
 CONFIG_ARTIFACT_PATH = "config"
