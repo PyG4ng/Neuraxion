@@ -1,7 +1,6 @@
 """Décision de promotion et entraînement déclenché par POST /train.
 
-should_promote() est réelle dès C3. train_and_promote() : tâche R2.
-Conventions : docs/conventions_mlflow.md.
+should_promote() : C3. train_and_promote() : tâche R2. Conventions : docs/conventions_mlflow.md.
 """
 
 import logging
@@ -9,6 +8,28 @@ import math
 import numbers
 from dataclasses import dataclass
 from typing import Literal
+
+import mlflow
+from mlflow import MlflowClient
+
+from ..training import PipelineResult, load_config, run_pipeline
+from ..training.config import CONFIG_PATH, CONTRACT_PATH
+from .conventions import (
+    CONFIG_ARTIFACT_PATH,
+    CONTRACT_ARTIFACT_PATH,
+    DECISION_PROMOTED,
+    DECISION_REJECTED,
+    TAG_DECISION,
+    TAG_PROTOCOL,
+    TRAIN_EXPERIMENT,
+    VERSION_TAG_CONTRACT,
+    VERSION_TAG_DECISION_THRESHOLD,
+    VERSION_TAG_ROC_AUC,
+    model_alias,
+    model_name,
+    train_run_name,
+)
+from .tracking import experiment_id, log_params_and_metrics, log_sklearn_model, pipeline_trusted_types
 
 logger = logging.getLogger(__name__)
 
@@ -79,20 +100,82 @@ def should_promote(metric_value: float, threshold: float, greater_is_better: boo
 def train_and_promote(preset: str = "default") -> TrainResult:
     """Entraîne un préréglage, enregistre le run dans credit-train, puis promeut ou refuse.
 
-    Comportement prévu (R2). run_pipeline(preset=preset) lit la table d'entraînement. Le run
-    train-<preset> reçoit les paramètres, les métriques, le modèle avec sa signature, le contrat
-    et le protocole. should_promote() compare la métrique au seuil du protocole. Promu : une
-    fois le run fermé, une version est créée avec ses tags, puis l'alias @champion passe sur
-    elle. Refusé : le run est marqué decision=rejected, l'alias ne bouge pas et un
-    avertissement est écrit dans les logs.
+    run_pipeline(preset=preset) lit la table d'entraînement. should_promote() compare la
+    métrique de validation au seuil du protocole. Le run train-<preset> reçoit les paramètres,
+    les métriques, le modèle avec sa signature, le contrat, le protocole et les tags decision et
+    protocole.
+
+    Promu : une fois le run fermé, son modèle devient une version de model_name(), créée avec
+    ses tags (decision_threshold, roc_auc_val, contract_version), puis l'alias @champion passe
+    sur elle. L'API ne trouve donc jamais un champion sans seuil, et un run qui n'a pas pu être
+    fermé ne laisse pas de version. Refusé : aucune version n'est créée, l'alias ne bouge pas,
+    et un avertissement est écrit dans les logs.
 
     Paramètres
         preset : préréglage de POST /train (default, rapide ou faible).
 
     Renvoie
-        Un TrainResult.
+        Un TrainResult, que POST /train renvoie tel quel.
 
-    Corps factice (C3) : lève NotImplementedError.
+    Lève
+        L'exception de run_pipeline() si l'entraînement échoue, celle de MLflow si le serveur
+        ne répond pas. L'alias ne bouge pas.
     """
-    logger.warning("train_and_promote : corps factice (C3), remplacé par R2. Aucun entraînement.")
-    raise NotImplementedError("train_and_promote est livrée par la tâche R2 (src/registry/promotion.py).")
+    cfg = load_config()
+    promotion = cfg["promotion"]
+    result = run_pipeline(preset=preset, cfg=cfg)
+    promoted = should_promote(result.metric_value, promotion["threshold"], promotion["greater_is_better"])
+    status = DECISION_PROMOTED if promoted else DECISION_REJECTED
+
+    with mlflow.start_run(
+        experiment_id=experiment_id(TRAIN_EXPERIMENT),
+        run_name=train_run_name(result.preset),
+        tags={TAG_DECISION: status, TAG_PROTOCOL: str(cfg["protocol_version"])},
+    ) as run:
+        log_params_and_metrics(result)
+        mlflow.log_artifact(str(CONTRACT_PATH), artifact_path=CONTRACT_ARTIFACT_PATH)
+        mlflow.log_artifact(str(CONFIG_PATH), artifact_path=CONFIG_ARTIFACT_PATH)
+        model_info = log_sklearn_model(
+            result.model, result.input_example, skops_trusted_types=pipeline_trusted_types()
+        )
+
+    version = None
+    if promoted:
+        version = _promote(model_info.model_uri, result)
+        logger.info(
+            "train_and_promote : %s promu (%s %.4f, seuil %.4f), %s version %s sous @%s.",
+            result.preset, result.metric_name, result.metric_value, promotion["threshold"], model_name(), version,
+            model_alias(),
+        )
+    else:
+        logger.warning(
+            "train_and_promote : %s refusé (%s %.4f, seuil %.4f) : aucune version, @%s inchangé.",
+            result.preset, result.metric_name, result.metric_value, promotion["threshold"], model_alias(),
+        )
+    return TrainResult(
+        status=status,
+        run_id=run.info.run_id,
+        metric_name=result.metric_name,
+        metric_value=float(result.metric_value),
+        promotion_threshold=float(promotion["threshold"]),
+        promoted=promoted,
+        model_version=version,
+        decision_threshold=float(result.decision_threshold),
+    )
+
+
+def _promote(model_uri: str, result: PipelineResult) -> str:
+    """Crée la version du modèle d'un run fermé, avec ses tags, puis déplace l'alias sur elle.
+
+    Renvoie le numéro de la nouvelle version.
+    """
+    name = model_name()
+    tags = {
+        VERSION_TAG_DECISION_THRESHOLD: str(result.decision_threshold),
+        VERSION_TAG_ROC_AUC: str(result.metric_value),
+    }
+    if result.contract_version is not None:
+        tags[VERSION_TAG_CONTRACT] = str(result.contract_version)
+    version = str(mlflow.register_model(model_uri, name, tags=tags).version)
+    MlflowClient().set_registered_model_alias(name, model_alias(), version)
+    return version
