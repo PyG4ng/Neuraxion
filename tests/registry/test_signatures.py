@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from src.api.schemas import TrainResponse
+from src.data.synthetic import make_synthetic_loans
 from src.registry import (
     InvalidChampionError,
     TrainResult,
@@ -49,7 +50,7 @@ def test_train_and_promote_factice_leve_not_implemented_error():
 
 
 def test_les_runs_de_comparaison_factices_levent_not_implemented_error():
-    result = run_pipeline(preset={"variables": "V2"})
+    result = run_pipeline(make_synthetic_loans(1000, 42), {"variables": "V2"})
     tags = comparison_tags(axe="pipeline", variante="V2", lot="P3")
     with pytest.raises(NotImplementedError):
         log_comparison_run(result, tags, log_model=False)
