@@ -30,4 +30,9 @@ def _no_real_champion(monkeypatch):
     # tests qui en ont besoin installent leur propre faux module.
     module = types.ModuleType("src.registry.champion")
     module.load_champion = lambda: None
+    # src/registry/__init__.py (R1) importe aussi ces deux noms : sans eux, le premier import du
+    # paquet src.registry (celui de src.registry.promotion par POST /train) échouerait sur ce faux
+    # module, avant même d'atteindre le module de R2.
+    module.Champion = type("Champion", (), {})
+    module.InvalidChampionError = type("InvalidChampionError", (ValueError,), {})
     monkeypatch.setitem(sys.modules, "src.registry.champion", module)
