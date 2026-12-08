@@ -23,7 +23,7 @@ def connect():
 
 
 def load_training_frame(frame: pd.DataFrame) -> int:
-    """Charge une table vide dans une transaction. Renvoie le nombre de lignes ajoutées."""
+    """Charge une table vide ; une relance doit fournir exactement les mêmes lignes."""
     if frame.empty or frame["issue_d"].isna().any() or (frame["issue_d"].dt.year >= 2015).any():
         raise ValueError("La table d'entraînement ne peut contenir que des prêts datés avant 2015.")
     with connect() as connection:
@@ -44,10 +44,15 @@ def load_training_frame(frame: pd.DataFrame) -> int:
                     "La table d'entraînement existe déjà avec un nombre de lignes différent "
                     "du fichier de développement."
                 )
-            return 0
-        with connection.cursor().copy(
-            "COPY training_loans (issue_d, data) FROM STDIN"
-        ) as copy:
+            connection.execute(
+                "CREATE TEMP TABLE incoming_training_loans "
+                "(LIKE training_loans INCLUDING CONSTRAINTS) ON COMMIT DROP"
+            )
+        copy_statement = (
+            "COPY incoming_training_loans (issue_d, data) FROM STDIN"
+            if existing else "COPY training_loans (issue_d, data) FROM STDIN"
+        )
+        with connection.cursor().copy(copy_statement) as copy:
             for row in frame.itertuples(index=False, name=None):
                 values = {}
                 for name, value in zip(frame.columns, row, strict=True):
@@ -60,6 +65,20 @@ def load_training_frame(frame: pd.DataFrame) -> int:
                     else:
                         values[name] = value
                 copy.write_row((values["issue_d"], Jsonb(values)))
+        if existing:
+            # À effectifs égaux, cette différence vérifie le contenu et la
+            # multiplicité de chaque ligne, indépendamment de l'ordre.
+            different, = connection.execute(
+                "SELECT EXISTS ("
+                "SELECT issue_d, data FROM incoming_training_loans "
+                "EXCEPT ALL SELECT issue_d, data FROM training_loans)"
+            ).fetchone()
+            if different:
+                raise ValueError(
+                    "La table d'entraînement existe déjà avec un contenu différent "
+                    "du fichier de développement."
+                )
+            return 0
     return len(frame)
 
 

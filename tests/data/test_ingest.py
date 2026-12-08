@@ -124,12 +124,12 @@ def test_database_rejects_test_year_before_connecting(monkeypatch):
         database.load_training_frame(frame)
 
 
-def test_database_loader_uses_transaction_and_skips_nonempty_table(monkeypatch):
+def test_database_rejects_different_count_before_copy(monkeypatch):
     from src.data import database
 
     class Result:
         def fetchone(self):
-            return 1, pd.Timestamp("2014-12-01")
+            return 2, pd.Timestamp("2014-12-01")
 
     class Connection:
         def __enter__(self):
@@ -143,4 +143,5 @@ def test_database_loader_uses_transaction_and_skips_nonempty_table(monkeypatch):
 
     monkeypatch.setattr(database, "connect", Connection)
     frame = pd.DataFrame({"issue_d": pd.to_datetime(["2014-12-01"])})
-    assert database.load_training_frame(frame) == 0
+    with pytest.raises(ValueError, match="nombre de lignes différent"):
+        database.load_training_frame(frame)
