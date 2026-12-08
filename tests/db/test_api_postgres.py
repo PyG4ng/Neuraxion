@@ -147,19 +147,17 @@ def test_recorded_inferences_survive_a_restart(make_app, registry, database, val
 
 
 def test_the_tests_write_only_in_their_temporary_schema(client, database, valid_request):
-    def public_rows():
-        with database.connect() as conn:
-            conn.execute("SET search_path TO public")
-            if conn.execute("SELECT to_regclass('public.inferences')").fetchone()[0] is None:
-                return None
-            return conn.execute("SELECT count(*) FROM public.inferences").fetchone()[0]
-
-    before = public_rows()
-    assert client.post("/predict", json=valid_request).status_code == 200
+    response = client.post("/predict", json=valid_request)
+    assert response.status_code == 200
+    inference_id = response.json()["inference_id"]
     with database.connect() as conn:
         assert conn.execute("SELECT current_schema()").fetchone()[0] == database.schema
-    assert len(database.rows()) == 1
-    assert public_rows() == before
+        # Seul l'identifiant produit par ce test est cherché dans public : aucune ligne réelle
+        # n'est lue ni comptée, et une écriture de l'API de Compose pendant le test n'y change rien.
+        if conn.execute("SELECT to_regclass('public.inferences')").fetchone()[0] is not None:
+            found = conn.execute("SELECT count(*) FROM public.inferences WHERE id = %s", (inference_id,))
+            assert found.fetchone()[0] == 0
+    assert [str(row["id"]) for row in database.rows()] == [inference_id]
 
 
 def test_delivered_contract_v0_and_examples_are_recorded(registry, database):

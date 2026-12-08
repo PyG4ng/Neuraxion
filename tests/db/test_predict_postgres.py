@@ -66,9 +66,12 @@ def test_init_db_module_command_creates_the_table(database):
             timeout=60,
             check=False,
         )
-        assert result.returncode == 0, result.stderr
-        assert "Table inferences prête" in result.stdout
-        assert database.environ["POSTGRES_PASSWORD"] not in result.stdout + result.stderr
+        assert result.returncode == 0, "init_db a échoué (sortie d'erreur non affichée)"
+        # Sortie exacte et rien sur la sortie d'erreur : aucune place pour l'hôte, l'utilisateur ou
+        # le mot de passe. Comparer au mot de passe lui-même échouerait pour un mot de passe
+        # contenu dans le message (« Table ») et l'afficherait dans le diagnostic de pytest.
+        assert result.stdout == "Table inferences prête (src/db/schema.sql).\n"
+        assert result.stderr == ""
     assert database.rows() == []
 
 
