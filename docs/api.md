@@ -10,11 +10,11 @@ Chaque exemple JSON précédé d'un commentaire `exemple` est vérifié par `tes
 |---|---|---|---|
 | `POST /predict` | prédire le risque de défaut d'une demande | A2 | 501 |
 | `POST /train` | entraîner, puis promouvoir si le seuil est atteint | A3 | 501 |
-| `GET /health` | état de l'API, de la base et du modèle | A1 | route absente |
-| `GET /schema` | contrat de données pour le formulaire | A1 | route absente |
+| `GET /health` | état de l'API, de la base et du modèle | A1 | 200 |
+| `GET /schema` | contrat de données pour le formulaire | A1 | 200 |
 | `POST /feedback` | accord ou désaccord avec une décision (facultatif) | F1 | 501 |
 
-Les routes encore vides répondent 501 au format d'erreur commun, en nommant la tâche qui les remplira. Les erreurs de validation (422) prendront le format commun avec le gestionnaire d'erreurs de A1 ; d'ici là, FastAPI renvoie son format par défaut.
+Les routes encore vides répondent 501 au format d'erreur commun, en nommant la tâche qui les remplira. Toutes les erreurs, y compris les erreurs de validation (422), les routes inconnues (404) et les erreurs imprévues (500), ont le format commun ci-dessous (`src/api/errors.py`).
 
 ## Format d'erreur commun
 
@@ -23,10 +23,10 @@ Toutes les erreurs ont la même forme. Le client teste `code`, qui est stable, p
 <!-- exemple: ErrorResponse -->
 ```json
 {
-  "detail": "La demande contient des valeurs non permises.",
+  "detail": "La demande a été refusée : 2 champs ne respectent pas le contrat. Les champs attendus sont décrits par GET /schema.",
   "code": "VALIDATION_ERROR",
   "errors": [
-    {"field": "annual_inc", "message": "doit être supérieur ou égal à 0"},
+    {"field": "annual_inc", "message": "doit être supérieur ou égal à 1000"},
     {"field": "nickname", "message": "champ inconnu"}
   ]
 }
@@ -34,15 +34,45 @@ Toutes les erreurs ont la même forme. Le client teste `code`, qui est stable, p
 
 | Code | Statut HTTP | Cas |
 |---|---|---|
-| `VALIDATION_ERROR` | 422 | corps invalide : type, borne, valeur non permise, champ manquant ou inconnu |
+| `VALIDATION_ERROR` | 422 | corps invalide : JSON mal formé, type, borne, valeur non permise, champ manquant ou inconnu |
+| `BAD_REQUEST` | 400 | requête mal formée refusée avant la validation (UTF-8 invalide, JSON trop imbriqué), et tout autre statut 4xx non listé ici |
 | `UNAUTHORIZED` | 401 | `POST /train` sans en-tête `X-API-Key` |
 | `FORBIDDEN` | 403 | clé fausse, ou `TRAIN_API_KEY` non configurée sur le serveur (la route reste fermée) |
-| `NOT_FOUND` | 404 | `POST /feedback` sur une inférence inconnue |
-| `TRAINING_IN_PROGRESS` | 409 | un entraînement est déjà en cours |
-| `INTERNAL_ERROR` | 500 | erreur inattendue, détaillée dans les logs du backend |
+| `NOT_FOUND` | 404 | route inconnue, ou `POST /feedback` sur une inférence inconnue |
+| `METHOD_NOT_ALLOWED` | 405 | méthode non prévue pour la route (`GET /predict`), avec l'en-tête `Allow` |
+| `TRAINING_IN_PROGRESS` | 409 | un entraînement est déjà en cours (levé explicitement par A3 ; une autre 409 reçoit `BAD_REQUEST`) |
+| `PAYLOAD_TOO_LARGE` | 413 | corps de plus de 64 Ko |
+| `INTERNAL_ERROR` | 500 | erreur inattendue, détaillée dans les logs du backend, et tout autre statut 5xx non listé ici |
 | `NOT_IMPLEMENTED` | 501 | route posée par le contrat, pas encore écrite |
 | `MODEL_UNAVAILABLE` | 503 | aucun modèle validé, ou colonnes du modèle différentes du contrat de données |
 | `DATABASE_UNAVAILABLE` | 503 | PostgreSQL ne répond pas |
+
+## Démarrage, validation et logs (A1)
+
+Lancement : `uv run uvicorn src.api.main:app`. Au démarrage, `src/api/main.py` :
+
+1. lit `contracts/features.yaml` et construit la classe de requête avec `build_request_model()` ;
+2. lit `contracts/examples.json`, un objet dont chaque clé est un profil et chaque valeur une demande complète, et valide chaque exemple avec cette classe ;
+3. inclut les routeurs `predict`, `train` et `feedback`, puis `GET /health` et `GET /schema`.
+
+Si l'un des deux fichiers manque, est illisible ou ne respecte pas le contrat, l'API ne démarre pas : uvicorn affiche une seule ligne `Démarrage impossible : ...`, qui nomme le fichier (et le profil fautif pour un exemple). Le contrat est contrôlé variable par variable : nom en lettres, chiffres et `_` (pas de `model_` en tête), `min` et `max` numériques (entiers pour une variable `integer`), `allowed` liste non vide, sans doublon, du bon type et dans les bornes, `example` conforme à la variable, `required` booléen, `label` et `unit` textes. Un fichier illisible (droits, encodage) est signalé de la même façon. `version: v0` est lu tel quel, et un entier (`version: 1`) est publié en texte (`"1"`). Une version décimale s'écrit entre guillemets (`version: "1.10"`) : sans eux, YAML la lit comme le nombre 1.1 et le démarrage échoue.
+
+Validation de la requête de `POST /predict` :
+
+- un champ inconnu est refusé (`champ inconnu`) ;
+- les types sont stricts : `"12000"` (texte) ou `true` ne sont pas des nombres, et `2.5` comme `36.0` ne sont pas des entiers, y compris pour une variable munie de `allowed` (publiée dans le JSON Schema par `enum`) ;
+- `Infinity` et `NaN`, que le décodeur JSON de Python accepte, sont refusés ;
+- les messages de `errors` sont en français et ne recopient jamais la valeur reçue ; au-delà de 50 erreurs, seules les 50 premières sont listées et `detail` donne le total ;
+- un corps de plus de 64 Ko est refusé (413 `PAYLOAD_TOO_LARGE`) : dès l'en-tête s'il annonce sa taille, sinon pendant sa lecture par une route qui lit le corps (une route inconnue répond 404 sans le lire) ;
+- une erreur qui porte sur le corps entier (JSON mal formé, corps qui n'est pas un objet) a un `detail` qui le dit et le champ `corps` dans `errors`. Un corps que le décodeur refuse avant la validation (UTF-8 invalide, JSON imbriqué à l'extrême) reçoit 400 `BAD_REQUEST`.
+
+Les routes signalent une erreur maîtrisée en levant `ApiError(status_code, code, detail, headers=None)` (`src/api/errors.py`), par exemple `ApiError(503, ErrorCode.MODEL_UNAVAILABLE, ...)` dans A2 ou `ApiError(401, ErrorCode.UNAUTHORIZED, ...)` dans A3. Une exception imprévue donne une 500 `INTERNAL_ERROR`, sans son message. Une exception levée après le début de la réponse (tâche d'arrière-plan, réponse en flux) est aussi rattrapée et journalisée sans son message.
+
+Logs (`neuraxion.api`, sortie d'erreur) : une ligne par requête avec la méthode (`<méthode inconnue>` si le client en invente une), le modèle de route (`/predict`, `/essai/{code}`, jamais le chemin brut ni les paramètres), le statut et la durée, par exemple `POST /predict -> 422 (3 ms)`. Un corps refusé dès l'en-tête `Content-Length` (413), avant le routage, est journalisé avec `<route inconnue>` à la place du modèle de route. Une demande refusée ajoute une ligne qui nomme les champs de premier niveau déclarés par la route (les variables du contrat pour `/predict`) et compte les autres (champs inconnus, clés de dictionnaire) sans les nommer. Les messages de `errors` ne reprennent que des textes fixes ou les valeurs du contrat : le message d'un validateur personnalisé devient `valeur invalide`. Une erreur interne ajoute le type de l'exception et les cadres de pile situés dans `src/` (fichier, ligne, fonction), sans le message. Le journal d'accès d'uvicorn, qui contient l'adresse IP du client, est coupé à la création de l'application et de nouveau au démarrage ; la commande de démarrage d'I1 peut aussi passer `--no-access-log`.
+
+Raccord avec A2 : le modèle servi est décrit par `app.state.model_info` (`ModelInfo`, un objet qui a les attributs `name`, `version` et `decision_threshold`, ou `None` tant qu'aucun modèle n'est chargé). A2 le renseigne depuis le routeur `predict` (paramètre `lifespan` de l'`APIRouter`, que FastAPI fusionne avec celui de l'application), sans modifier `main.py`. Une valeur mal formée est traitée comme absente par `/health`, avec un avertissement dans les logs. Les tests de A2 doivent ouvrir le client avec `with TestClient(app) as client`, sans quoi le lifespan ne s'exécute pas.
+
+Base de données : `src/db/connection.py` lit `POSTGRES_HOST` (`localhost` par défaut), `POSTGRES_PORT` (5432 par défaut ; 5433 depuis la machine hôte avec Compose), `POSTGRES_USER`, `POSTGRES_PASSWORD` et `POSTGRES_DB`. Sans ces trois dernières variables (ou si l'une est vide), `/health` répond `database: unavailable` sans tenter de connexion. `/health` répond en 2 s au plus, même si la base ne répond pas, et accepte aussi `HEAD`. Un seul contrôle de la base tourne à la fois, dans un fil démon : les appels qui arrivent pendant ce contrôle l'attendent (au plus 2 s) au lieu d'en lancer d'autres, et un contrôle bloqué n'empêche pas l'arrêt du processus. `database_check` doit être une fonction synchrone qui renvoie `True` si la base répond ; toute autre valeur compte comme `unavailable`. A2 réutilise ce module.
 
 ## POST /predict
 
@@ -54,29 +84,32 @@ Ouverte, sans clé. Le corps contient les variables du contrat de données (`con
 
 Changer la liste des variables ne demande donc aucun changement de code dans l'API.
 
-Les exemples de ce document utilisent un contrat d'illustration, en attendant le contrat v0 de P1 :
+Les exemples de ce document utilisent le contrat v0 livré par P1 : `contracts/features.yaml` (15 variables, dont 14 obligatoires ; seule `emp_length` est facultative) et `contracts/examples.json`. Les tests de `tests/api/` relisent ces deux fichiers pour vérifier les exemples ci-dessous.
 
-<!-- contrat-illustration -->
-```yaml
-version: illustration
-features:
-  - {name: loan_amnt, type: numeric, min: 1000, max: 40000, unit: dollars, label: Montant demandé, example: 12000}
-  - {name: annual_inc, type: numeric, min: 0, unit: dollars par an, label: Revenu annuel, example: 55000}
-  - {name: dti, type: numeric, min: 0, max: 100, unit: pourcentage, label: Taux d'endettement, required: false, example: 18.4}
-  - {name: home_ownership, type: categorical, allowed: [RENT, OWN, MORTGAGE], label: Logement, example: RENT}
-```
-
-Requête :
+Requête (le profil `moyen` de `contracts/examples.json`) :
 
 <!-- exemple-requete: predict -->
 ```json
 {
   "loan_amnt": 12000,
-  "annual_inc": 55000,
-  "dti": 18.4,
-  "home_ownership": "RENT"
+  "annual_inc": 60000,
+  "dti": 18.5,
+  "emp_length": "5 years",
+  "home_ownership": "RENT",
+  "verification_status": "Source Verified",
+  "purpose": "debt_consolidation",
+  "fico_range_low": 700,
+  "revol_bal": 14000,
+  "revol_util": 55.0,
+  "open_acc": 10,
+  "total_acc": 24,
+  "delinq_2yrs": 0,
+  "inq_last_6mths": 1,
+  "mort_acc": 1
 }
 ```
+
+Les nombres partent en nombres JSON, et les entiers sans partie décimale : `"12000"` ou `10.0` sont refusés. Pour envoyer une ligne d'un DataFrame, par exemple une ligne de `make_synthetic_loans()` (`src/data/synthetic.py`), ne garder que les 15 variables du contrat et remplacer une `emp_length` manquante (`NaN`) par `null`, ou retirer la clé. Une ligne entière contient aussi `issue_d`, `loan_status`, `funded_amnt` et `total_pymnt`, refusées comme champs inconnus.
 
 Réponse 200 :
 
@@ -195,91 +228,39 @@ Avant la première promotion :
 
 Requête : `GET /schema`, sans corps ni clé. La réponse donne le JSON Schema de la requête de `POST /predict`, produit par la même classe que la validation, et des demandes complètes tirées de `contracts/examples.json`. L'interface génère le formulaire à partir de `request_schema` et propose un bouton par exemple. Chaque exemple est une demande valide pour ce schéma.
 
-Réponse 200 avec le contrat d'illustration :
+Réponse 200 avec le contrat v0 (une propriété par ligne) :
 
 <!-- exemple: SchemaResponse -->
 ```json
 {
-  "contract_version": "illustration",
+  "contract_version": "v0",
   "request_schema": {
     "additionalProperties": false,
     "properties": {
-      "loan_amnt": {
-        "description": "Unité : dollars",
-        "examples": [
-          12000
-        ],
-        "maximum": 40000,
-        "minimum": 1000,
-        "title": "Montant demandé",
-        "type": "number"
-      },
-      "annual_inc": {
-        "description": "Unité : dollars par an",
-        "examples": [
-          55000
-        ],
-        "minimum": 0,
-        "title": "Revenu annuel",
-        "type": "number"
-      },
-      "dti": {
-        "anyOf": [
-          {
-            "maximum": 100,
-            "minimum": 0,
-            "type": "number"
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null,
-        "description": "Unité : pourcentage",
-        "examples": [
-          18.4
-        ],
-        "title": "Taux d'endettement"
-      },
-      "home_ownership": {
-        "enum": [
-          "RENT",
-          "OWN",
-          "MORTGAGE"
-        ],
-        "examples": [
-          "RENT"
-        ],
-        "title": "Logement",
-        "type": "string"
-      }
+      "loan_amnt": {"description": "Unité : dollars", "examples": [12000], "maximum": 35000, "minimum": 500, "title": "Montant demandé", "type": "number"},
+      "annual_inc": {"description": "Unité : dollars par an", "examples": [60000], "maximum": 10000000, "minimum": 1000, "title": "Revenu annuel déclaré", "type": "number"},
+      "dti": {"description": "Unité : pourcentage", "examples": [18.5], "maximum": 100, "minimum": 0, "title": "Taux d'endettement hors prêt immobilier (mensualités / revenu mensuel)", "type": "number"},
+      "emp_length": {"anyOf": [{"enum": ["< 1 year", "1 year", "2 years", "3 years", "4 years", "5 years", "6 years", "7 years", "8 years", "9 years", "10+ years"], "type": "string"}, {"type": "null"}], "default": null, "examples": ["5 years"], "title": "Ancienneté dans l'emploi actuel (vide si sans emploi)"},
+      "home_ownership": {"enum": ["RENT", "MORTGAGE", "OWN", "OTHER"], "examples": ["RENT"], "title": "Logement", "type": "string"},
+      "verification_status": {"enum": ["Not Verified", "Source Verified", "Verified"], "examples": ["Source Verified"], "title": "Vérification du revenu", "type": "string"},
+      "purpose": {"enum": ["debt_consolidation", "credit_card", "home_improvement", "major_purchase", "small_business", "car", "medical", "moving", "vacation", "house", "wedding", "renewable_energy", "educational", "other"], "examples": ["debt_consolidation"], "title": "Objet du prêt", "type": "string"},
+      "fico_range_low": {"description": "Unité : points", "examples": [700], "maximum": 850, "minimum": 300, "title": "Score FICO (borne basse de la tranche)", "type": "integer"},
+      "revol_bal": {"description": "Unité : dollars", "examples": [14000], "maximum": 5000000, "minimum": 0, "title": "Encours des crédits renouvelables", "type": "number"},
+      "revol_util": {"description": "Unité : pourcentage", "examples": [55.0], "maximum": 200, "minimum": 0, "title": "Utilisation des crédits renouvelables", "type": "number"},
+      "open_acc": {"description": "Unité : comptes", "examples": [10], "maximum": 100, "minimum": 0, "title": "Lignes de crédit ouvertes", "type": "integer"},
+      "total_acc": {"description": "Unité : comptes", "examples": [24], "maximum": 200, "minimum": 1, "title": "Lignes de crédit au total, fermées comprises", "type": "integer"},
+      "delinq_2yrs": {"description": "Unité : incidents", "examples": [0], "maximum": 50, "minimum": 0, "title": "Retards de plus de 30 jours sur les 2 dernières années", "type": "integer"},
+      "inq_last_6mths": {"description": "Unité : demandes", "examples": [1], "maximum": 40, "minimum": 0, "title": "Demandes de crédit sur les 6 derniers mois", "type": "integer"},
+      "mort_acc": {"description": "Unité : comptes", "examples": [1], "maximum": 50, "minimum": 0, "title": "Prêts immobiliers en cours", "type": "integer"}
     },
-    "required": [
-      "loan_amnt",
-      "annual_inc",
-      "home_ownership"
-    ],
+    "required": ["loan_amnt", "annual_inc", "dti", "home_ownership", "verification_status", "purpose", "fico_range_low", "revol_bal", "revol_util", "open_acc", "total_acc", "delinq_2yrs", "inq_last_6mths", "mort_acc"],
     "title": "PredictRequest",
     "type": "object"
   },
   "examples": {
-    "prudent": {
-      "loan_amnt": 8000,
-      "annual_inc": 90000,
-      "dti": 9.5,
-      "home_ownership": "MORTGAGE"
-    },
-    "moyen": {
-      "loan_amnt": 12000,
-      "annual_inc": 55000,
-      "dti": 18.4,
-      "home_ownership": "RENT"
-    },
-    "risque": {
-      "loan_amnt": 30000,
-      "annual_inc": 32000,
-      "home_ownership": "RENT"
-    }
+    "prudent": {"loan_amnt": 8000, "annual_inc": 95000, "dti": 8.2, "emp_length": "10+ years", "home_ownership": "MORTGAGE", "verification_status": "Verified", "purpose": "credit_card", "fico_range_low": 780, "revol_bal": 6500, "revol_util": 18.0, "open_acc": 9, "total_acc": 31, "delinq_2yrs": 0, "inq_last_6mths": 0, "mort_acc": 2},
+    "moyen": {"loan_amnt": 12000, "annual_inc": 60000, "dti": 18.5, "emp_length": "5 years", "home_ownership": "RENT", "verification_status": "Source Verified", "purpose": "debt_consolidation", "fico_range_low": 700, "revol_bal": 14000, "revol_util": 55.0, "open_acc": 10, "total_acc": 24, "delinq_2yrs": 0, "inq_last_6mths": 1, "mort_acc": 1},
+    "risque": {"loan_amnt": 25000, "annual_inc": 38000, "dti": 31.4, "emp_length": "< 1 year", "home_ownership": "RENT", "verification_status": "Not Verified", "purpose": "small_business", "fico_range_low": 665, "revol_bal": 21000, "revol_util": 92.0, "open_acc": 14, "total_acc": 17, "delinq_2yrs": 2, "inq_last_6mths": 4, "mort_acc": 0}
   }
 }
 ```
@@ -340,7 +321,9 @@ LIMIT 5;
 
 ## Points à confirmer à la revue des contrats (C6)
 
-- Le format de `contracts/features.yaml` (lot P1). `build_request_model()` suppose pour chaque variable : `name` et `type` (`numeric`, `integer` ou `categorical`) obligatoires ; `min`, `max`, `allowed`, `required` (vrai par défaut), `label`, `unit` et `example` facultatifs.
+- Le format de `contracts/features.yaml` (lot P1), confirmé par le contrat v0 : pour chaque variable, `name` et `type` (`numeric`, `integer` ou `categorical`) obligatoires ; `min`, `max`, `allowed`, `required` (vrai par défaut), `label`, `unit` et `example` facultatifs pour l'API. Les tests de C1 (`tests/data/test_contract.py`) exigent en plus `label`, `example` et `allowed` pour chaque catégorie.
+- Le format de `contracts/examples.json` (lot P1), confirmé par le contrat v0 : un objet profil → demande complète, `{"prudent": {...}, "moyen": {...}, "risque": {...}}`.
+- Les types stricts de la requête : l'interface envoie des nombres JSON, jamais du texte. Vérifié avec le contrat v0 (`tests/api/test_app.py`, test `test_delivered_contract_v0_is_strict_on_numbers`).
 - Les valeurs `agree` et `disagree` du feedback.
 - Le raccordement A1 → A2 : A1 construit la classe de requête et appelle `predict.build_router()` ; A2 remplit le corps de la route sans changer sa signature.
 - Les choix propres à C4 : codes d'erreur supplémentaires, `GET /health` toujours en 200 avec `ok` ou `degraded`.
