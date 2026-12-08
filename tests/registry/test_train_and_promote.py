@@ -199,3 +199,48 @@ def test_un_entrainement_qui_echoue_ne_laisse_aucun_run(mlflow_vide, monkeypatch
     with pytest.raises(RuntimeError, match="table d'entraînement vide"):
         train_and_promote("default")
     assert MlflowClient().get_experiment_by_name(TRAIN_EXPERIMENT) is None
+
+
+def test_un_modele_hors_du_contrat_est_refuse_meme_au_dessus_du_seuil(
+    mlflow_vide, monkeypatch, pipeline_sans_base, caplog
+):
+    # faible n'utilise que loan_amnt et annual_inc : l'API (A2) refuserait de le servir.
+    pipeline_sans_base(monkeypatch, {"faible": 0.90})
+
+    with caplog.at_level(logging.WARNING, logger=promotion.__name__):
+        resultat = train_and_promote("faible")
+
+    assert (resultat.status, resultat.promoted, resultat.model_version) == ("rejected", False, None)
+    assert MlflowClient().get_run(resultat.run_id).data.tags[TAG_DECISION] == "rejected"
+    assert MlflowClient().search_registered_models() == []
+    assert "absentes du modèle" in caplog.text
+
+
+@pytest.mark.parametrize("seuil", [float("nan"), 1.5])
+def test_un_seuil_de_decision_invalide_ne_laisse_ni_run_ni_version(mlflow_vide, monkeypatch, pipeline_sans_base, seuil):
+    pipeline_sans_base(monkeypatch)
+    entrainer = promotion.run_pipeline
+    monkeypatch.setattr(
+        promotion, "run_pipeline", lambda **kw: dataclasses.replace(entrainer(**kw), decision_threshold=seuil)
+    )
+
+    with pytest.raises(ValueError, match="Seuil de décision de default invalide"):
+        train_and_promote("default")
+    assert MlflowClient().get_experiment_by_name(TRAIN_EXPERIMENT) is None
+    assert MlflowClient().search_registered_models() == []
+
+
+def test_une_promotion_qui_echoue_ne_marque_pas_le_run_promu(mlflow_vide, monkeypatch, pipeline_sans_base):
+    pipeline_sans_base(monkeypatch)
+
+    def panne(*_, **__):
+        raise RuntimeError("registre indisponible")
+
+    monkeypatch.setattr(promotion.mlflow, "register_model", panne)
+
+    with pytest.raises(RuntimeError, match="registre indisponible"):
+        train_and_promote("default")
+    client = MlflowClient()
+    (run,) = client.search_runs([client.get_experiment_by_name(TRAIN_EXPERIMENT).experiment_id])
+    assert TAG_DECISION not in run.data.tags
+    assert champion_version() is None

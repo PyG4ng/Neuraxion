@@ -50,9 +50,10 @@ promotion:
   # Seule valeur acceptée par load_config() : la promotion se juge sur la ROC-AUC.
   metric: roc_auc
   greater_is_better: true
-  # PROVISOIRE. La vraie valeur est la ROC-AUC du grade seul (A=1 à G=7) sur 2014,
-  # mesurée par P1 (D2) puis inscrite ici par P2 (M2).
-  threshold: 0.65
+  # ROC-AUC du grade seul (A=1 à G=7) sur les 162 570 prêts de 2014 : 0,65016, arrondie
+  # au-dessus pour qu'un modèle promu fasse au moins aussi bien que le grade.
+  # Mesurée par P2 à la première exécution réelle (M2). P1 la confirme dans D2 (notebook 01).
+  threshold: 0.6502
 
 # Seuil de décision : probabilité de défaut à partir de laquelle on refuse le prêt.
 # Ne pas le confondre avec promotion.threshold.
@@ -66,10 +67,11 @@ decision_threshold:
 # Configuration de référence des comparaisons : chaque notebook ne change qu'un facteur.
 # model : logistic_regression, hist_gradient_boosting ou random_forest.
 # model_params (facultatif) : paramètres passés au modèle, la graine est ajoutée d'office.
-# variables : V1 (variables du contrat) ou V2 (V1 plus montant sur revenu, solde
-#   renouvelable sur revenu, ancienneté du crédit et FICO moyen).
-# transformation : T1 (médiane ou mode, standardisation, one-hot) ou T2 (indicateurs de
-#   manquants, log1p des montants, regroupement des modalités rares).
+# variables : V1 (variables du contrat) ou V2 (V1 plus montant sur revenu et solde
+#   renouvelable sur revenu, calculés dans le pipeline).
+# transformation : T1 (médiane ou mode, standardisation, one-hot) ou T2 (T1, plus log1p des
+#   montants en dollars, une colonne 0/1 par variable qui a des manquants à l'entraînement,
+#   et modalités de moins de 1 % regroupées).
 # Cette section ne change pas quand default change (M4) : les notebooks restent rejouables.
 reference:
   model: logistic_regression

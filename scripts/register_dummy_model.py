@@ -6,8 +6,10 @@ credit-default (MLFLOW_MODEL_NAME), dans l'expérience credit-train. Sa version 
 decision_threshold, contract_version et factice=oui, puis l'alias champion (MLFLOW_MODEL_ALIAS).
 Les tags sont posés avant l'alias, pour que l'API ne trouve jamais un champion sans seuil.
 
-Le script ne remplace jamais un champion. S'il y a déjà un @champion, il ne fait rien. S'il en
-apparaît un pendant l'entraînement, la version factice est enregistrée mais ne reçoit pas l'alias.
+Le script ne remplace pas un champion déjà présent. S'il y a déjà un @champion, il ne fait rien.
+S'il en apparaît un pendant l'entraînement, la version factice est enregistrée mais ne reçoit pas
+l'alias. L'alias est relu juste avant d'être posé : une promotion faite entre les deux serait
+remplacée. On lance donc le script avant d'ouvrir POST /train.
 
 Depuis la racine du dépôt, avec le MLflow local de docs/conventions_mlflow.md :
 
