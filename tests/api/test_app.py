@@ -46,8 +46,8 @@ DOC_TEXT = (REPO_ROOT / "docs" / "api.md").read_text(encoding="utf-8")
 
 
 def doc_contract() -> dict:
-    (block,) = re.findall(r"<!-- contrat-illustration -->\s*```yaml\s*(.*?)```", DOC_TEXT, re.DOTALL)
-    return yaml.safe_load(block)
+    """Contrat utilisé par les exemples de docs/api.md : le contrat v0 livré par C1."""
+    return yaml.safe_load(main.CONTRACT_PATH.read_text(encoding="utf-8"))
 
 
 def doc_examples() -> dict:
@@ -505,6 +505,23 @@ def test_doc_validation_example_is_what_the_api_returns(tmp_path):
     assert response.json() == doc_examples()["ErrorResponse"]
 
 
+def test_delivered_contract_v0_is_strict_on_numbers():
+    """Fichiers livrés par C1, chemins par défaut : un nombre envoyé en texte est refusé."""
+    client = TestClient(main.create_app(database_check=lambda: True))
+    published = client.get("/schema").json()
+    delivered = yaml.safe_load(main.CONTRACT_PATH.read_text(encoding="utf-8"))
+    assert published["contract_version"] == str(delivered["version"])
+    assert published["examples"] == json.loads(main.EXAMPLES_PATH.read_text(encoding="utf-8"))
+    for request in published["examples"].values():  # validation passée ; sans modèle : 503
+        assert client.post("/predict", json=request).json()["code"] == "MODEL_UNAVAILABLE"
+    request = published["examples"]["moyen"]
+    assert client.post("/predict", json={**request, "open_acc": 9}).json()["code"] == "MODEL_UNAVAILABLE"
+    for field, value in [("open_acc", "9"), ("open_acc", 9.0), ("loan_amnt", "12000"), ("dti", True)]:
+        response = client.post("/predict", json={**request, field: value})
+        assert response.status_code == 422, (field, value)
+        assert [error["field"] for error in response.json()["errors"]] == [field]
+
+
 # --- corrections de la boucle 1 ---------------------------------------------
 
 
@@ -643,15 +660,27 @@ def test_too_large_body_is_refused_with_413(client):
     assert response.json()["code"] == "PAYLOAD_TOO_LARGE"
 
 
-def test_too_large_chunked_body_is_refused_with_413(client):
+def test_too_large_body_announced_in_the_header_is_logged_without_the_raw_path(client, caplog):
+    """Refusé avant le routage : le modèle de route est inconnu, et le chemin brut n'est pas recopié."""
+    big = {**VALID, "padding": "x" * (70 * 1024)}
+    with caplog.at_level(logging.INFO, logger="neuraxion"):
+        assert client.post("/predict", json=big).status_code == 413
+        assert client.post("/predict/secret-dans-le-chemin", json=big).status_code == 413
+    assert caplog.text.count("POST <route inconnue> -> 413") == 2
+    assert "secret-dans-le-chemin" not in caplog.text
+
+
+def test_too_large_chunked_body_is_refused_with_413(client, caplog):
     def chunks():
         yield b'{"padding": "'
         for _ in range(80):
             yield b"x" * 1024
         yield b'"}'
 
-    response = client.post("/predict", content=chunks(), headers={"content-type": "application/json"})
+    with caplog.at_level(logging.INFO, logger="neuraxion"):
+        response = client.post("/predict", content=chunks(), headers={"content-type": "application/json"})
     assert response.status_code == 413
+    assert caplog.text.count("POST /predict -> 413") == 1
 
 
 def test_field_errors_are_capped(client):

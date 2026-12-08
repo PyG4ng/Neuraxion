@@ -18,8 +18,8 @@ from src.api import feedback, predict, schemas, train
 from src.api.errors import install_error_handlers
 
 DOC_PATH = Path(__file__).resolve().parents[2] / "docs" / "api.md"
+CONTRACTS = Path(__file__).resolve().parents[2] / "contracts"
 EXAMPLE_PATTERN = re.compile(r"<!-- exemple: (\w+) -->\s*```json\s*(.*?)```", re.DOTALL)
-CONTRACT_PATTERN = re.compile(r"<!-- contrat-illustration -->\s*```yaml\s*(.*?)```", re.DOTALL)
 REQUEST_PATTERN = re.compile(r"<!-- exemple-requete: predict -->\s*```json\s*(.*?)```", re.DOTALL)
 VALID_REQUEST = {"loan_amnt": 12000, "annual_inc": 55000, "home_ownership": "RENT"}
 
@@ -30,8 +30,8 @@ def _doc_examples() -> list[tuple[str, dict]]:
 
 
 def _doc_contract() -> dict:
-    (block,) = CONTRACT_PATTERN.findall(DOC_PATH.read_text(encoding="utf-8"))
-    return yaml.safe_load(block)
+    """Contrat utilisé par les exemples de docs/api.md : le contrat v0 livré par C1."""
+    return yaml.safe_load((CONTRACTS / "features.yaml").read_text(encoding="utf-8"))
 
 
 @pytest.fixture
@@ -285,15 +285,17 @@ def test_openapi_describes_the_contract_request(client):
 def test_doc_schema_example_is_produced_by_the_request_factory():
     documented = dict(_doc_examples())["SchemaResponse"]
     model = schemas.build_request_model(_doc_contract())
+    assert documented["contract_version"] == str(_doc_contract()["version"])
     assert documented["request_schema"] == model.model_json_schema()
-    assert len(documented["examples"]) == 3
+    assert documented["examples"] == json.loads((CONTRACTS / "examples.json").read_text(encoding="utf-8"))
     for example in documented["examples"].values():
         model.model_validate(example)
 
 
-def test_doc_predict_request_is_valid_for_the_illustration_contract():
+def test_doc_predict_request_is_valid_for_the_delivered_contract():
     (block,) = REQUEST_PATTERN.findall(DOC_PATH.read_text(encoding="utf-8"))
-    schemas.build_request_model(_doc_contract()).model_validate(json.loads(block))
+    schemas.build_request_model(_doc_contract()).model_validate_json(block)
+    assert json.loads(block) == json.loads((CONTRACTS / "examples.json").read_text(encoding="utf-8"))["moyen"]
 
 
 def test_predict_response_requires_a_timezone():

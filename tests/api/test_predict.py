@@ -212,6 +212,29 @@ def test_prediction_returns_a_decision_and_records_one_row_with_the_version(clie
     assert isinstance(row["latency_ms"], int) and row["latency_ms"] >= 0
 
 
+def test_delivered_contract_v0_examples_are_predicted_and_recorded(database, monkeypatch):
+    """Contrat v0 et exemples livrés par C1 (chemins par défaut), champion sur les 15 variables."""
+    delivered = yaml.safe_load(main.CONTRACT_PATH.read_text(encoding="utf-8"))
+    names = [feature["name"] for feature in delivered["features"]]
+    model = FakeModel()
+    Registry(monkeypatch, champion(model, features=list(reversed(names))))
+    examples = json.loads(main.EXAMPLES_PATH.read_text(encoding="utf-8"))
+    with TestClient(main.create_app(database_check=lambda: True)) as client:
+        for request in examples.values():
+            assert client.post("/predict", json=request).status_code == 200
+        without_job = {key: value for key, value in examples["moyen"].items() if key != "emp_length"}
+        assert client.post("/predict", json=without_job).status_code == 200
+        assert client.post("/predict", json={**examples["moyen"], "open_acc": "9"}).status_code == 422
+    assert len(database.rows) == 4
+    assert all(set(row["input_data"]) == set(names) for row in database.rows)
+    assert database.rows[-1]["input_data"]["emp_length"] is None
+    frame = model.frames[-1]
+    assert list(frame.columns) == list(reversed(names))
+    assert math.isnan(frame["emp_length"].iloc[0])
+    categorical = {f["name"] for f in delivered["features"] if f["type"] == "categorical"}
+    assert {name for name in names if frame[name].dtype == object} == categorical
+
+
 def test_only_contract_fields_are_stored_in_input_data(client, database):
     assert client.post("/predict", json=VALID).status_code == 200
     stored = database.rows[0]["input_data"]
