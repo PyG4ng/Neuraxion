@@ -6,6 +6,8 @@ import pandas as pd
 import psycopg
 from psycopg.types.json import Jsonb
 
+from src.data.synthetic import REPO_ROOT, read_contract
+
 
 def connect():
     required = ("POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_DB")
@@ -90,8 +92,6 @@ def read_training_frame() -> pd.DataFrame:
         raise ValueError("La table training_loans est vide.")
     frame = pd.DataFrame([row[0] for row in rows])
     frame["issue_d"] = pd.to_datetime(frame["issue_d"])
-    from src.data.synthetic import read_contract
-
     target = read_contract()["target"]
     target_column = target.get("column", target.get("name"))
     if target_column in frame:
@@ -101,6 +101,5 @@ def read_training_frame() -> pd.DataFrame:
 
 def read_dev_frame() -> pd.DataFrame:
     """Lit le fichier local de développement produit par l'ingestion."""
-    from pathlib import Path
-
-    return pd.read_parquet(Path(os.environ.get("DATA_DIR", "data")) / "processed" / "dev.parquet")
+    data_dir = REPO_ROOT / os.environ.get("DATA_DIR", "data")
+    return pd.read_parquet(data_dir / "processed" / "dev.parquet")

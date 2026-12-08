@@ -10,7 +10,7 @@ import pandas as pd
 
 from src.data.download import download_raw
 from src.data.loaders import load_completed_loans
-from src.data.synthetic import CONTRACT_PATH
+from src.data.synthetic import CONTRACT_PATH, REPO_ROOT
 
 
 def _identity(path: Path) -> dict:
@@ -20,7 +20,8 @@ def _identity(path: Path) -> dict:
 
 def prepare_parquet(data_dir: Path | None = None) -> tuple[Path, Path]:
     """Construit les deux jeux à partir des prêts terminés du contrat."""
-    data_dir = data_dir or Path(os.environ.get("DATA_DIR", "data"))
+    if data_dir is None:
+        data_dir = REPO_ROOT / os.environ.get("DATA_DIR", "data")
     raw = download_raw(data_dir)
     processed = data_dir / "processed"
     processed.mkdir(parents=True, exist_ok=True)

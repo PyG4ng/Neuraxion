@@ -60,20 +60,6 @@ MLflow local utilise le port 5001, car le port par défaut (5000) est pris par A
 uv run pytest
 ```
 
-Les tests PostgreSQL réels sont désactivés par défaut. Pour les exécuter, préparer
-une base dédiée dont le nom commence par `test_`, puis définir `POSTGRES_HOST`,
-`POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD` et `POSTGRES_DB` pour cette base.
-Le rôle doit pouvoir créer des schémas et des tables temporaires. Chaque test crée
-son propre schéma et le supprime à la fin.
-
-```bash
-NEURAXION_POSTGRES_TEST=1 uv run pytest tests/data/test_database_postgres.py
-```
-
-Une relance de l'ingestion vérifie le contenu complet de la table, doublons compris,
-sans tenir compte de l'ordre des lignes ou des colonnes. Si les données diffèrent,
-elle échoue sans remplacer les données existantes.
-
 Le dépôt ne doit contenir aucun fichier de données. Cette commande ne doit rien afficher :
 
 ```bash

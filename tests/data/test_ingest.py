@@ -1,5 +1,7 @@
 import pandas as pd
 import pytest
+import requests
+from kagglehub.exceptions import UnauthenticatedError
 
 from src.data import download
 from src.data.loaders import load_completed_loans
@@ -42,6 +44,72 @@ def test_download_reuses_valid_file(tmp_path, monkeypatch):
 
     monkeypatch.setattr(download.kagglehub, "dataset_download", unexpected_download)
     assert download.download_raw(tmp_path) == existing
+
+
+def _http_error(status):
+    response = requests.Response()
+    response.status_code = status
+    return requests.HTTPError(response=response)
+
+
+@pytest.mark.parametrize(
+    ("token", "error", "message"),
+    [
+        ("", UnauthenticatedError(), download.NO_TOKEN),
+        ("test-token", UnauthenticatedError(), download.BAD_TOKEN),
+        ("", _http_error(403), download.NO_TOKEN),
+        ("test-token", _http_error(401), download.BAD_TOKEN),
+        ("", requests.ConnectionError(), download.UNREACHABLE),
+        ("", requests.Timeout(), download.UNREACHABLE),
+    ],
+)
+def test_download_shows_planned_message(tmp_path, monkeypatch, token, error, message):
+    if token:
+        monkeypatch.setenv("KAGGLE_API_TOKEN", token)
+    else:
+        monkeypatch.delenv("KAGGLE_API_TOKEN", raising=False)
+
+    def refuse(*args, **kwargs):
+        raise error
+
+    monkeypatch.setattr(download.kagglehub, "dataset_download", refuse)
+    with pytest.raises(RuntimeError) as raised:
+        download.download_raw(tmp_path)
+    assert str(raised.value) == message
+    assert raised.value.__cause__ is error
+
+
+@pytest.mark.parametrize("absolute", [False, True])
+def test_data_directory_does_not_depend_on_working_directory(tmp_path, monkeypatch, absolute):
+    from src.data import database, ingest
+
+    root = tmp_path / "repo"
+    notebooks = root / "notebooks"
+    notebooks.mkdir(parents=True)
+    data_dir = tmp_path / "external-data" if absolute else root / "data"
+    raw = data_dir / "raw"
+    raw.mkdir(parents=True)
+    cached = raw / download.FILENAME
+    cached.write_bytes(b"donnees")
+    monkeypatch.chdir(notebooks)
+    monkeypatch.setenv("DATA_DIR", str(data_dir) if absolute else "data")
+    for module in (database, download, ingest):
+        monkeypatch.setattr(module, "REPO_ROOT", root)
+    monkeypatch.setattr(download, "EXPECTED_SIZE", cached.stat().st_size)
+
+    def load(path):
+        assert path == cached
+        return pd.DataFrame({
+            "issue_d": pd.to_datetime(["2014-12-01", "2015-01-01"]),
+            "target": [0, 1],
+        })
+
+    monkeypatch.setattr(ingest, "load_completed_loans", load)
+    assert download.download_raw() == cached
+    dev, test = ingest.prepare_parquet()
+    assert dev.parent == test.parent == data_dir / "processed"
+    assert database.read_dev_frame()["target"].tolist() == [0]
+    assert pd.read_parquet(test)["target"].tolist() == [1]
 
 
 def test_download_keeps_existing_file_when_download_fails(tmp_path, monkeypatch):
