@@ -1,0 +1,36 @@
+# Contexte de construction de l'image Python (Dockerfile à la racine) : le code et la configuration,
+# sans données, secrets ni environnements locaux.
+
+# Git et environnements locaux
+.git
+.github
+.venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+**/.ipynb_checkpoints
+
+# Données et sorties locales : jamais dans une image
+data
+mlruns
+mlartifacts
+**/*.csv
+**/*.csv.gz
+**/*.parquet
+
+# Secrets : seuls les modèles de fichiers .env entrent dans l'image
+.env
+.env.*
+!.env.example
+!.env.experiment.example
+
+# Montés dans le service jupyter, inutiles au backend
+notebooks
+tests
+
+# L'interface a sa propre image (src/ui/Dockerfile)
+src/ui
+
+# Documents locaux
+**/*.pdf
+docs/journal_ia
