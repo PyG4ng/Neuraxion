@@ -1211,6 +1211,25 @@ def test_load_champion_from_registry_hides_the_r1_message_and_cause(monkeypatch)
     assert isinstance(caught.value, served_model.ChampionError)
 
 
+def test_reloading_from_a_caller_handling_r1_error_keeps_the_raw_message_out_of_traces(monkeypatch):
+    # Un appelant qui relance depuis son propre except InvalidChampionError : la trace
+    # standard de l'exception traduite ne montre aucun des deux messages bruts de R1.
+    import traceback
+
+    registry = _with_invalid_champion_error(monkeypatch, InvalidChampionError(f"premier {SECRET}"))
+    try:
+        sys.modules[served_model.CHAMPION_MODULE].load_champion()
+    except InvalidChampionError:
+        registry.current = InvalidChampionError(f"second {SECRET}")
+        with pytest.raises(served_model.UnservableChampionError) as caught:
+            served_model.load_champion_from_registry()
+    assert caught.value.__cause__ is None
+    assert caught.value.__suppress_context__ is True
+    trace = "".join(traceback.format_exception(caught.value))
+    assert served_model.UNSERVABLE_CHAMPION_DETAIL in trace
+    assert SECRET not in trace
+
+
 def test_load_champion_from_registry_returns_the_champion_when_r1_declares_the_error(monkeypatch):
     found = champion(version="7")
     _with_invalid_champion_error(monkeypatch, found)

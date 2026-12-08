@@ -226,8 +226,9 @@ def load_champion_from_registry() -> Any:
     except invalid:
         pass
     # Levée hors du bloc except : l'exception de R1, dont le message peut citer un tag brut,
-    # n'est attachée ni comme cause ni comme contexte.
-    raise UnservableChampionError(UNSERVABLE_CHAMPION_DETAIL)
+    # n'est attachée ni comme cause ni comme contexte. from None masque en plus une exception
+    # que l'appelant traiterait déjà (relance depuis son propre except) dans les traces.
+    raise UnservableChampionError(UNSERVABLE_CHAMPION_DETAIL) from None
 
 
 def _read(champion: Any, *names: str) -> Any:
