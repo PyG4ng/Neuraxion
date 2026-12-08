@@ -15,7 +15,7 @@ Le projet utilise deux serveurs MLflow, qui ne partagent ni base ni artefacts. A
 | Expérience | `credit-train` | `credit-exploration` |
 | Qui y écrit | POST /train et le premier entraînement au démarrage | les notebooks de comparaison |
 
-`mlflow.db`, `mlartifacts/` et `mlruns/` sont exclus par `.gitignore` : aucun run ni aucun modèle n'entre dans Git. Le code ne fixe jamais l'adresse du serveur, MLflow la lit dans `MLFLOW_TRACKING_URI`. Les tests de `tests/registry/` utilisent une base SQLite temporaire (`sqlite:///<dossier temporaire>/mlflow.db`) : ils tournent sans réseau et sans serveur.
+`mlflow.db`, `mlartifacts/` et `mlruns/` sont exclus par `.gitignore` : aucun run ni aucun modèle n'entre dans Git. Le code ne fixe jamais l'adresse du serveur, MLflow la lit dans `MLFLOW_TRACKING_URI`. Les tests de `tests/registry/` qui ont besoin de MLflow utilisent une base SQLite temporaire (`sqlite:///<dossier temporaire>/mlflow.db`) : ils tournent sans réseau et sans serveur.
 
 Dans Compose, MLflow crée ses propres tables dans la base `POSTGRES_DB`, à côté de celles de l'application (`inferences`, `training_loans`). Les noms ne se recouvrent pas. Une table de l'application ne doit donc reprendre ni un nom de table de MLflow (`experiments`, `runs`, `metrics`, `params`, `tags`, `registered_models`, `model_versions`…) ni `alembic_version`, que MLflow utilise pour ses migrations.
 
@@ -133,7 +133,7 @@ Ce que fait chaque option :
 - `--allowed-hosts` : MLflow refuse les requêtes dont l'en-tête `Host` n'est pas dans cette liste. Le backend appelle `http://mlflow:5000` et envoie `Host: mlflow:5000`, d'où `mlflow:*`. Renseigner l'option remplace la liste par défaut, donc `localhost:*` et `127.0.0.1:*` restent nécessaires pour ouvrir l'interface depuis la machine.
 - `exec` : MLflow remplace le shell, et reçoit directement l'arrêt envoyé par Compose.
 
-L'image doit contenir `mlflow` dans son `PATH`. L'image du backend, construite avec `uv sync --frozen`, convient : elle a la même version de MLflow que le code, et psycopg y est déjà. Le healthcheck interroge `/health`, que MLflow sert sans contrôler l'en-tête `Host`. Si l'interface doit être ouverte depuis la machine, I1 publie le port 5000 du conteneur sur `127.0.0.1`, sur un autre port que 5000 (pris par AirPlay sur macOS) et que 5001 (MLflow local).
+L'image doit contenir `mlflow` dans son `PATH`. L'image du backend, construite avec `uv sync --frozen --no-default-groups`, convient : elle a la même version de MLflow que le code, et psycopg y est déjà. Le healthcheck interroge `/health`, que MLflow sert sans contrôler l'en-tête `Host`. Si l'interface doit être ouverte depuis la machine, I1 publie le port 5000 du conteneur sur `127.0.0.1`, sur un autre port que 5000 (pris par AirPlay sur macOS) et que 5001 (MLflow local).
 
 ### Vérifier la commande sur le PostgreSQL du squelette
 
