@@ -42,7 +42,7 @@ logger = logging.getLogger("neuraxion.api")
 # Message prévu par le contrat (exemple de ErrorResponse, docs/api.md).
 MODEL_UNAVAILABLE_DETAIL = "Aucun modèle validé n'est disponible. Lancez POST /train ou consultez les logs du backend."
 DATABASE_UNAVAILABLE_DETAIL = (
-    "La base de données ne répond pas : l'inférence n'a pas été enregistrée. Réessayez dans quelques instants."
+    "La base de données ne répond pas : l'enregistrement de l'inférence n'a pas pu être confirmé. Réessayez dans quelques instants."
 )
 MODEL_FAILURE_DETAIL = "Le modèle n'a pas pu calculer la prédiction. Le détail est dans les logs du backend."
 
