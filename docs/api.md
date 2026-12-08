@@ -443,13 +443,13 @@ Deux dossiers :
 - `tests/api` : l'API sans base ni MLflow (fausses connexions, faux `@champion`, fausse `train_and_promote`). Les variables `POSTGRES_*` y sont retirées pendant chaque test ;
 - `tests/db` : l'application complète contre un vrai PostgreSQL, configuré par les variables `POSTGRES_*` (`src/db/connection.py`).
 
-Sans base, les 24 tests de `tests/db` sont sautés :
+Sans base, les 25 tests de `tests/db` sont sautés :
 
 ```bash
 uv run pytest tests/api tests/db
 ```
 
-Résultat attendu : 511 tests réussis et 24 sautés, avec un avertissement final qui rappelle que les tests PostgreSQL n'ont pas tourné.
+Résultat attendu : 528 tests réussis et 25 sautés, avec un avertissement final qui rappelle que les tests PostgreSQL n'ont pas tourné.
 
 Avec le PostgreSQL de Compose (depuis la racine du dépôt, `.env.production` rempli) :
 
@@ -466,7 +466,7 @@ $env:POSTGRES_HOST = "127.0.0.1"; $env:POSTGRES_PORT = "5433"
 uv run --env-file .env.production pytest tests/api tests/db
 ```
 
-Résultat attendu : 535 tests réussis, aucun sauté.
+Résultat attendu : 553 tests réussis, aucun sauté.
 
 Pour séparer tout à fait les tests de l'historique, on peut aussi les lancer sur une base dédiée du même serveur, créée une fois : `docker compose exec postgres createdb -U neuraxion neuraxion_test` (l'utilisateur est celui de `.env.production`), puis ajouter `POSTGRES_DB=neuraxion_test` devant la commande ci-dessus. `uv run --env-file` lit l'utilisateur, le mot de passe et la base dans `.env.production` ; les variables déjà posées dans le terminal passent avant celles du fichier, si bien que `POSTGRES_HOST=postgres` et `POSTGRES_PORT=5432`, valables entre conteneurs, sont remplacés par l'adresse vue depuis la machine. Écrire `127.0.0.1` plutôt que `localhost` : sous Windows, `localhost` essaie d'abord `::1`, où Compose ne publie pas le port, et chaque connexion perd alors 2 s (`GET /health` répond `degraded`).
 
@@ -483,7 +483,7 @@ Vérifications du §13 et de l'issue #22 :
 
 | Vérification | Sans base (`tests/api`) | Avec PostgreSQL (`tests/db`) |
 |---|---|---|
-| §13 n° 3 : `POST /predict` avec une entrée valide et une entrée invalide | `test_predict.py` (`test_prediction_returns_a_decision_and_records_one_row_with_the_version`, `test_unknown_fields_are_refused_and_not_recorded`, `test_validation_errors_are_not_recorded`) | `test_api_postgres.py::test_valid_then_invalid_request_and_the_documented_query` |
+| §13 n° 3 : `POST /predict` avec une entrée valide et une entrée invalide | `test_predict.py` (`test_prediction_returns_a_decision_and_records_one_row_with_the_version`, `test_unknown_fields_are_refused_and_not_recorded`, `test_validation_errors_are_not_recorded`) | `test_api_postgres.py::test_valid_then_invalid_request_and_the_documented_query` ; `test_delivered_contract_v0_and_examples_are_recorded` : contrat v0 et exemples livrés par C1, les trois profils et une demande sans `emp_length` enregistrés avec les 15 variables (`null` pour l'absente), `open_acc` en texte refusé sans ligne |
 | §13 n° 4 et critère I : une prédiction réussie est enregistrée avec la version du modèle | `test_predict.py` (même test, sur une fausse connexion ; `test_model_name_defaults_to_the_environment_then_credit_default` pour le nom) | `test_predict_postgres.py::test_prediction_creates_a_row_with_the_version` et `test_the_row_records_the_name_of_the_served_model` ; `test_api_postgres.py` : requête SQL de la section « Table inferences », version après une promotion, lignes gardées après un redémarrage |
 | `POST /train` sans clé et avec une mauvaise clé | `test_train.py` (`test_without_header_answers_401_in_the_common_format`, `test_a_wrong_key_answers_403`) | `test_api_postgres.py::test_train_without_key_or_with_a_wrong_key_changes_nothing` : 401 ou 403, ni entraînement, ni rechargement, ni ligne en base ; `test_train_stays_closed_when_the_server_key_is_not_configured` : 403 si `TRAIN_API_KEY` est absente, vide ou faite d'espaces |
 

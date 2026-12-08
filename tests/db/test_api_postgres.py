@@ -10,9 +10,11 @@ Les mêmes comportements sont testés sans base dans tests/api (test_predict.py,
 Base, schéma temporaire et faux @champion : voir conftest.py. Sautés sans POSTGRES_*.
 """
 
+import json
 import re
 
 import pytest
+import yaml
 from fastapi.testclient import TestClient
 
 from src.api import main, schemas, train
@@ -158,3 +160,23 @@ def test_the_tests_write_only_in_their_temporary_schema(client, database, valid_
         assert conn.execute("SELECT current_schema()").fetchone()[0] == database.schema
     assert len(database.rows()) == 1
     assert public_rows() == before
+
+
+def test_delivered_contract_v0_and_examples_are_recorded(registry, database):
+    """Contrat v0 et exemples livrés par C1 (chemins par défaut), sur un vrai PostgreSQL."""
+    delivered = yaml.safe_load(main.CONTRACT_PATH.read_text(encoding="utf-8"))
+    names = [feature["name"] for feature in delivered["features"]]
+    examples = json.loads(main.EXAMPLES_PATH.read_text(encoding="utf-8"))
+    registry.serve(version="5", threshold=0.4, features=list(reversed(names)))
+    without_job = {key: value for key, value in examples["moyen"].items() if key != "emp_length"}
+    with TestClient(main.create_app()) as client:
+        assert client.get("/health").json()["status"] == "ok"
+        for request in [*examples.values(), without_job]:
+            assert client.post("/predict", json=request).status_code == 200
+        assert client.post("/predict", json={**examples["moyen"], "open_acc": "9"}).status_code == 422
+    rows = database.rows()
+    assert len(rows) == len(examples) + 1
+    assert {(row["status"], row["model_version"]) for row in rows} == {("success", "5")}
+    assert all(set(row["input_data"]) == set(names) for row in rows)
+    assert rows[-1]["input_data"]["emp_length"] is None
+    assert rows[0]["input_data"] == {name: examples[next(iter(examples))][name] for name in names}
