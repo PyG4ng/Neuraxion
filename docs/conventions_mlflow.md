@@ -15,7 +15,7 @@ Le projet utilise deux serveurs MLflow, qui ne partagent ni base ni artefacts. A
 | Expérience | `credit-train` | `credit-exploration` |
 | Qui y écrit | POST /train et le premier entraînement au démarrage | les notebooks de comparaison |
 
-`mlflow.db`, `mlartifacts/` et `mlruns/` sont exclus par `.gitignore` : aucun run ni aucun modèle n'entre dans Git. Le code ne fixe jamais l'adresse du serveur, MLflow la lit dans `MLFLOW_TRACKING_URI`. Les tests de `tests/registry/` qui ont besoin de MLflow utilisent une base SQLite temporaire (`sqlite:///<dossier temporaire>/mlflow.db`) : ils tournent sans réseau et sans serveur.
+`mlflow.db`, `mlartifacts/` et `mlruns/` sont exclus par `.gitignore` : aucun run ni aucun modèle n'entre dans Git. Le code ne fixe jamais l'adresse du serveur, MLflow la lit dans `MLFLOW_TRACKING_URI`. Les tests de `tests/registry/` qui ont besoin de MLflow utilisent une base SQLite temporaire (`sqlite:///<dossier temporaire>/mlflow.db`) : ils tournent sans serveur MLflow et sans accès au réseau extérieur. Seuls les tests de panne de `load_champion()` lancent un petit serveur HTTP local, sur 127.0.0.1. Leurs entraînements ne lisent pas PostgreSQL : `run_pipeline()` y reçoit des prêts de `make_synthetic_loans()`, et sa ROC-AUC est imposée (0,90, ou 0,50 pour `faible`), pour que la décision de promotion ne dépende pas du modèle.
 
 Dans Compose, MLflow crée ses propres tables dans la base `POSTGRES_DB`, à côté de celles de l'application (`inferences`, `training_loans`). Les noms ne se recouvrent pas. Une table de l'application ne doit donc reprendre ni un nom de table de MLflow (`experiments`, `runs`, `metrics`, `params`, `tags`, `registered_models`, `model_versions`…) ni `alembic_version`, que MLflow utilise pour ses migrations.
 
@@ -63,9 +63,11 @@ Les valeurs permises de `axe` et de `lot` sont celles de la section `comparison_
 - métriques : les sept clés de `evaluate()`, calculées sur la validation 2014, plus `duration_s` ;
 - artefacts : une copie du contrat dans `contract/features.yaml` et une copie du protocole dans `config/training.yaml` ;
 - modèle : nommé `model`, avec sa signature et son `input_example`. MLflow 3 ne le range pas dans les artefacts du run : il apparaît dans l'onglet Models du run, et `mlflow.search_logged_models()` le retrouve ;
-- tags : `decision` et `protocole`.
+- tags : `protocole` à l'ouverture, puis `decision` une fois la décision appliquée (voir plus bas).
 
-Si le modèle est promu, une version est créée à partir de son modèle une fois le run fermé, avec les trois tags de version dès sa création. L'alias `champion` passe ensuite sur elle : l'API ne trouve jamais un champion sans seuil de décision, et un run qui n'a pas pu être fermé ne laisse pas de version. S'il est refusé, le modèle reste dans son run, mais aucune version n'est créée, l'alias ne bouge pas et un avertissement est écrit dans les logs.
+La décision est prise avant d'ouvrir le run. Le modèle est promu si sa ROC-AUC atteint le seuil et si ses variables (`feature_names_in_`, lues sur le modèle comme le font `load_champion()` et l'API) sont exactement celles du contrat de données, sans compter l'ordre : l'API refuse de servir un autre modèle. Le préréglage faible, qui n'utilise que deux variables, est donc toujours refusé. Un seuil de décision qui n'est pas un nombre fini entre 0 et 1 lève `ValueError` avant le run : le modèle ne pourrait pas être servi, et rien n'est enregistré.
+
+Si le modèle est promu, une version est créée à partir de son modèle une fois le run fermé, avec les trois tags de version dès sa création. L'alias `champion` passe ensuite sur elle : l'API ne trouve jamais un champion sans seuil de décision, et un run qui n'a pas pu être fermé ne laisse pas de version. S'il est refusé, le modèle reste dans son run, mais aucune version n'est créée, l'alias ne bouge pas et un avertissement est écrit dans les logs. Le tag `decision` est posé sur le run une fois la version créée et l'alias déplacé, ou tout de suite en cas de refus. Si la promotion échoue en route, le run reste sans tag `decision` et l'exception remonte : le run ne se dit jamais promu sans l'avoir été. Si c'est l'écriture du tag `decision` qui échoue, la décision est déjà appliquée : une erreur est écrite dans les logs, le run reste sans tag `decision`, et `train_and_promote()` renvoie quand même son résultat, pour que POST /train dise ce qui a été fait.
 
 ### Comparaison (`credit-exploration`)
 
@@ -112,9 +114,7 @@ uv run --env-file .env.experiment python scripts/register_dummy_model.py
 
 Une fois R2 livré, on ne le lance plus sur le MLflow de Compose : `bootstrap` ne fait rien quand `@champion` existe, et le modèle factice resterait servi jusqu'à la première promotion par POST /train.
 
-`scripts/start_backend.sh` (I1) lance `python -m src.registry.bootstrap` après l'ingestion des données et la création du schéma, juste avant uvicorn. Le module ne fait rien si `@champion` existe déjà. Sinon, il lance `train_and_promote("default")`. Il renvoie 0 si un champion existait ou si l'entraînement a eu lieu, même refusé : l'API démarre alors sans modèle, GET /health le signale et POST /predict répond 503. Il renvoie 1 si MLflow est injoignable ou si l'entraînement échoue, ce qui arrête le script de démarrage.
-
-Jusqu'à R2, `train_and_promote()`, les trois fonctions des runs de comparaison et `bootstrap` ont un corps factice qui écrit un avertissement dans les logs. `train_and_promote()` et les trois fonctions lèvent `NotImplementedError`. `bootstrap` ne lance aucun entraînement et renvoie 0, pour que la suite du démarrage puisse être testée.
+`scripts/start_backend.sh` (I1) lance `python -m src.registry.bootstrap` après l'ingestion des données et la création du schéma, juste avant uvicorn. Le module ne fait rien si `@champion` existe déjà. Sinon, il lance `train_and_promote("default")`. Il renvoie 0 si un champion existait ou si l'entraînement a eu lieu, même refusé : l'API démarre alors sans modèle, GET /health le signale et POST /predict répond 503. Il renvoie 1 si `MLFLOW_TRACKING_URI` manque, si MLflow est injoignable ou si l'entraînement échoue, ce qui arrête le script de démarrage. Sans `MLFLOW_TRACKING_URI`, MLflow écrirait dans un `mlflow.db` du dossier courant, et l'API ne trouverait jamais ce modèle.
 
 ## Commande du serveur MLflow pour Compose
 

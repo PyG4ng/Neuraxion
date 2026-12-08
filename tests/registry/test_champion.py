@@ -1,8 +1,8 @@
 """Tests de load_champion() et du modèle factice (R1), sans réseau extérieur.
 
-Chaque MLflow de ces tests est une base SQLite dans un dossier temporaire, qui reçoit aussi
-les artefacts. Le script du modèle factice tourne en entier une fois pour le module (fixture
-registre_factice). Les tests d'un serveur absent ou en panne ouvrent un port sur 127.0.0.1.
+Les MLflow locaux viennent de tests/registry/conftest.py. Le script du modèle factice tourne en
+entier une fois pour le module (fixture registre_factice). Les tests d'un serveur absent ou en
+panne ouvrent un port sur 127.0.0.1.
 """
 
 import http.server
@@ -27,9 +27,7 @@ from src.registry.champion import champion_version
 from src.registry.conventions import (
     DEFAULT_MODEL_ALIAS,
     DEFAULT_MODEL_NAME,
-    MODEL_ALIAS_ENV,
     MODEL_ARTIFACT_PATH,
-    MODEL_NAME_ENV,
     TAG_DUMMY,
     TAG_YES,
     TRAIN_EXPERIMENT,
@@ -56,26 +54,11 @@ def exemple(nom: str) -> dict:
     return json.loads((REPO_ROOT / "contracts" / "examples.json").read_text(encoding="utf-8"))[nom]
 
 
-def mlflow_local(mp: pytest.MonkeyPatch, dossier: Path) -> None:
-    """MLflow sans serveur : base SQLite et artefacts dans dossier, nom et alias par défaut."""
-    mp.chdir(dossier)
-    mp.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{(dossier / 'mlflow.db').as_posix()}")
-    mp.delenv(MODEL_NAME_ENV, raising=False)
-    mp.delenv(MODEL_ALIAS_ENV, raising=False)
-
-
-@pytest.fixture
-def mlflow_vide(tmp_path, monkeypatch) -> Path:
-    mlflow_local(monkeypatch, tmp_path)
-    return tmp_path
-
-
 @pytest.fixture(scope="module")
-def registre_factice(tmp_path_factory):
+def registre_factice(tmp_path_factory, installer_mlflow):
     """MLflow local où le script a enregistré le modèle factice, une fois pour le module."""
-    dossier = tmp_path_factory.mktemp("registre_factice")
     with pytest.MonkeyPatch.context() as mp:
-        mlflow_local(mp, dossier)
+        dossier = installer_mlflow(mp, tmp_path_factory.mktemp("registre_factice"))
         assert charger_script().main() == 0
         yield dossier
 
