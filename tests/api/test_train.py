@@ -267,6 +267,21 @@ def test_a_module_without_the_function_answers_501(client, monkeypatch):
     assert_error(post(client), 501, schemas.ErrorCode.NOT_IMPLEMENTED)
 
 
+def test_the_c3_placeholder_raising_not_implemented_answers_501(client, monkeypatch, caplog):
+    # Corps factice de C3 (#60) : la fonction existe mais lève NotImplementedError.
+    module = types.ModuleType(train.PROMOTION_MODULE)
+    module.train_and_promote = FakeTrainer(error=NotImplementedError("MESSAGE-SECRET-R2"))
+    monkeypatch.setitem(sys.modules, train.PROMOTION_MODULE, module)
+    with caplog.at_level(logging.INFO, logger="neuraxion"):
+        error = assert_error(post(client), 501, schemas.ErrorCode.NOT_IMPLEMENTED)
+        # Le verrou est rendu : un second appel reçoit encore 501, pas 409.
+        assert_error(post(client), 501, schemas.ErrorCode.NOT_IMPLEMENTED)
+    assert error.detail == train.NOT_DELIVERED_DETAIL
+    assert "NotImplementedError" in caplog.text
+    assert "MESSAGE-SECRET-R2" not in caplog.text
+    assert module.train_and_promote.presets == ["default", "default"]
+
+
 def test_the_lazy_import_calls_the_delivered_function(client, monkeypatch):
     module = types.ModuleType(train.PROMOTION_MODULE)
     module.train_and_promote = FakeTrainer(result=REJECTED)

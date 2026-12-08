@@ -5,7 +5,8 @@ Contrôles, dans cet ordre :
 1. la clé X-API-Key (src/api/security.py) : 401 si elle manque, 403 si elle est fausse ou si
    TRAIN_API_KEY n'est pas configurée ;
 2. la fonction train_and_promote(preset) du lot P3 (tâche R2, src/registry/promotion.py) :
-   501 tant qu'elle n'est pas livrée ;
+   501 tant qu'elle n'est pas livrée (module absent, fonction absente, ou corps factice de C3
+   qui lève NotImplementedError à l'appel) ;
 3. le corps : 422 pour un préréglage inconnu ;
 4. un seul entraînement à la fois par processus : 409 TRAINING_IN_PROGRESS sinon.
 
@@ -251,6 +252,14 @@ def train(
             result = train_and_promote(preset)
         except (ApiError, HTTPException) as error:
             raise _r2_http_error(PROMOTION_FUNCTION, error) from None
+        except NotImplementedError:
+            # Corps factice de C3 (src/registry/promotion.py) : la fonction existe, R2 non livrée.
+            # Son message n'est pas journalisé, comme pour toute exception de R2.
+            logger.warning(
+                "POST /train (501) : %s a levé NotImplementedError (tâche R2 pas encore livrée).",
+                PROMOTION_FUNCTION,
+            )
+            raise ApiError(501, ErrorCode.NOT_IMPLEMENTED, NOT_DELIVERED_DETAIL) from None
         except Exception:
             raise  # le middleware de A1 en fait une 500 au format commun
         except BaseException as error:  # noqa: BLE001 - traitée puis convertie en ApiError
