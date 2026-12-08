@@ -634,3 +634,13 @@ def test_notebook_05_s_execute_de_zero_sans_erreur(tmp_path, monkeypatch):
     runs = [line.split() for line in bilan.splitlines() if line.strip()[:1].isdigit() and "A5-T" in line]
     assert sorted(r[1] for r in runs) == ["A5-T1", "A5-T2"]
     assert all(r[2:7] == ["FINISHED", "transformation", r[1][3:], "P4", "v1"] for r in runs)
+
+
+@pytest.mark.parametrize("contract", [{"version": "v0", "features": []}, {"version": "v0"}])
+def test_un_contrat_sans_variables_est_refuse_et_non_remplace(contract):
+    with pytest.raises(ValueError, match="sans variables"):
+        a5.feature_spec(contract)
+
+
+def test_sans_contrat_la_liste_provisoire_sert(contract=None):
+    assert a5.feature_spec(None).source == "V1 provisoire (A5)"

@@ -174,7 +174,10 @@ def feature_spec(contract: Mapping[str, Any] | None) -> FeatureSpec:
     est dans AMOUNT_COLUMNS.
     """
     entries: Sequence[Mapping[str, Any]]
-    if contract and contract.get("features"):
+    if contract is not None and not contract.get("features"):
+        # Un contrat lu mais sans variables est un défaut à voir, pas un cas où se replier.
+        raise ValueError(f"Contrat {contract.get('version', '?')} sans variables (clé features vide ou absente).")
+    if contract:
         raw = contract["features"]
         if isinstance(raw, Mapping):
             entries = [{"name": name, **(value or {})} for name, value in raw.items()]
