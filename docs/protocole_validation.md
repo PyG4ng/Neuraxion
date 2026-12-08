@@ -72,9 +72,11 @@ POST /train reçoit `{"preset": "default" | "rapide" | "faible"}`. Les trois pr�
 
 | Préréglage | Données d'entraînement | Modèle | Durée visée | Usage |
 |---|---|---|---|---|
-| default | toute la période 2007-2013 | configuration de référence (régression logistique, T1, V1), remplacée par le choix final en M4 | moins de 2 minutes | premier entraînement au démarrage |
+| default | toute la période 2007-2013 | HistGradientBoosting, T2, V1 : choix final de M4 (notebook 07) | moins de 2 minutes | premier entraînement au démarrage |
 | rapide | 50 000 prêts tirés avec la graine | régression logistique, T1, V1 | moins de 30 secondes | démonstration en direct |
 | faible | toute la période 2007-2013 | régression logistique sur `loan_amnt` et `annual_inc` | pas d'objectif | montrer un refus de promotion |
+
+Le notebook 07 (tâche M4) a choisi default parmi douze configurations, avec une règle fixée avant de les entraîner : HistGradientBoosting avec T2 et V1 obtient 0,6567 de ROC-AUC sur 2014, au-dessus du seuil, et s'entraîne en quelques secondes. Sur les 50 000 prêts de rapide, la même configuration tombe à 0,6475, sous le seuil, comme la référence (0,6445). rapide garde donc la référence, et POST /train le refuse. Pour montrer une promotion pendant la démonstration, on peut lancer default.
 
 Les deux variables du préréglage faible doivent exister dans le contrat de données. On s'attend à ce qu'elles prédisent mal le défaut à elles seules, ce qui doit placer le modèle nettement sous le seuil. La première exécution réelle (tâche M2) le confirme : 0,587 de ROC-AUC sur 2014, contre 0,6502 pour le seuil.
 
@@ -109,10 +111,10 @@ Chaque run de comparaison est enregistré dans l'expérience MLflow `credit-expl
 | pipeline | V1 contre V2 | P3 | 04 |
 | transformation | T1 contre T2 | P4 | 05 |
 | seuil | profit et taux d'acceptation selon le seuil, face à la politique qui refuse les grades E, F et G | P5 | 06 |
-| synthese | combinaison des meilleurs choix | P2 | 07 |
+| synthese | les trois modèles croisés avec V1 et V2 et avec T1 et T2, choix final de default | P2 | 07 |
 | test_final | modèle retenu évalué sur 2015, une seule fois | P1 | 08 |
 
-`variante` est un nom court et libre (logreg, hgb, V2, T2...). `protocole` vaut `v1`. Si le protocole change (dates, cible ou métrique), on passe à `v2` pour ne pas mélanger des runs qui ne se comparent plus.
+`variante` est un nom court et libre (logreg, hgb, V2, T2...). `protocole` vaut `v1`. Dans la synthèse, la variante nomme la configuration (`hgb-V1-T2` par exemple), et le run de la configuration retenue porte un cinquième tag, `choix_final=oui`. Si le protocole change (dates, cible ou métrique), on passe à `v2` pour ne pas mélanger des runs qui ne se comparent plus.
 
 ## Fonctions de src/training
 
@@ -138,6 +140,6 @@ Après le découpage, `run_pipeline()` trie l'entraînement et la validation sur
 
 Un DataFrame passé à `run_pipeline()` doit déjà être limité au périmètre, c'est-à-dire aux prêts de 36 mois. La table de D1 et `dev.parquet` le sont déjà. Si un DataFrame a une colonne `term` (le fichier Kaggle lu à la main, par exemple), un prêt d'une autre durée, ou sans durée, donne une erreur.
 
-Tant que D1 n'a pas livré `read_training_frame()`, `run_pipeline()` appelée sans DataFrame s'arrête sur une erreur. Elle n'entraîne jamais en silence sur des prêts factices, qui donneraient des métriques sans rapport avec les vrais prêts. Pour un essai sur des prêts factices, on les passe soi-même, par exemple `run_pipeline(make_synthetic_loans(1000, 42), "rapide")`. Le paramètre `data_source` des `params` dit d'où viennent les prêts : `dataframe` quand l'appelant les passe, `postgresql` quand ils viennent de la table d'entraînement. Il remplace l'ancien `stub: True`. Les prêts factices ne garantissent aucune promotion : sur 1 000 prêts de `make_synthetic_loans()`, default et rapide obtiennent 0,640 de ROC-AUC et faible 0,555, tous sous le seuil.
+Tant que D1 n'a pas livré `read_training_frame()`, `run_pipeline()` appelée sans DataFrame s'arrête sur une erreur. Elle n'entraîne jamais en silence sur des prêts factices, qui donneraient des métriques sans rapport avec les vrais prêts. Pour un essai sur des prêts factices, on les passe soi-même, par exemple `run_pipeline(make_synthetic_loans(1000, 42), "rapide")`. Le paramètre `data_source` des `params` dit d'où viennent les prêts : `dataframe` quand l'appelant les passe, `postgresql` quand ils viennent de la table d'entraînement. Il remplace l'ancien `stub: True`. Sur des prêts factices, la promotion ne dit rien des vrais prêts : sur 1 000 prêts de `make_synthetic_loans()`, default obtient 0,657 de ROC-AUC et passe le seuil, alors que rapide (0,640) et faible (0,555) restent dessous.
 
 MLflow 3 enregistre les modèles scikit-learn au format skops, et refuse un modèle qui contient des types que skops n'autorise pas d'office. C'est le cas des fonctions des étapes et des arbres de HistGradientBoosting et de la forêt. La liste `SKOPS_TRUSTED_TYPES` de `src.training` les donne tous, et P3 la passe à `mlflow.sklearn.log_model(..., skops_trusted_types=list(SKOPS_TRUSTED_TYPES))`.
