@@ -88,7 +88,8 @@ def _real_scores(scores: np.ndarray) -> np.ndarray:
     """Tableau de réels : un tableau object fait de réels (Decimal compris) est converti."""
     if scores.dtype == object:
         if not all(
-            isinstance(value, numbers.Real | Decimal) and not isinstance(value, bool | np.bool_)
+            isinstance(value, numbers.Real | Decimal)
+            and not isinstance(value, bool | np.bool_ | np.timedelta64 | np.datetime64)
             for value in scores.flat
         ):
             raise ModelOutputError(OUTPUT_NOT_REAL)
@@ -153,9 +154,10 @@ class ServedChampion:
         if scores.shape != (1, 2):
             raise ModelOutputError(OUTPUT_SHAPE)
         scores = _real_scores(scores)
-        value = float(scores[0, self.positive_column])
-        if not math.isfinite(value) or not 0 <= value <= 1:
+        # Les deux colonnes sont contrôlées : un NaN dans la classe 0 trahit une sortie fausse.
+        if not np.all(np.isfinite(scores)) or not np.all((scores >= 0) & (scores <= 1)):
             raise ModelOutputError(OUTPUT_RANGE)
+        value = float(scores[0, self.positive_column])
         return value
 
     def decide(self, probability: float) -> str:
