@@ -10,19 +10,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DOC = REPO_ROOT / "docs" / "conventions_mlflow.md"
 
 
-def _read_env_file(name: str) -> dict[str, str]:
-    """Variables d'un fichier d'exemple de la racine du dépôt, sans les commentaires."""
-    values = {}
-    for line in (REPO_ROOT / name).read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if line and not line.startswith("#"):
-            key, _, value = line.partition("=")
-            values[key.strip()] = value.strip()
-    return values
-
-
-def test_les_valeurs_par_defaut_sont_celles_de_env_example():
-    env = _read_env_file(".env.example")
+def test_les_valeurs_par_defaut_sont_celles_de_env_example(read_env_file):
+    env = read_env_file(".env.example")
     assert env[conventions.MODEL_NAME_ENV] == conventions.DEFAULT_MODEL_NAME
     assert env[conventions.MODEL_ALIAS_ENV] == conventions.DEFAULT_MODEL_ALIAS
 
@@ -46,11 +35,11 @@ def test_les_valeurs_du_tag_decision_sont_les_statuts_de_post_train():
     assert set(statuts) == {conventions.DECISION_PROMOTED, conventions.DECISION_REJECTED}
 
 
-def test_le_document_reprend_les_noms_du_code_et_des_fichiers_d_exemple():
+def test_le_document_reprend_les_noms_du_code_et_des_fichiers_d_exemple(read_env_file):
     doc = DOC.read_text(encoding="utf-8")
     noms = [
-        _read_env_file(".env.example")["MLFLOW_TRACKING_URI"],
-        _read_env_file(".env.experiment.example")["MLFLOW_TRACKING_URI"],
+        read_env_file(".env.example")["MLFLOW_TRACKING_URI"],
+        read_env_file(".env.experiment.example")["MLFLOW_TRACKING_URI"],
         conventions.MODEL_NAME_ENV,
         conventions.MODEL_ALIAS_ENV,
         conventions.DEFAULT_MODEL_NAME,

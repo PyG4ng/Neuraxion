@@ -1,7 +1,7 @@
 """Forme du contrat C3 : signatures et corps factices de src/registry.
 
-Les tests qui attendent None, NotImplementedError ou 0 décrivent les corps factices : R1 et R2
-les remplacent avec ces corps.
+Les tests qui attendent NotImplementedError ou 0 décrivent les corps factices : R2 les remplace
+avec ces corps. load_champion() est réel depuis R1 (tests/registry/test_champion.py).
 """
 
 import os
@@ -17,7 +17,6 @@ from src.data.synthetic import make_synthetic_loans
 from src.registry import (
     InvalidChampionError,
     TrainResult,
-    load_champion,
     log_comparison_result,
     log_comparison_run,
     start_comparison_run,
@@ -38,10 +37,6 @@ def test_train_result_a_les_champs_et_les_types_de_la_reponse_de_post_train():
 def test_un_champion_inservable_est_une_value_error():
     # L'API (A2) la traite à part : POST /predict répond 503.
     assert issubclass(InvalidChampionError, ValueError)
-
-
-def test_load_champion_factice_repond_comme_sans_champion():
-    assert load_champion() is None
 
 
 def test_train_and_promote_factice_leve_not_implemented_error():
