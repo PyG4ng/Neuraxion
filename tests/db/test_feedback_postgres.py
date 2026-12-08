@@ -9,6 +9,7 @@ import re
 import secrets
 import threading
 import time
+from pathlib import Path
 from uuid import uuid4
 
 import psycopg
@@ -22,8 +23,9 @@ from src.db import init_db
 DOC_PATH = main.ROOT / "docs" / "api.md"
 FREE_TEXT = "le client a payé, secret-7f3a"
 
-# Table telle que la créait src/db/schema.sql avant F1 (sans la colonne feedback).
-TABLE_BEFORE_F1 = init_db.SCHEMA_PATH.read_text(encoding="utf-8").split("-- Tâche F1")[0]
+# Table telle que la créait src/db/schema.sql avant F1, figée depuis feat/22-tests-api (A2 et A4) :
+# un changement de la table dans le schéma actuel ne modifie pas l'état de départ de la migration.
+TABLE_BEFORE_F1 = (Path(__file__).parent / "schema_avant_f1.sql").read_text(encoding="utf-8")
 
 
 def documented_grant(role: str) -> str:
@@ -122,6 +124,22 @@ def test_table_created_before_f1_is_completed_and_keeps_its_rows(database):
     assert "feedback" in column_names(database)
     (row,) = database.rows()
     assert (row["error_message"], row["feedback"]) == ("ancienne ligne", None)
+
+
+def test_a_stored_feedback_survives_later_schema_creations(database):
+    init_db.create_schema()
+    with database.connect() as conn:
+        (inference_id,) = conn.execute(
+            "INSERT INTO inferences (input_data, prediction, decision, decision_threshold, model_name, "
+            "model_version, status, latency_ms) VALUES ('{}'::jsonb, 0.7, 'reject', 0.5, 'm', '1', 'success', 1) "
+            "RETURNING id"
+        ).fetchone()
+    with database.connect() as conn:
+        conn.execute("UPDATE inferences SET feedback = 'disagree' WHERE id = %s", (inference_id,))
+    for _ in range(2):
+        init_db.create_schema()
+    # Relu par une autre connexion que celles des écritures.
+    assert feedback_of(database, inference_id) == "disagree"
 
 
 # --- route -----------------------------------------------------------------------------------

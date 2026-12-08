@@ -375,7 +375,7 @@ def test_save_feedback_opens_its_own_connection_without_one(monkeypatch, rowcoun
     monkeypatch.setattr(inferences, "connect", lambda: Context())
     assert inferences.save_feedback(UUID(INFERENCE_ID), "disagree") is expected
     assert opened == [conn]
-    assert len(conn.executed) == 1
+    assert conn.executed == [(inferences.UPDATE_FEEDBACK, {"id": UUID(INFERENCE_ID), "feedback": "disagree"})]
 
 
 @pytest.mark.parametrize("value", ["", "Agree", "texte libre", None])

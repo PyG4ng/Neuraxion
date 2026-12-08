@@ -34,10 +34,12 @@ NOT_FOUND_DETAIL = (
     "Utilisez l'inference_id renvoyé par une réponse 200 de POST /predict."
 )
 DATABASE_UNAVAILABLE_DETAIL = (
-    "La base de données ne répond pas : le feedback n'a pas été enregistré. Réessayez dans quelques instants."
+    "La base de données ne répond pas : l'enregistrement du feedback n'a pas pu être confirmé. "
+    "Réessayez dans quelques instants."
 )
 
-# Base injoignable ou non configurée, ou verrou non obtenu : le feedback n'est pas enregistré.
+# Base injoignable ou non configurée, ou verrou non obtenu : le feedback n'est pas confirmé. Il
+# peut exister si la connexion tombe pendant la validation de la transaction.
 # LockNotAvailable (attente de verrou dépassée) en fait partie : c'est une OperationalError.
 DATABASE_DOWN = (DatabaseNotConfigured, psycopg.OperationalError, psycopg.InterfaceError)
 # Une ligne verrouillée par une autre transaction ne bloque pas la route (ni le pool de fils)
@@ -99,7 +101,7 @@ def feedback(payload: FeedbackRequest) -> FeedbackResponse:
         found = store_feedback(payload.inference_id, payload.feedback)
     except DATABASE_DOWN as error:
         logger.error(
-            "Feedback de l'inférence %s non enregistré : base injoignable, non configurée ou verrou non obtenu (%s). "
+            "Feedback de l'inférence %s non confirmé : base injoignable, non configurée ou verrou non obtenu (%s). "
             "Réponse 503.",
             payload.inference_id,
             type(error).__name__,

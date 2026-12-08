@@ -395,8 +395,8 @@ Comportement (F1, `src/api/feedback.py`) :
 
 - `inference_id` est celui d'une réponse 200 de `POST /predict`. Une inférence enregistrée en erreur n'a pas de décision : elle répond 404 comme une inférence inconnue (`NOT_FOUND`) ;
 - le choix est écrit dans la colonne `feedback` de la ligne ; un nouvel appel le remplace ;
-- `feedback` n'accepte que `agree` ou `disagree`, en minuscules : tout autre texte, une autre casse, une valeur vide ou d'un autre type est refusé (422 `VALIDATION_ERROR`, champ `feedback`), de même qu'un champ en plus (`champ inconnu`). Un `inference_id` qui n'est pas un UUID est refusé (422, champ `inference_id`). Une valeur refusée n'est recopiée ni dans la réponse ni dans les logs ; la valeur acceptée est renvoyée dans la réponse 200, mais pas journalisée ;
-- base injoignable ou non configurée : 503 `DATABASE_UNAVAILABLE`, rien n'est enregistré ;
+- `feedback` n'accepte que `agree` ou `disagree`, en minuscules : tout autre texte, une autre casse, une valeur vide ou d'un autre type est refusé (422 `VALIDATION_ERROR`, champ `feedback`), de même qu'un champ en plus (`champ inconnu`). Un `inference_id` qui n'est pas un UUID est refusé (422, champ `inference_id`). Une valeur refusée n'est recopiée ni dans la réponse ni dans les logs ; la valeur acceptée est renvoyée dans la réponse 200, mais pas journalisée. Les logs gardent l'identifiant de l'inférence, que l'API a généré et que `POST /predict` journalise déjà ;
+- base injoignable ou non configurée : 503 `DATABASE_UNAVAILABLE`. Si la connexion tombe pendant la validation de la transaction, le choix peut être enregistré malgré ce 503 : le message dit donc que l'enregistrement n'a pas pu être confirmé. Renvoyer le même choix est sans risque, il remplace le précédent ;
 - ligne verrouillée par une autre transaction : la route attend au plus 2 s (`lock_timeout`), puis répond 503 `DATABASE_UNAVAILABLE` sans rien enregistrer. Sur le chemin qui complète le schéma, c'est le délai de `create_schema()` qui s'applique (5 s par verrou attendu) ;
 - si la table ou la colonne manque encore (base absente au démarrage), la route exécute `create_schema()` puis réessaie une fois. Compléter le schéma demande d'être propriétaire de la table : avec les seuls droits ci-dessous, la route répond alors 500 `INTERNAL_ERROR`, et il faut lancer `uv run python -m src.db.init_db` avec le rôle propriétaire, puis refaire le `GRANT` ci-dessous (un droit sur une colonne disparaît avec elle) ;
 - le feedback n'est jamais utilisé pour l'entraînement (décision d'équipe H14) : il sert seulement à suivre l'avis des utilisateurs sur les décisions.
@@ -448,7 +448,7 @@ Règles :
 - une ligne `error` garde les valeurs déjà connues (version du modèle, par exemple) et laisse vides les autres ;
 - ni adresse IP ni navigateur ne sont enregistrés, et les logs ne contiennent pas les données de la demande ;
 - la colonne `feedback` (F1) est ajoutée à la fin de `src/db/schema.sql` par `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`, avec sa contrainte `CHECK (feedback IN ('agree', 'disagree'))` : une table créée avant F1 est complétée au démarrage suivant, sans perdre ses lignes. Cet `ALTER TABLE` prend un verrou exclusif bref à chaque passage. `create_schema()` borne à 5 s l'attente de chaque verrou (`lock_timeout`, posé avant le verrou consultatif) : une transaction restée ouverte sur la table, ou une autre création bloquée, retarde le démarrage de 5 s par verrou attendu (environ 10 s pour une instance qui démarre pendant qu'une autre attend déjà : verrou consultatif, puis table), puis la création échoue (`LockNotAvailable`, journalisée) et le démarrage continue. `CREATE INDEX IF NOT EXISTS` verrouille aussi la table à chaque passage, sous le même délai. Pendant cette attente, les écritures des autres instances patientent aussi ;
-- seule une ligne `success` peut recevoir un feedback.
+- `POST /feedback` n'écrit un feedback que sur une ligne `success` (condition de sa requête `UPDATE`) ; la contrainte `CHECK` porte seulement sur la valeur, une écriture SQL directe sur une ligne `error` reste donc possible.
 
 Pour retrouver une inférence et la version du modèle :
 
@@ -466,13 +466,13 @@ Deux dossiers :
 - `tests/api` : l'API sans base ni MLflow (fausses connexions, faux `@champion`, fausse `train_and_promote`). Les variables `POSTGRES_*` y sont retirées pendant chaque test ;
 - `tests/db` : l'application complète contre un vrai PostgreSQL, configuré par les variables `POSTGRES_*` (`src/db/connection.py`).
 
-Sans configuration PostgreSQL (ni `POSTGRES_USER`, ni `POSTGRES_PASSWORD`, ni `POSTGRES_DB` dans l'environnement), les 38 tests de `tests/db` sont sautés. Si ces variables sont posées et la base arrêtée, ils échouent (voir les règles plus bas) :
+Sans configuration PostgreSQL (ni `POSTGRES_USER`, ni `POSTGRES_PASSWORD`, ni `POSTGRES_DB` dans l'environnement), les 39 tests de `tests/db` sont sautés. Si ces variables sont posées et la base arrêtée, ils échouent (voir les règles plus bas) :
 
 ```bash
 uv run pytest tests/api tests/db
 ```
 
-Résultat attendu : 586 tests réussis et 38 sautés, avec un avertissement final qui rappelle que les tests PostgreSQL n'ont pas tourné.
+Résultat attendu : 586 tests réussis et 39 sautés, avec un avertissement final qui rappelle que les tests PostgreSQL n'ont pas tourné.
 
 Avec le PostgreSQL de Compose (depuis la racine du dépôt, `.env.production` rempli) :
 
@@ -489,7 +489,7 @@ $env:POSTGRES_HOST = "127.0.0.1"; $env:POSTGRES_PORT = "5433"
 uv run --env-file .env.production pytest tests/api tests/db
 ```
 
-Résultat attendu : 624 tests réussis, aucun sauté. Les trois tests d'attente de verrou de `test_feedback_postgres.py` durent environ 5 s, 5 s et 2 s (délais de `lock_timeout`).
+Résultat attendu : 625 tests réussis, aucun sauté. Les trois tests d'attente de verrou de `test_feedback_postgres.py` durent environ 5 s, 5 s et 2 s (délais de `lock_timeout`).
 
 Pour séparer tout à fait les tests de l'historique, on peut aussi les lancer sur une base dédiée du même serveur, créée une fois : `docker compose exec postgres createdb -U neuraxion neuraxion_test` (l'utilisateur est celui de `.env.production`), puis ajouter `POSTGRES_DB=neuraxion_test` devant la commande ci-dessus (sous PowerShell, `$env:POSTGRES_DB = "neuraxion_test"` sur la ligne d'avant). `uv run --env-file` lit l'utilisateur, le mot de passe et la base dans `.env.production` ; les variables déjà posées dans le terminal passent avant celles du fichier, si bien que `POSTGRES_HOST=postgres` et `POSTGRES_PORT=5432`, valables entre conteneurs, sont remplacés par l'adresse vue depuis la machine. Écrire `127.0.0.1` plutôt que `localhost` : sous Windows, `localhost` essaie d'abord `::1`, où Compose ne publie pas le port, et chaque connexion perd alors 2 s (`GET /health` répond `degraded`).
 
