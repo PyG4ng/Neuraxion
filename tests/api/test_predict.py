@@ -394,11 +394,17 @@ def test_ordered_feature_sequences_are_accepted(make_app, database, monkeypatch,
         assert client.post("/predict", json=VALID).status_code == 200
 
 
-def test_prediction_logs_contain_no_submitted_value(client, caplog):
-    with caplog.at_level(logging.DEBUG, logger="neuraxion"):
-        assert client.post("/predict", json={**VALID, "purpose": SECRET}).status_code == 200
+def test_prediction_logs_contain_no_submitted_value_nor_probability(make_app, database, monkeypatch, caplog):
+    """Ni valeur soumise ni probabilité calculée dans les logs, seulement le modèle servi."""
+    Registry(monkeypatch, champion(FakeModel(probability=0.987654)))
+    with TestClient(make_app()) as client, caplog.at_level(logging.DEBUG, logger="neuraxion"):
+        response = client.post("/predict", json={**VALID, "purpose": SECRET})
+    assert response.status_code == 200
+    assert response.json()["default_probability"] == pytest.approx(0.987654)
     assert SECRET not in caplog.text
     assert "12000" not in caplog.text
+    for shown in ("987654", "98.77", "98,77", "0.99", "0,99"):
+        assert shown not in caplog.text
     assert "modèle credit-default version 3" in caplog.text
 
 

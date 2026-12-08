@@ -366,7 +366,7 @@ Règles :
 
 - une requête refusée par la validation (422) n'est pas enregistrée ;
 - une inférence validée qui échoue ensuite (modèle indisponible, erreur du modèle) est enregistrée avec `status = 'error'` ;
-- si PostgreSQL ne répond pas (ou n'est pas configurée) au moment d'enregistrer une prédiction calculée, l'API répond 503 (`DATABASE_UNAVAILABLE`) sans renvoyer la prédiction, et l'écrit dans les logs, sans les données de la demande. Il n'y a pas de reprise différée ;
+- si PostgreSQL ne répond pas (ou n'est pas configurée) au moment d'enregistrer une prédiction calculée, l'API répond 503 (`DATABASE_UNAVAILABLE`) sans renvoyer la prédiction, et l'écrit dans les logs, sans les données de la demande. Il n'y a pas de reprise différée. Si la connexion tombe pendant la validation de la transaction, la ligne peut exister malgré ce 503 : le message dit donc que l'enregistrement n'a pas pu être confirmé ;
 - si c'est une ligne `error` qui ne peut pas être enregistrée, la réponse garde la cause première (503 `MODEL_UNAVAILABLE` ou 500) et la ligne manque ;
 - une ligne `success` a forcément une prédiction, une décision, un seuil, un nom et une version de modèle (contrainte `CHECK`) ;
 - la décision enregistrée suit le seuil : `reject` si `prediction >= decision_threshold`, sinon `approve` (contrainte `CHECK`) ;
