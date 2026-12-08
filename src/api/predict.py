@@ -147,10 +147,14 @@ def _make_reloader(app: FastAPI, features: tuple[str, ...], categorical: frozens
         """Modèle à servir après le rechargement, avec une ligne de log par issue."""
         try:
             champion = served_model.load_champion_from_registry()
-        except served_model.UnservableChampionError as error:
+        except served_model.UnservableChampionError:
             # R1 dit que la version désignée par @champion est inservable : garder l'ancien
-            # servirait une autre version que @champion (garde-fou du plan : 503).
-            logger.warning("Le @champion ne peut pas être servi : %s POST /predict répond 503.", error)
+            # servirait une autre version que @champion (garde-fou du plan : 503). Le log ne
+            # reçoit que le texte fixe, jamais l'exception.
+            logger.warning(
+                "Le @champion ne peut pas être servi : %s POST /predict répond 503.",
+                served_model.UNSERVABLE_CHAMPION_DETAIL,
+            )
             return None
         except Exception as error:  # noqa: BLE001 - MLflow, R1 : l'API reste debout
             # Exception levée par load_champion() lui-même, de quelque type qu'elle soit : panne

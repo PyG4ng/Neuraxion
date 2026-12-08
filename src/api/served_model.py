@@ -224,7 +224,10 @@ def load_champion_from_registry() -> Any:
     try:
         return module.load_champion()
     except invalid:
-        raise UnservableChampionError(UNSERVABLE_CHAMPION_DETAIL) from None
+        pass
+    # Levée hors du bloc except : l'exception de R1, dont le message peut citer un tag brut,
+    # n'est attachée ni comme cause ni comme contexte.
+    raise UnservableChampionError(UNSERVABLE_CHAMPION_DETAIL)
 
 
 def _read(champion: Any, *names: str) -> Any:

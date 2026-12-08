@@ -1141,6 +1141,11 @@ def test_invalid_champion_error_on_reload_stops_serving_with_a_fixed_message(mak
     assert SECRET not in caplog.text
     assert SECRET not in answer.text
     assert SECRET not in repr(database.rows)
+    # Le gestionnaire de logs ne reçoit que le texte fixe : ni l'exception, ni un champ en plus.
+    (record,) = [r for r in caplog.records if "ne peut pas être servi" in r.msg]
+    assert record.args == (served_model.UNSERVABLE_CHAMPION_DETAIL,)
+    assert record.exc_info is None
+    assert SECRET not in repr(vars(record))
 
 
 def test_invalid_champion_error_at_startup_gives_503(make_app, database, monkeypatch, caplog):
@@ -1202,7 +1207,7 @@ def test_load_champion_from_registry_hides_the_r1_message_and_cause(monkeypatch)
         served_model.load_champion_from_registry()
     assert str(caught.value) == served_model.UNSERVABLE_CHAMPION_DETAIL
     assert caught.value.__cause__ is None
-    assert caught.value.__suppress_context__ is True
+    assert caught.value.__context__ is None  # l'exception de R1 n'est pas accessible
     assert isinstance(caught.value, served_model.ChampionError)
 
 
