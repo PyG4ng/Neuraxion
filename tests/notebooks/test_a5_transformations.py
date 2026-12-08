@@ -322,7 +322,9 @@ def test_to_sklearn_types_remplace_les_types_nullables():
     assert all(out[c].dtype == "float64" for c in ("n", "f", "b"))
     assert out["s"].dtype == object
     assert np.isnan(out.loc[1, "n"]) and np.isnan(out.loc[1, "f"])
-    assert out.loc[1, "s"] is np.nan
+    # Manquant au sens de scikit-learn : un float NaN, pas pd.NA (que SimpleImputer refuse).
+    missing = out.loc[1, "s"]
+    assert isinstance(missing, float) and np.isnan(missing)
     assert out["b"].tolist() == [1.0, 0.0, 1.0]
 
 
@@ -610,13 +612,25 @@ def test_notebook_05_s_execute_de_zero_sans_erreur(tmp_path, monkeypatch):
     monkeypatch.setenv("TEMP", str(tmp_path))
     monkeypatch.setenv("TMP", str(tmp_path))
     monkeypatch.delenv("MLFLOW_TRACKING_URI", raising=False)
+    # Scénario « ingestion absente » imposé, même sur une machine qui a déjà dev.parquet.
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "sans_donnees"))
     nb = nbformat.read(nb_dir / "05_comparaison_transformations.ipynb", as_version=4)
     nbclient.NotebookClient(nb, timeout=900, kernel_name="python3", resources={"metadata": {"path": str(nb_dir)}}).execute()
     texts = []
     for cell in nb.cells:
         for out in cell.get("outputs", []):
             assert out.get("output_type") != "error", out.get("evalue")
-            texts.append(out.get("text", ""))
+            texts.append(out.get("text", "") + str(out.get("data", {}).get("text/plain", "")))
     bilan = "".join(texts)
     assert "Règle de choix proposée" in bilan
     assert "échec de l'entraînement" not in bilan
+    # Sources réellement utilisées : fonctions livrées (C2, D1 appelée, générateur C1).
+    assert "config/training.yaml (load_config, C2)" in bilan
+    assert "read_dev_frame() (D1) appelée, fichier introuvable" in bilan
+    assert "prêts factices (make_synthetic_loans, C1)" in bilan
+    assert "src.training.comparison_tags (C2)" in bilan
+    assert "API MLflow directe" in bilan
+    # Runs relus dans MLflow (tableau de search_runs) : deux runs terminés, tags du lot.
+    runs = [line.split() for line in bilan.splitlines() if line.strip()[:1].isdigit() and "A5-T" in line]
+    assert sorted(r[1] for r in runs) == ["A5-T1", "A5-T2"]
+    assert all(r[2:7] == ["FINISHED", "transformation", r[1][3:], "P4", "v1"] for r in runs)
