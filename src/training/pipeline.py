@@ -239,10 +239,10 @@ def run_pipeline(
             table de D1. Si une colonne term est présente, un prêt d'une autre durée est
             refusé. Si None, la fonction lit la table d'entraînement de PostgreSQL avec
             src.data.read_training_frame() (D1) : c'est ainsi que train_and_promote(preset)
-            l'appelle. Tant que D1 n'a pas livré cette fonction, l'appel sans df échoue : pour
-            un essai sur des prêts factices, on les passe ici, par exemple
-            make_synthetic_loans(1000, 42) (C1). Les notebooks passent read_dev_frame(), les
-            tests leurs propres prêts.
+            l'appelle. PostgreSQL doit alors tourner, avec la table remplie par l'ingestion.
+            La fonction n'entraîne jamais sur des prêts factices à la place : pour un essai,
+            on les passe ici, par exemple make_synthetic_loans(1000, 42) (C1). Les notebooks
+            passent read_dev_frame(), les tests leurs propres prêts.
         preset : nom d'un préréglage (default, rapide, faible), ou dictionnaire des changements
             appliqués à la configuration de référence (voir resolve_preset()).
         cfg : protocole déjà chargé. Par défaut, load_config(). Un protocole passé tel quel
@@ -260,7 +260,9 @@ def run_pipeline(
         les colonnes de profit manquent, ou si l'entraînement ou la validation n'a qu'une
         classe. clean() et temporal_split() ont leurs propres erreurs (prêt daté de 2015 ou
         après, période vide).
-        RuntimeError si df vaut None alors que read_training_frame() (D1) n'existe pas encore.
+        RuntimeError si df vaut None et que src.data ne fournit pas read_training_frame()
+        (branche sans D1). Sans df, les erreurs de read_training_frame() (variables
+        PostgreSQL absentes, serveur injoignable, table vide) remontent telles quelles.
         FileNotFoundError si contract vaut None alors que contracts/features.yaml n'existe pas.
     """
     started = time.perf_counter()
@@ -515,13 +517,14 @@ def _column_roles(spec: Mapping[str, Any], contract: Mapping[str, Any]) -> _Colu
 def _read_training_frame() -> pd.DataFrame:
     """Prêts lus quand run_pipeline() ne reçoit pas de DataFrame : la table d'entraînement.
 
-    Elle est lue par src.data.read_training_frame() (D1). Tant que cette fonction n'existe
-    pas, l'appel échoue : run_pipeline() n'entraîne jamais en silence sur des prêts factices.
-    Une erreur levée à l'import de src.data (une dépendance de D1 absente, par exemple) n'est
-    pas masquée.
+    Elle est lue par src.data.read_training_frame() (D1). Si src.data ne fournit pas cette
+    fonction (sur une branche sans D1), l'appel échoue : run_pipeline() n'entraîne jamais en
+    silence sur des prêts factices. Une erreur levée à l'import de src.data (une dépendance
+    de D1 absente, par exemple) ou par read_training_frame() (PostgreSQL injoignable, table
+    vide) n'est pas masquée.
 
     Lève
-        RuntimeError si src.data ne fournit pas encore read_training_frame().
+        RuntimeError si src.data ne fournit pas read_training_frame().
     """
     from .. import data
 
@@ -529,7 +532,7 @@ def _read_training_frame() -> pd.DataFrame:
     if read_training_frame is None:
         raise RuntimeError(
             "run_pipeline() sans DataFrame lit la table d'entraînement avec "
-            "src.data.read_training_frame() (D1), qui n'existe pas encore. Passez les prêts en "
+            "src.data.read_training_frame() (D1), absente de src.data. Passez les prêts en "
             "argument, par exemple run_pipeline(make_synthetic_loans(1000, 42), \"rapide\") pour "
             "un essai sur des prêts factices."
         )
