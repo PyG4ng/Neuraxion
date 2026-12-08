@@ -56,6 +56,18 @@ def test_evaluate_refuse_une_seule_classe(y):
         evaluate(y, PROBA, 0.5, PROFIT)
 
 
+@pytest.mark.parametrize("seuil", [float("nan"), float("inf"), -0.01, 1.01, None])
+def test_evaluate_refuse_un_seuil_qui_n_est_pas_entre_0_et_1(seuil):
+    # Avec NaN, aucun prêt ne serait refusé : 100 % d'acceptation sans erreur.
+    with pytest.raises(ValueError, match="decision_threshold"):
+        evaluate(Y, PROBA, seuil, PROFIT)
+
+
+def test_evaluate_accepte_les_seuils_0_et_1():
+    assert evaluate(Y, PROBA, 0.0, PROFIT)["acceptance_rate"] == 0.0
+    assert evaluate(Y, PROBA, 1.0, PROFIT)["acceptance_rate"] == 1.0
+
+
 def test_evaluate_refuse_des_tableaux_incoherents():
     with pytest.raises(ValueError, match="même longueur"):
         evaluate(Y, PROBA[:5], 0.5)

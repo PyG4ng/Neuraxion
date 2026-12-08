@@ -5,6 +5,7 @@ seuil de décision. La règle de décision est la même ici et dans /predict : u
 quand sa probabilité de défaut est supérieure ou égale au seuil, accepté sinon.
 """
 
+import math
 from collections.abc import Mapping
 from typing import Any
 
@@ -64,10 +65,11 @@ def evaluate(
         Un dictionnaire dont les clés sont exactement celles de METRIC_KEYS, avec des float.
 
     Lève
-        ValueError si les tableaux n'ont pas la même longueur, si y contient autre chose que
-        0 et 1, si une valeur manque, ou si y n'a qu'une classe (la ROC-AUC n'est alors pas
-        définie).
+        ValueError si decision_threshold n'est pas un nombre fini entre 0 et 1, si les
+        tableaux n'ont pas la même longueur, si y contient autre chose que 0 et 1, si une
+        valeur manque, ou si y n'a qu'une classe (la ROC-AUC n'est alors pas définie).
     """
+    decision_threshold = _as_threshold(decision_threshold)
     y, proba = _as_arrays(y, proba)
     if profit is not None:
         profit = _as_profit(profit, len(y))
@@ -138,6 +140,20 @@ def _threshold_grid(cfg: Mapping[str, Any]) -> np.ndarray:
         )
     n = int(round((stop - start) / step)) + 1
     return np.round(start + step * np.arange(n), 10)
+
+
+def _as_threshold(value: float) -> float:
+    """Seuil de décision (float), après contrôle.
+
+    Avec NaN, proba >= seuil est toujours faux : tous les prêts seraient acceptés sans erreur.
+    """
+    try:
+        threshold = float(value)
+    except (TypeError, ValueError):
+        threshold = math.nan
+    if not (math.isfinite(threshold) and 0 <= threshold <= 1):
+        raise ValueError(f"decision_threshold doit être un nombre fini entre 0 et 1, pas {value!r}.")
+    return threshold
 
 
 def _as_arrays(y: ArrayLike, proba: ArrayLike) -> tuple[np.ndarray, np.ndarray]:

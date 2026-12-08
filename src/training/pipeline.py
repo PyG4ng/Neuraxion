@@ -39,6 +39,11 @@ logger = logging.getLogger(__name__)
 # taux (hypothèse H3 du plan), et deux colonnes qui en découlent ou ne sont pas connues à la demande.
 _FORBIDDEN = ("grade", "sub_grade", "int_rate", "installment", "funded_amnt_inv")
 
+# Durée du prêt dans le fichier LendingClub (" 36 months"). Ce n'est pas une variable (le
+# contrat l'interdit, section perimetre) : run_pipeline() vérifie seulement sa valeur quand
+# la colonne est présente.
+TERM_COLUMN = "term"
+
 # Variables construites de V2 : nom de la colonne ajoutée, puis (numérateur, dénominateur).
 # Le revenu annual_inc est annuel. L'ancienneté du crédit et le FICO moyen, prévus au départ,
 # sont abandonnés (voir docs/protocole_validation.md).
@@ -96,8 +101,8 @@ class PipelineResult:
         preset : nom du préréglage (default, rapide, faible), ou name du dictionnaire
             (custom par défaut).
         params : paramètres à enregistrer avec le run, tous de type simple. data_source dit
-            d'où viennent les prêts : dataframe (passé par l'appelant), postgresql (table
-            d'entraînement) ou synthetic (prêts factices, tant que D1 n'est pas livrée).
+            d'où viennent les prêts : dataframe (passés par l'appelant) ou postgresql (table
+            d'entraînement).
         metrics : métriques de validation (2014), avec exactement les clés de METRIC_KEYS.
         metric_name : nom de la métrique de promotion (promotion.metric, donc roc_auc).
         metric_value : valeur de cette métrique sur la validation.
@@ -230,38 +235,45 @@ def run_pipeline(
 
     Paramètres
         df : prêts bruts (variables du contrat, loan_status, issue_d, funded_amnt et
-            total_pymnt). Si None, la fonction lit la table d'entraînement de PostgreSQL avec
+            total_pymnt), déjà limités au périmètre : des prêts de 36 mois, comme dans la
+            table de D1. Si une colonne term est présente, un prêt d'une autre durée est
+            refusé. Si None, la fonction lit la table d'entraînement de PostgreSQL avec
             src.data.read_training_frame() (D1) : c'est ainsi que train_and_promote(preset)
-            l'appelle. Tant que D1 n'a pas livré cette fonction, elle prend des prêts factices
-            de make_synthetic_loans() (C1), l'écrit dans les logs et met data_source à
-            synthetic dans les params. Les notebooks passent read_dev_frame(), les tests leurs
-            propres prêts.
+            l'appelle. Tant que D1 n'a pas livré cette fonction, l'appel sans df échoue : pour
+            un essai sur des prêts factices, on les passe ici, par exemple
+            make_synthetic_loans(1000, 42) (C1). Les notebooks passent read_dev_frame(), les
+            tests leurs propres prêts.
         preset : nom d'un préréglage (default, rapide, faible), ou dictionnaire des changements
             appliqués à la configuration de référence (voir resolve_preset()).
         cfg : protocole déjà chargé. Par défaut, load_config().
-        contract : contrat déjà chargé. Par défaut, load_contract().
+        contract : contrat déjà chargé. Par défaut, load_contract(). Il doit lister les
+            variables : sans contrat, la fonction n'entraîne pas.
 
     Renvoie
         Un PipelineResult.
 
     Lève
-        ValueError si une colonne réservée est demandée, si une variable est hors du contrat
-        ou absente des données, si les colonnes de profit manquent, ou si l'entraînement ou la
-        validation n'a qu'une classe. clean() et temporal_split() ont leurs propres erreurs
-        (prêt daté de 2015 ou après, période vide).
+        ValueError si le contrat ne liste aucune variable, si une colonne réservée est
+        demandée, si une variable est hors du contrat ou absente des données, si un prêt n'a
+        pas la durée du périmètre (colonne term), si les colonnes de profit manquent, ou si
+        l'entraînement ou la validation n'a qu'une classe. clean() et temporal_split() ont
+        leurs propres erreurs (prêt daté de 2015 ou après, période vide).
+        RuntimeError si df vaut None alors que read_training_frame() (D1) n'existe pas encore.
+        FileNotFoundError si contract vaut None alors que contracts/features.yaml n'existe pas.
     """
     started = time.perf_counter()
     cfg = load_config() if cfg is None else cfg
     spec = resolve_preset(preset, cfg)
     if contract is None:
-        contract = _contract_or_empty()
-    data_source = "dataframe"
-    if df is None:
-        df, data_source = _training_frame(cfg)
+        contract = load_contract()
     # Contrôle fait avant clean() : il ne dépend que du préréglage et du contrat. Fait après,
     # une colonne réservée typée par le contrat (issue_d en nombre, par exemple) fausserait le
     # nettoyage et cacherait la vraie erreur.
     _check_requested_columns(spec, contract, cfg)
+    data_source = "dataframe"
+    if df is None:
+        df, data_source = _read_training_frame(), "postgresql"
+    _check_term(df, cfg)
 
     data = clean(df, cfg=cfg, contract=contract)
     train, valid = temporal_split(data, cfg)
@@ -270,7 +282,7 @@ def run_pipeline(
     if spec["sample_size"] is not None and len(train) > spec["sample_size"]:
         train = train.sample(n=spec["sample_size"], random_state=cfg["seed"])
 
-    features = _input_columns(contract, spec, data, cfg)
+    features = _input_columns(contract, spec, data)
     y_train = _labels(train, cfg, "l'entraînement")
     y_valid = _labels(valid, cfg, "la validation")
     profit = _profit(valid, cfg)
@@ -496,21 +508,51 @@ def _column_roles(spec: Mapping[str, Any], contract: Mapping[str, Any]) -> _Colu
 # ---------------------------------------------------------------------------------------
 # Enchaînement
 # ---------------------------------------------------------------------------------------
-def _training_frame(cfg: Mapping[str, Any]) -> tuple[pd.DataFrame, str]:
-    """Prêts lus quand run_pipeline() ne reçoit pas de DataFrame, et leur source.
+def _read_training_frame() -> pd.DataFrame:
+    """Prêts lus quand run_pipeline() ne reçoit pas de DataFrame : la table d'entraînement.
 
-    La table d'entraînement de PostgreSQL, par src.data.read_training_frame() (D1). Tant que
-    D1 n'a pas livré cette fonction, des prêts factices servent de bouchon.
+    Elle est lue par src.data.read_training_frame() (D1). Tant que cette fonction n'existe
+    pas, l'appel échoue : run_pipeline() n'entraîne jamais en silence sur des prêts factices.
+    Une erreur levée à l'import de src.data (une dépendance de D1 absente, par exemple) n'est
+    pas masquée.
+
+    Lève
+        RuntimeError si src.data ne fournit pas encore read_training_frame().
     """
-    try:
-        from ..data import read_training_frame
-    except ImportError:
-        logger.warning(
-            "run_pipeline : src.data.read_training_frame() n'existe pas encore (D1). "
-            "Entraînement sur des prêts factices : ses métriques ne disent rien des vrais prêts."
+    from .. import data
+
+    read_training_frame = getattr(data, "read_training_frame", None)
+    if read_training_frame is None:
+        raise RuntimeError(
+            "run_pipeline() sans DataFrame lit la table d'entraînement avec "
+            "src.data.read_training_frame() (D1), qui n'existe pas encore. Passez les prêts en "
+            "argument, par exemple run_pipeline(make_synthetic_loans(1000, 42), \"rapide\") pour "
+            "un essai sur des prêts factices."
         )
-        return _fake_loans(cfg["seed"]), "synthetic"
-    return read_training_frame(), "postgresql"
+    return read_training_frame()
+
+
+def _check_term(df: pd.DataFrame, cfg: Mapping[str, Any]) -> None:
+    """Refuse les prêts dont la durée n'est pas celle du périmètre, si la colonne term est là.
+
+    L'ingestion (D1) ne garde que les prêts de 36 mois. Un DataFrame passé directement peut en
+    contenir d'autres, avec une colonne term écrite " 36 months" ou 36 (le fichier Kaggle lu à
+    la main, par exemple). Une durée manquante est refusée elle aussi.
+
+    Lève
+        ValueError si un prêt n'a pas la durée scope.term_months.
+    """
+    if TERM_COLUMN not in df.columns:
+        return
+    expected = int(cfg["scope"]["term_months"])
+    months = pd.to_numeric(df[TERM_COLUMN].astype(str).str.extract(r"(\d+)", expand=False), errors="coerce")
+    wrong = int((months != expected).sum())
+    if wrong:
+        raise ValueError(
+            f"Colonne {TERM_COLUMN} : la durée n'est pas de {expected} mois (valeur autre ou "
+            f"manquante) pour {wrong} des {len(df)} prêts. Le modèle ne couvre que les prêts de "
+            f"{expected} mois : limitez les données au périmètre avant run_pipeline()."
+        )
 
 
 def _stable_order(frame: pd.DataFrame, cfg: Mapping[str, Any]) -> pd.DataFrame:
@@ -570,31 +612,19 @@ def _profit(frame: pd.DataFrame, cfg: Mapping[str, Any]) -> np.ndarray | None:
     return None
 
 
-def _input_columns(
-    contract: Mapping[str, Any],
-    spec: Mapping[str, Any],
-    data: pd.DataFrame,
-    cfg: Mapping[str, Any],
-) -> list[str]:
+def _input_columns(contract: Mapping[str, Any], spec: Mapping[str, Any], data: pd.DataFrame) -> list[str]:
     """Colonnes d'entrée du modèle : features du préréglage, sinon variables du contrat.
 
-    Les colonnes réservées et les variables hors du contrat sont déjà refusées par
-    _check_requested_columns(), avant clean(). Une colonne absente de data est refusée ici.
-    Sans contrat ni features (avant C1), on prend les colonnes numériques non réservées.
+    Le contrat vide, les colonnes réservées et les variables hors du contrat sont déjà refusés
+    par _check_requested_columns(), avant clean(). Une colonne absente de data est refusée ici.
 
     Lève
-        ValueError si une colonne demandée est absente, ou s'il ne reste aucune variable.
+        ValueError si une colonne demandée est absente des données.
     """
     names = list(spec["features"] or _contract_feature_names(contract))
-    if names:
-        missing = [c for c in names if c not in data.columns]
-        if missing:
-            raise ValueError(f"Variables absentes des données : {', '.join(missing)}.")
-    else:
-        reserved = _reserved_columns(cfg, contract)
-        names = [c for c in data.select_dtypes("number").columns if c not in reserved]
-    if not names:
-        raise ValueError("Aucune variable d'entrée : vérifiez le contrat ou les features du préréglage.")
+    missing = [c for c in names if c not in data.columns]
+    if missing:
+        raise ValueError(f"Variables absentes des données : {', '.join(missing)}.")
     return names
 
 
@@ -603,16 +633,22 @@ def _check_requested_columns(
 ) -> None:
     """Contrôle les variables demandées par le contrat et par le préréglage.
 
-    Une colonne réservée (voir _reserved_columns) est refusée dans le contrat comme dans les
-    features, quel que soit le préréglage. Quand le contrat liste des variables, les features
-    doivent en faire partie : /predict ne reçoit que les variables du contrat, et une colonne
-    connue seulement après l'octroi (recoveries, par exemple) n'entre pas dans le modèle. Sans
-    contrat (avant C1), ce second contrôle est sauté.
+    Le contrat doit lister des variables : sans lui, rien ne dit quelles colonnes sont connues
+    au moment de la demande, et une colonne comme recoveries (connue seulement après l'octroi)
+    pourrait entrer dans le modèle. Une colonne réservée (voir _reserved_columns) est refusée
+    dans le contrat comme dans les features, quel que soit le préréglage. Les features doivent
+    faire partie du contrat, puisque /predict ne reçoit que les variables du contrat.
 
     Lève
-        ValueError si une colonne réservée est demandée, ou si une feature est hors du contrat.
+        ValueError si le contrat ne liste aucune variable, si une colonne réservée est
+        demandée, ou si une feature est hors du contrat.
     """
     contract_names = _contract_feature_names(contract)
+    if not contract_names:
+        raise ValueError(
+            "Contrat de données sans variables : run_pipeline() n'entraîne qu'avec un contrat qui "
+            "liste les variables (contracts/features.yaml, tâche C1)."
+        )
     features = list(spec["features"] or [])
     reserved = _reserved_columns(cfg, contract)
     refused = [c for c in dict.fromkeys([*contract_names, *features]) if c in reserved]
@@ -621,7 +657,7 @@ def _check_requested_columns(
             f"Colonnes interdites comme variables d'entrée : {', '.join(refused)} "
             "(cible, date, évaluation métier, hypothèse H3 ou colonnes interdites du contrat)."
         )
-    outside = [c for c in features if contract_names and c not in contract_names]
+    outside = [c for c in features if c not in contract_names]
     if outside:
         raise ValueError(
             f"Variables hors du contrat de données : {', '.join(outside)}. "
@@ -680,40 +716,3 @@ def _contract_entries(contract: Mapping[str, Any]) -> dict[str, Mapping[str, Any
 def _contract_feature_names(contract: Mapping[str, Any]) -> list[str]:
     """Noms des variables du contrat, dans l'ordre du contrat."""
     return list(_contract_entries(contract))
-
-
-def _contract_or_empty() -> dict[str, Any]:
-    """Le contrat de C1 s'il existe, sinon un contrat vide (branche antérieure à C1)."""
-    try:
-        return load_contract()
-    except FileNotFoundError:
-        return {}
-
-
-def _fake_loans(seed: int) -> pd.DataFrame:
-    """Bouchon : prêts factices utilisés tant que read_training_frame() (D1) n'existe pas.
-
-    1 000 prêts de make_synthetic_loans() (C1). Sur une branche antérieure à C1, un petit jeu
-    interne de 200 prêts.
-    """
-    try:
-        from ..data.synthetic import make_synthetic_loans
-    except ImportError:
-        pass
-    else:
-        return make_synthetic_loans(1000, seed)
-
-    rng = np.random.default_rng(seed)
-    n = 200
-    amount = rng.integers(1_000, 35_001, n).astype(float)
-    months = pd.date_range("2007-06-01", "2014-12-01", freq="MS").to_numpy()
-    return pd.DataFrame(
-        {
-            "loan_amnt": amount,
-            "annual_inc": rng.integers(20_000, 150_001, n).astype(float),
-            "loan_status": np.resize(["Fully Paid", "Fully Paid", "Charged Off"], n),
-            "issue_d": np.resize(months, n),
-            "funded_amnt": amount,
-            "total_pymnt": amount * rng.uniform(0.3, 1.3, n),
-        }
-    )

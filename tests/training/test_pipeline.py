@@ -1,8 +1,9 @@
 """Tests de pipeline.py : contrôles d'entrée (C2), puis pipeline scikit-learn et enchaînement (M2).
 
-Tirage de l'entraînement, colonnes d'entrée, profit, probabilité de défaut, étapes du
-pipeline (types, V2, T1 et T2, modèle), entrée au format de /predict, ordre des lignes, cible
-à une seule classe et source des données.
+Tirage de l'entraînement, colonnes d'entrée, contrat obligatoire, profit, probabilité de
+défaut, étapes du pipeline (types, V2, T1 et T2, modèle), ajustement sur l'entraînement seul,
+entrée au format de /predict, ordre des lignes, cible à une seule classe, durée des prêts et
+source des données.
 """
 
 import pickle
@@ -103,6 +104,15 @@ def test_une_feature_hors_du_contrat_est_refusee(cfg, petits_prets, petit_contra
     prets = petits_prets.assign(recoveries=0.0)
     with pytest.raises(ValueError, match="hors du contrat de données : recoveries"):
         run_pipeline(prets, {"features": ["loan_amnt", "recoveries"]}, cfg=cfg, contract=petit_contrat)
+
+
+@pytest.mark.parametrize("contrat", [{}, {"version": "v0", "features": []}])
+@pytest.mark.parametrize("preset", ["default", "faible"])
+def test_sans_contrat_qui_liste_les_variables_rien_n_est_entraine(cfg, petits_prets, contrat, preset):
+    # Sans contrat, recoveries (connue après l'octroi) pourrait entrer dans le modèle.
+    prets = petits_prets.assign(recoveries=0.0)
+    with pytest.raises(ValueError, match="Contrat de données sans variables"):
+        run_pipeline(prets, preset, cfg=cfg, contract=contrat)
 
 
 @pytest.mark.parametrize("nom", ["default", "rapide", "faible"])
@@ -206,6 +216,29 @@ def test_t2_ajoute_indicateurs_log_et_modalites_rares(cfg, petit_contrat):
     assert manquants == ["manquants__missingindicator_annual_inc"]
     assert "categorielles__home_ownership_infrequent_sklearn" in noms
     assert "categorielles__home_ownership_OTHER" not in noms
+    # Les noms ne suffisent pas : sans log1p, les montants seraient seulement standardisés.
+    sortie = t2[:-1].transform(X)
+    log_montant = np.log1p(X["loan_amnt"])
+    attendu = (log_montant - log_montant.mean()) / log_montant.std(ddof=0)
+    np.testing.assert_allclose(sortie[:, noms.index("montants__loan_amnt")], attendu)
+
+
+def test_le_pipeline_n_apprend_que_sur_l_entrainement(cfg, petits_prets, petit_contrat):
+    # Une modalité et des valeurs qui n'existent qu'en 2014 (validation) : si l'ajustement voyait
+    # la validation, le one-hot connaîtrait NONE et la moyenne de dti dépasserait 35.
+    prets = petits_prets.copy()
+    en_2014 = prets["issue_d"].dt.year == 2014
+    prets.loc[en_2014, "home_ownership"] = "NONE"
+    prets.loc[en_2014, "dti"] = 1_000.0
+    result = run_pipeline(prets, "default", cfg=cfg, contract=petit_contrat)
+
+    transformation = result.model.named_steps["transformation"]
+    noms = list(transformation.get_feature_names_out())
+    assert "categorielles__home_ownership_RENT" in noms
+    assert "categorielles__home_ownership_NONE" not in noms
+    numeriques = transformation.named_transformers_["numeriques"]
+    moyenne_dti = numeriques.named_steps["scaler"].mean_[list(numeriques.feature_names_in_).index("dti")]
+    assert moyenne_dti < 35
 
 
 def test_le_pipeline_accepte_une_demande_de_predict(cfg, petits_prets, petit_contrat):
@@ -261,15 +294,34 @@ def test_la_source_des_donnees_est_tracee(cfg, petits_prets, petit_contrat, monk
     assert result.params["data_source"] == "dataframe"
     assert "stub" not in result.params
 
-    # Sans df ni read_training_frame() (D1 pas encore livrée) : prêts factices.
-    monkeypatch.delattr("src.data.read_training_frame", raising=False)
-    assert run_pipeline(preset="faible", cfg=cfg).params["data_source"] == "synthetic"
-
-    # Avec read_training_frame() : c'est elle qui fournit les prêts.
+    # Sans df, read_training_frame() (D1) fournit les prêts.
     monkeypatch.setattr("src.data.read_training_frame", lambda: petits_prets, raising=False)
     lus = run_pipeline(preset="faible", cfg=cfg, contract=petit_contrat)
     assert lus.params["data_source"] == "postgresql"
     assert lus.n_train == result.n_train
+
+
+def test_sans_df_ni_d1_rien_n_est_entraine(cfg, petit_contrat, monkeypatch):
+    # Jamais d'entraînement en silence sur des prêts factices.
+    monkeypatch.delattr("src.data.read_training_frame", raising=False)
+    with pytest.raises(RuntimeError, match="read_training_frame"):
+        run_pipeline(preset="faible", cfg=cfg, contract=petit_contrat)
+
+
+@pytest.mark.parametrize("duree", [" 60 months", 60, None])
+def test_un_pret_d_une_autre_duree_est_refuse(cfg, petits_prets, petit_contrat, duree):
+    prets = petits_prets.assign(term=" 36 months")
+    prets["term"] = prets["term"].astype(object)
+    prets.loc[0, "term"] = duree
+    with pytest.raises(ValueError, match=r"pas de 36 mois \(valeur autre ou manquante\) pour 1 des 60 prêts"):
+        run_pipeline(prets, "default", cfg=cfg, contract=petit_contrat)
+
+
+@pytest.mark.parametrize("duree", [" 36 months", "36 months", 36])
+def test_des_prets_de_36_mois_passent_avec_la_colonne_term(cfg, petits_prets, petit_contrat, duree):
+    sans = run_pipeline(petits_prets, "default", cfg=cfg, contract=petit_contrat)
+    avec = run_pipeline(petits_prets.assign(term=duree), "default", cfg=cfg, contract=petit_contrat)
+    assert avec.metrics == sans.metrics
 
 
 def test_raccord_avec_le_contrat_c1(cfg):
