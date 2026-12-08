@@ -59,22 +59,28 @@ Les valeurs permises de `axe` et de `lot` sont celles de la section `comparison_
 
 - paramètres : `PipelineResult.params`, tels quels ;
 - métriques : les sept clés de `evaluate()`, calculées sur la validation 2014, plus `duration_s` ;
-- artefacts : le modèle dans `model/`, avec sa signature et son `input_example`, une copie du contrat dans `contract/features.yaml` et une copie du protocole dans `config/training.yaml` ;
+- artefacts : une copie du contrat dans `contract/features.yaml` et une copie du protocole dans `config/training.yaml` ;
+- modèle : nommé `model`, avec sa signature et son `input_example`. MLflow 3 ne le range pas dans les artefacts du run : il apparaît dans l'onglet Models du run, et `mlflow.search_logged_models()` le retrouve ;
 - tags : `decision` et `protocole`.
 
-Si le modèle est promu, une version est créée à partir de ce run, l'alias `champion` passe sur elle et elle reçoit les trois tags de version. S'il est refusé, aucune version n'est créée, l'alias ne bouge pas et un avertissement est écrit dans les logs.
+Si le modèle est promu, une version est créée à partir de son modèle une fois le run fermé, avec les trois tags de version dès sa création. L'alias `champion` passe ensuite sur elle : l'API ne trouve jamais un champion sans seuil de décision, et un run qui n'a pas pu être fermé ne laisse pas de version. S'il est refusé, le modèle reste dans son run, mais aucune version n'est créée, l'alias ne bouge pas et un avertissement est écrit dans les logs.
 
 ### Comparaison (`credit-exploration`)
 
-`log_comparison_run(result, tags)` enregistre un run nommé `<axe>-<variante>`, par exemple `pipeline-V2`, avec les mêmes paramètres et métriques. `tags` est le dictionnaire renvoyé par `comparison_tags()`, passé tel quel :
+Un run de comparaison s'appelle `<axe>-<variante>`, par exemple `pipeline-V2`, et reçoit les mêmes paramètres et métriques. `tags` est le dictionnaire renvoyé par `comparison_tags()`, passé tel quel. Comme avec `mlflow.start_run()`, on ouvre le run avant d'entraîner :
 
 ```python
-from src.registry import log_comparison_run
+from src.registry import log_comparison_result, start_comparison_run
 from src.training import comparison_tags, run_pipeline
 
-result = run_pipeline(df, {"variables": "V2"})
-log_comparison_run(result, comparison_tags(axe="pipeline", variante="V2", lot="P3"))
+with start_comparison_run(comparison_tags(axe="pipeline", variante="V2", lot="P3")):
+    result = run_pipeline(df, {"variables": "V2"})
+    log_comparison_result(result)
 ```
+
+Si `run_pipeline()` lève une exception, MLflow ferme le run avec le statut `FAILED`, comme tout run ouvert par `mlflow.start_run()`, et le message de l'erreur devient la description du run. L'exception remonte ensuite au notebook. Une variante qui échoue garde donc son run, et la synthèse retrouve les échecs avec le filtre `attributes.status = 'FAILED'`.
+
+Quand le résultat est déjà calculé, `log_comparison_run(result, tags)` ouvre le run et l'enregistre en une fois. Une variante entraînée hors du bloc n'a pas de run si elle échoue.
 
 Le modèle n'est enregistré que si on le demande (`log_model=True`), par exemple pour le run retenu par la synthèse : une forêt aléatoire pèse plusieurs dizaines de mégaoctets.
 
@@ -84,13 +90,15 @@ Le modèle n'est enregistré que si on le demande (`log_model=True`), par exempl
 |---|---|---|---|---|
 | `should_promote(metric_value, threshold, greater_is_better=True)` | `promotion.py` | règle de promotion du §6 du cahier : promu si `metric_value >= threshold` | `train_and_promote()` | C3, déjà réelle |
 | `train_and_promote(preset="default")` | `promotion.py` | entraîner, enregistrer le run, puis promouvoir ou refuser | POST /train, `bootstrap` | R2 |
-| `log_comparison_run(result, tags, *, log_model=False)` | `tracking.py` | enregistrer un run de comparaison et renvoyer son identifiant | les notebooks | R2 |
+| `start_comparison_run(tags)` | `tracking.py` | ouvrir un run de comparaison, à utiliser avec `with` autour de l'entraînement | les notebooks | R2 |
+| `log_comparison_result(result, *, log_model=False)` | `tracking.py` | enregistrer le résultat dans le run ouvert par `start_comparison_run()` | les notebooks | R2 |
+| `log_comparison_run(result, tags, *, log_model=False)` | `tracking.py` | les deux à la fois, pour un résultat déjà calculé ; renvoie l'identifiant du run | les notebooks | R2 |
 | `load_champion()` | `champion.py` | charger le modèle `@champion`, ou `None` s'il n'y en a pas | l'API, à son démarrage et après une promotion | R1 |
 | `python -m src.registry.bootstrap` | `bootstrap.py` | premier entraînement, seulement s'il n'y a pas de `@champion` | `scripts/start_backend.sh` (I1) | R2 |
 
 `train_and_promote()` renvoie un `TrainResult` dont les champs sont exactement ceux de `TrainResponse` (`src/api/schemas.py`) : `status`, `run_id`, `metric_name`, `metric_value`, `promotion_threshold`, `promoted`, `model_version` (`None` si le modèle est refusé) et `decision_threshold`.
 
-`load_champion()` renvoie `None` s'il n'y a pas de champion, sinon un `Champion` avec `name`, `version` (le numéro, jamais l'alias), `model`, `decision_threshold`, `features` (dans l'ordre attendu par le modèle) et `contract_version`. C'est le format que contrôle `src/api/served_model.py` (A2). Si le serveur MLflow ne répond pas en 5 secondes, `load_champion()` lève `ConnectionError`, et l'API garde le modèle qu'elle servait. Sans ce contrôle, le client MLflow réessaierait pendant environ quatre minutes et le démarrage de l'API attendrait autant. `load_champion()` lève `ValueError` si la version désignée n'a pas de tag `decision_threshold` entre 0 et 1.
+`load_champion()` renvoie `None` s'il n'y a pas de champion, sinon un `Champion` avec `name`, `version` (le numéro, jamais l'alias), `model`, `decision_threshold`, `features` (dans l'ordre attendu par le modèle) et `contract_version`. C'est le format que contrôle `src/api/served_model.py` (A2). Si la version désignée ne peut pas être servie (pas de seuil de décision entre 0 et 1, ou un modèle qui ne donne pas ses variables d'entrée), `load_champion()` lève `InvalidChampionError`, une sous-classe de `ValueError`. L'API la traite comme un champion inservable : POST /predict répond 503, au lieu de servir une autre version que celle du registre. Toute autre exception est une panne passagère : l'API garde le modèle qu'elle servait. C'est le cas de `ConnectionError`, levée si le serveur MLflow ne répond pas en 5 secondes. Sans ce contrôle, le client MLflow réessaierait pendant environ quatre minutes et le démarrage de l'API attendrait autant.
 
 `scripts/register_dummy_model.py` (R1) enregistre un modèle factice sous `@champion`, pour que l'API et l'interface aient un modèle à servir avant R2. C'est une régression logistique entraînée sur 20 000 prêts de `make_synthetic_loans()`, avec un seuil de décision fixe de 0,5 : l'exemple prudent de `contracts/examples.json` est accepté, l'exemple risqué refusé. Le run s'appelle `modele-factice`, et le run comme la version portent `factice=oui`. Le script ne fait rien si `@champion` existe déjà :
 
@@ -102,7 +110,7 @@ Une fois R2 livré, on ne le lance plus sur le MLflow de Compose : `bootstrap` n
 
 `scripts/start_backend.sh` (I1) lance `python -m src.registry.bootstrap` après l'ingestion des données et la création du schéma, juste avant uvicorn. Le module ne fait rien si `@champion` existe déjà. Sinon, il lance `train_and_promote("default")`. Il renvoie 0 si un champion existait ou si l'entraînement a eu lieu, même refusé : l'API démarre alors sans modèle, GET /health le signale et POST /predict répond 503. Il renvoie 1 si MLflow est injoignable ou si l'entraînement échoue, ce qui arrête le script de démarrage.
 
-Jusqu'à R2, `train_and_promote()`, `log_comparison_run()` et `bootstrap` ont un corps factice qui écrit un avertissement dans les logs. Les deux fonctions lèvent `NotImplementedError`. `bootstrap` ne lance aucun entraînement et renvoie 0, pour que la suite du démarrage puisse être testée.
+Jusqu'à R2, `train_and_promote()`, les trois fonctions des runs de comparaison et `bootstrap` ont un corps factice qui écrit un avertissement dans les logs. `train_and_promote()` et les trois fonctions lèvent `NotImplementedError`. `bootstrap` ne lance aucun entraînement et renvoie 0, pour que la suite du démarrage puisse être testée.
 
 ## Commande du serveur MLflow pour Compose
 
@@ -131,6 +139,14 @@ Le service `mlflow` est ajouté à `docker-compose.yml` par I1, avec cette comma
       interval: 10s
       timeout: 5s
       retries: 10
+```
+
+Le volume est aussi déclaré dans la section `volumes:` à la racine du fichier, à côté de `postgres_data`. Sinon, Compose refuse le fichier :
+
+```yaml
+volumes:
+  postgres_data:
+  mlflow_artifacts:
 ```
 
 Ce que fait chaque option :

@@ -4,25 +4,38 @@ Les tests qui attendent NotImplementedError ou 0 décrivent les corps factices :
 avec ces corps. load_champion() est réel depuis R1 (tests/registry/test_champion.py).
 """
 
-import dataclasses
 import os
 import subprocess
 import sys
+import typing
 from pathlib import Path
 
 import pytest
 
 from src.api.schemas import TrainResponse
-from src.registry import TrainResult, log_comparison_run, train_and_promote
+from src.registry import (
+    InvalidChampionError,
+    TrainResult,
+    log_comparison_result,
+    log_comparison_run,
+    start_comparison_run,
+    train_and_promote,
+)
 from src.registry.bootstrap import main as bootstrap
 from src.training import comparison_tags, run_pipeline
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_train_result_a_exactement_les_champs_de_la_reponse_de_post_train():
-    champs = [champ.name for champ in dataclasses.fields(TrainResult)]
-    assert champs == list(TrainResponse.model_fields)
+def test_train_result_a_les_champs_et_les_types_de_la_reponse_de_post_train():
+    # POST /train (A3) renvoie le TrainResult tel quel : même ordre, mêmes noms, mêmes types.
+    reponse = [(nom, champ.annotation) for nom, champ in TrainResponse.model_fields.items()]
+    assert list(typing.get_type_hints(TrainResult).items()) == reponse
+
+
+def test_un_champion_inservable_est_une_value_error():
+    # L'API (A2) la traite à part : POST /predict répond 503.
+    assert issubclass(InvalidChampionError, ValueError)
 
 
 def test_train_and_promote_factice_leve_not_implemented_error():
@@ -30,11 +43,16 @@ def test_train_and_promote_factice_leve_not_implemented_error():
         train_and_promote("rapide")
 
 
-def test_log_comparison_run_prend_le_resultat_et_les_tags_tels_quels():
+def test_les_runs_de_comparaison_factices_levent_not_implemented_error():
     result = run_pipeline(preset={"variables": "V2"})
     tags = comparison_tags(axe="pipeline", variante="V2", lot="P3")
     with pytest.raises(NotImplementedError):
         log_comparison_run(result, tags, log_model=False)
+    with pytest.raises(NotImplementedError):
+        with start_comparison_run(tags):
+            pass
+    with pytest.raises(NotImplementedError):
+        log_comparison_result(result, log_model=False)
 
 
 def test_bootstrap_factice_laisse_le_demarrage_continuer():

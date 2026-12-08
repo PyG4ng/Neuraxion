@@ -25,6 +25,15 @@ logger = logging.getLogger(__name__)
 SERVER_TIMEOUT_S = 5.0
 
 
+class InvalidChampionError(ValueError):
+    """La version désignée par @champion ne peut pas être servie.
+
+    load_champion() la lève si cette version n'a pas de seuil de décision valide, ou si son modèle
+    ne donne pas ses variables d'entrée. L'API la traite comme un champion inservable : POST
+    /predict répond 503, au lieu de servir une autre version que celle du registre.
+    """
+
+
 @dataclass(frozen=True)
 class Champion:
     """Modèle servi, tel que le renvoie load_champion().
@@ -63,11 +72,12 @@ def load_champion() -> Champion | None:
         Un Champion, ou None si le modèle enregistré ou l'alias n'existe pas encore.
 
     Lève
+        InvalidChampionError si la version désignée ne peut pas être servie : tag
+        decision_threshold absent ou hors de [0, 1], ou modèle qui ne donne pas ses variables.
+        L'API répond alors 503.
         ConnectionError si le serveur MLflow ne répond pas en SERVER_TIMEOUT_S secondes, et
-        l'exception de MLflow pour une autre erreur du serveur. L'API garde alors le modèle
-        qu'elle servait déjà.
-        ValueError si la version désignée ne peut pas être servie : tag decision_threshold
-        absent ou hors de [0, 1], ou modèle qui ne donne pas ses variables.
+        l'exception de MLflow pour une autre erreur du serveur : panne passagère, l'API garde
+        le modèle qu'elle servait déjà.
     """
     name, alias = model_name(), model_alias()
     version = champion_version()

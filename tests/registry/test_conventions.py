@@ -66,7 +66,7 @@ def test_le_document_reprend_les_noms_du_code_et_des_fichiers_d_exemple():
         conventions.VERSION_TAG_DECISION_THRESHOLD,
         conventions.VERSION_TAG_ROC_AUC,
         conventions.VERSION_TAG_CONTRACT,
-        f"{conventions.MODEL_ARTIFACT_PATH}/",
+        conventions.MODEL_ARTIFACT_PATH,
         f"{conventions.CONTRACT_ARTIFACT_PATH}/features.yaml",
         f"{conventions.CONFIG_ARTIFACT_PATH}/training.yaml",
         conventions.train_run_name("<preset>"),

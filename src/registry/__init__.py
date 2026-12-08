@@ -6,15 +6,18 @@ python -m src.registry.bootstrap : ce module n'est pas importé ici, pour que py
 charge une seule fois.
 """
 
-from .champion import Champion, load_champion
+from .champion import Champion, InvalidChampionError, load_champion
 from .promotion import TrainResult, should_promote, train_and_promote
-from .tracking import log_comparison_run
+from .tracking import log_comparison_result, log_comparison_run, start_comparison_run
 
 __all__ = [
     "Champion",
+    "InvalidChampionError",
     "TrainResult",
     "load_champion",
+    "log_comparison_result",
     "log_comparison_run",
     "should_promote",
+    "start_comparison_run",
     "train_and_promote",
 ]
