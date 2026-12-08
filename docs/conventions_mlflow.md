@@ -25,7 +25,7 @@ Dans Compose, MLflow crée ses propres tables dans la base `POSTGRES_DB`, à cô
 - `@champion` désigne le modèle servi par POST /predict. L'API le charge avec `load_champion()` à son démarrage, puis après chaque promotion par POST /train. Entre deux chargements, elle garde le modèle en mémoire et ne contacte pas MLflow.
 - Une version n'est créée que pour un modèle promu par `train_and_promote()`, ou pour le modèle factice de R1. Un modèle refusé reste un simple run, sans version.
 - On ne supprime pas de version. Pour revenir en arrière, on remet l'alias sur une version précédente (`MlflowClient().set_registered_model_alias("credit-default", "champion", "3")`), puis on redémarre le backend : l'API ne voit un alias déplacé à la main qu'à son prochain chargement.
-- Le modèle est enregistré avec la saveur scikit-learn (`mlflow.sklearn.log_model`) et rechargé avec `mlflow.sklearn.load_model`, qui garde `predict_proba`. MLflow 3 l'écrit au format skops, qui refuse les types qu'on ne lui a pas déclarés : on passe `skops_trusted_types=list(SKOPS_TRUSTED_TYPES)`, la liste fournie par `src.training` (M2).
+- Le modèle est enregistré avec la saveur scikit-learn (`mlflow.sklearn.log_model`) et rechargé avec `mlflow.sklearn.load_model`, qui garde `predict_proba`. MLflow 3 l'écrit au format skops, qui refuse les types qu'on ne lui a pas déclarés : on passe à `log_model` `skops_trusted_types=list(SKOPS_TRUSTED_TYPES)`, la liste fournie par `src.training` (M2). MLflow garde cette liste avec le modèle, et `load_model` n'a rien à recevoir.
 
 ## Tags
 
@@ -90,11 +90,19 @@ Le modèle n'est enregistré que si on le demande (`log_model=True`), par exempl
 
 `train_and_promote()` renvoie un `TrainResult` dont les champs sont exactement ceux de `TrainResponse` (`src/api/schemas.py`) : `status`, `run_id`, `metric_name`, `metric_value`, `promotion_threshold`, `promoted`, `model_version` (`None` si le modèle est refusé) et `decision_threshold`.
 
-`load_champion()` renvoie `None` s'il n'y a pas de champion, sinon un `Champion` avec `name`, `version` (le numéro, jamais l'alias), `model`, `decision_threshold`, `features` (dans l'ordre attendu par le modèle) et `contract_version`. C'est le format que contrôle `src/api/served_model.py` (A2).
+`load_champion()` renvoie `None` s'il n'y a pas de champion, sinon un `Champion` avec `name`, `version` (le numéro, jamais l'alias), `model`, `decision_threshold`, `features` (dans l'ordre attendu par le modèle) et `contract_version`. C'est le format que contrôle `src/api/served_model.py` (A2). Si le serveur MLflow ne répond pas en 5 secondes, `load_champion()` lève `ConnectionError`, et l'API garde le modèle qu'elle servait. Sans ce contrôle, le client MLflow réessaierait pendant environ quatre minutes et le démarrage de l'API attendrait autant. `load_champion()` lève `ValueError` si la version désignée n'a pas de tag `decision_threshold` entre 0 et 1.
+
+`scripts/register_dummy_model.py` (R1) enregistre un modèle factice sous `@champion`, pour que l'API et l'interface aient un modèle à servir avant R2. C'est une régression logistique entraînée sur 20 000 prêts de `make_synthetic_loans()`, avec un seuil de décision fixe de 0,5 : l'exemple prudent de `contracts/examples.json` est accepté, l'exemple risqué refusé. Le run s'appelle `modele-factice`, et le run comme la version portent `factice=oui`. Le script ne fait rien si `@champion` existe déjà :
+
+```bash
+MLFLOW_TRACKING_URI=http://127.0.0.1:5001 uv run python scripts/register_dummy_model.py
+```
+
+Une fois R2 livré, on ne le lance plus sur le MLflow de Compose : `bootstrap` ne fait rien quand `@champion` existe, et le modèle factice resterait servi jusqu'à la première promotion par POST /train.
 
 `scripts/start_backend.sh` (I1) lance `python -m src.registry.bootstrap` après l'ingestion des données et la création du schéma, juste avant uvicorn. Le module ne fait rien si `@champion` existe déjà. Sinon, il lance `train_and_promote("default")`. Il renvoie 0 si un champion existait ou si l'entraînement a eu lieu, même refusé : l'API démarre alors sans modèle, GET /health le signale et POST /predict répond 503. Il renvoie 1 si MLflow est injoignable ou si l'entraînement échoue, ce qui arrête le script de démarrage.
 
-Jusqu'à R1 et R2, ces fonctions ont un corps factice qui écrit un avertissement dans les logs. `load_champion()` renvoie `None`, comme s'il n'y avait pas de champion. `train_and_promote()` et `log_comparison_run()` lèvent `NotImplementedError`. `bootstrap` ne lance aucun entraînement et renvoie 0, pour que la suite du démarrage puisse être testée.
+Jusqu'à R2, `train_and_promote()`, `log_comparison_run()` et `bootstrap` ont un corps factice qui écrit un avertissement dans les logs. Les deux fonctions lèvent `NotImplementedError`. `bootstrap` ne lance aucun entraînement et renvoie 0, pour que la suite du démarrage puisse être testée.
 
 ## Commande du serveur MLflow pour Compose
 

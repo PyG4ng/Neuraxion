@@ -1,7 +1,7 @@
 """Forme du contrat C3 : signatures et corps factices de src/registry.
 
-Les tests qui attendent None, NotImplementedError ou 0 décrivent les corps factices : R1 et R2
-les remplacent avec ces corps.
+Les tests qui attendent NotImplementedError ou 0 décrivent les corps factices : R2 les remplace
+avec ces corps. load_champion() est réel depuis R1 (tests/registry/test_champion.py).
 """
 
 import dataclasses
@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from src.api.schemas import TrainResponse
-from src.registry import TrainResult, load_champion, log_comparison_run, train_and_promote
+from src.registry import TrainResult, log_comparison_run, train_and_promote
 from src.registry.bootstrap import main as bootstrap
 from src.training import comparison_tags, run_pipeline
 
@@ -23,10 +23,6 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 def test_train_result_a_exactement_les_champs_de_la_reponse_de_post_train():
     champs = [champ.name for champ in dataclasses.fields(TrainResult)]
     assert champs == list(TrainResponse.model_fields)
-
-
-def test_load_champion_factice_repond_comme_sans_champion():
-    assert load_champion() is None
 
 
 def test_train_and_promote_factice_leve_not_implemented_error():
