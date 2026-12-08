@@ -49,6 +49,8 @@ def refus(tmp_path_factory, installer_mlflow, pipeline_sans_base) -> Refus:
         installer_mlflow(mp, tmp_path_factory.mktemp("refus"))
         pipeline_sans_base(mp, roc_auc={"default": 0.90})
         promu = train_and_promote("default")
+        # Tag témoin sur le modèle enregistré : un refus qui effacerait ses tags se verrait.
+        MlflowClient().set_registered_model_tag(DEFAULT_MODEL_NAME, "temoin", "oui")
         avant = Registre.lire()
         pipeline_sans_base(mp, roc_auc={"default": 0.50})
         refuse = train_and_promote("default")
@@ -65,6 +67,7 @@ def test_le_refus_ne_cree_aucune_version_et_ne_touche_pas_aux_tags(refus):
     # Tags du modèle enregistré et tags de chaque version.
     assert list(refus.avant.versions) == ["1"]
     assert refus.apres.versions == refus.avant.versions
+    assert refus.avant.tags == {"temoin": "oui"}
     assert refus.apres.tags == refus.avant.tags
 
 
@@ -86,7 +89,7 @@ def test_le_run_refuse_est_garde_dans_credit_train(refus):
 
 
 def test_l_api_recharge_le_meme_champion_apres_le_refus(refus):
-    # Après POST /train, l'API recharge le champion : elle doit retrouver la version 1 et son seuil.
+    # Après un refus, le champion doit rester rechargeable par l'API : la version 1 et son seuil.
     champion = load_champion()
 
     assert champion.version == "1"
