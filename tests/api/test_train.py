@@ -375,6 +375,8 @@ def test_the_event_loop_keeps_serving_during_a_training(app, client):
         started = time.perf_counter()
         assert client.get("/health").status_code == 200
         assert client.get("/schema").status_code == 200
+        # /predict répond aussi (503 ici, sans champion) : le verrou ne concerne que /train.
+        assert client.post("/predict", json=EXAMPLES["prudent"]).json()["code"] == "MODEL_UNAVAILABLE"
         assert time.perf_counter() - started < 2
         trainer.release.set()
         assert first.result(timeout=WAIT_SECONDS).status_code == 200
@@ -718,3 +720,66 @@ def test_a_promotion_makes_predict_serve_the_new_version(app, monkeypatch):
         assert (after["model_version"], after["decision_threshold"], after["decision"]) == ("4", 0.29, "reject")
         assert client.get("/health").json()["model"]["version"] == "4"
     assert [record.model_version for record in stored] == ["3", "4"]
+
+
+def test_an_http_error_raised_by_r2_becomes_a_500_without_its_detail(app, client, caplog):
+    from src.api.errors import ApiError, ErrorCode
+
+    use(app, FakeTrainer(error=ApiError(403, ErrorCode.FORBIDDEN, "jeton MLflow refusé : /chemin/secret")))
+    with caplog.at_level(logging.INFO, logger="neuraxion"):
+        response = post(client)
+    assert response.status_code == 500
+    assert response.json()["code"] == "INTERNAL_ERROR"
+    assert "/chemin/secret" not in response.text
+    assert "/chemin/secret" not in caplog.text
+    assert post(client).status_code == 500  # verrou libéré
+
+
+def test_an_http_error_raised_while_importing_r2_becomes_a_500(app, client, monkeypatch):
+    from src.api.errors import ApiError, ErrorCode
+
+    def broken_import(name, *args, **kwargs):
+        raise ApiError(403, ErrorCode.FORBIDDEN, "import refusé : /chemin/secret")
+
+    app.dependency_overrides.clear()
+    monkeypatch.setattr(train.importlib, "import_module", broken_import)
+    response = post(client)
+    assert response.status_code == 500
+    assert "/chemin/secret" not in response.text
+
+
+@pytest.mark.parametrize("after", ["registre injoignable", "champion incompatible"])
+def test_a_promotion_not_served_after_reload_is_logged_as_such(app, monkeypatch, caplog, after):
+    registry = {"version": "3", "broken": False}
+
+    def load_champion():
+        if registry["broken"] and after == "registre injoignable":
+            raise ConnectionError("registre injoignable")
+        features = [feature["name"] for feature in CONTRACT["features"]]
+        if registry["broken"]:
+            features = features[:1]  # variables différentes du contrat : A2 ne sert plus rien
+        return {
+            "model": ChampionModel(0.2),
+            "name": "credit-default",
+            "version": registry["version"],
+            "decision_threshold": 0.31,
+            "features": features,
+        }
+
+    module = types.ModuleType("src.registry.champion")
+    module.load_champion = load_champion
+    monkeypatch.setitem(sys.modules, "src.registry.champion", module)
+    monkeypatch.setattr(predict, "store_inference", lambda record: None)
+
+    def train_and_promote(preset):
+        registry["version"], registry["broken"] = "4", True
+        return PROMOTED
+
+    use(app, train_and_promote)
+    with TestClient(app) as client, caplog.at_level(logging.INFO, logger="neuraxion"):
+        assert post(client).json()["model_version"] == "4"
+        served = client.get("/health").json()["model"]
+    assert "Modèle servi rechargé après l'entraînement." not in caplog.text
+    expected = "version 3" if after == "registre injoignable" else "aucun modèle"
+    assert f"POST /predict sert {expected}" in caplog.text
+    assert (served or {}).get("version") != "4"
