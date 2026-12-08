@@ -20,13 +20,36 @@ const field = (name) => fields.find((candidate) => candidate.name === name)
 test('les nombres se saisissent à la française ou à l’anglaise', () => {
   assert.equal(parseNumber('12000'), 12000)
   assert.equal(parseNumber('12 000'), 12000)
-  assert.equal(parseNumber('12 000'), 12000)
+  assert.equal(parseNumber('12\u202f000'), 12000)
   assert.equal(parseNumber('18,4'), 18.4)
   assert.equal(parseNumber('18.4'), 18.4)
   assert.equal(parseNumber('-3'), -3)
   for (const text of ['', 'abc', '1,2,3', '12e3', '1.000.000', '--1']) {
     assert.ok(Number.isNaN(parseNumber(text)), `« ${text} » ne doit pas passer pour un nombre`)
   }
+})
+
+test('une espace n’est acceptée qu’entre des groupes de trois chiffres : « 12 34 » est refusé, pas lu 1234', () => {
+  for (const text of ['1 234 567', '1\u00a0234', '1\u202f234', ' 12 000 ']) {
+    assert.ok(!Number.isNaN(parseNumber(text)), `« ${text} » est un nombre bien écrit`)
+  }
+  for (const text of ['12 34', '1 2345', '1  234', '12 000 0', '1 234,5 6']) {
+    assert.ok(Number.isNaN(parseNumber(text)), `« ${text} » ne doit pas être corrigé en silence`)
+  }
+  assert.deepEqual(checkField(field('annual_inc'), '12 34'), { error: 'doit être un nombre' })
+})
+
+test('un entier est contrôlé sur le texte saisi, que la conversion arrondirait sans prévenir', () => {
+  const integer = { name: 'open_acc', kind: 'integer', valueType: 'integer', required: true }
+  assert.deepEqual(checkField(integer, '3,0'), { value: 3 })
+  assert.deepEqual(checkField(integer, '3,0000000000000001'), { error: 'doit être un nombre entier' })
+  assert.deepEqual(checkField(integer, String(2 ** 53)), { value: 2 ** 53 })
+  assert.deepEqual(checkField(integer, '9007199254740993'), {
+    error: `doit être inférieur ou égal à ${formatNumber(2 ** 53)}`,
+  })
+  assert.deepEqual(checkField(integer, '-9007199254740993'), {
+    error: `doit être supérieur ou égal à ${formatNumber(-(2 ** 53))}`,
+  })
 })
 
 test('une valeur hors bornes est signalée avant l’envoi, avec le message de l’API', () => {

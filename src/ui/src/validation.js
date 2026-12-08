@@ -10,9 +10,12 @@
 // Au-delà de 2^53, l'API refuse un entier, qui ne passerait pas sans perte au modèle.
 const MAX_EXACT_INTEGER = 2 ** 53
 
-// 12000, 12 000, 18,4 ou 18.4 ; ni exposant, ni séparateur de milliers avec un point.
-const NUMBER_PATTERN = /^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)$/
-const SPACES = /[\s  ]/g
+// Nombre saisi à la française ou à l'anglaise : signe facultatif, partie entière en chiffres
+// collés (12000) ou en groupes de trois séparés par une espace (12 000), partie décimale après
+// une virgule ou un point (18,4 ou 18.4). Ni exposant, ni point entre les milliers, ni espace
+// ailleurs qu'entre deux groupes de trois chiffres : « 12 34 » est refusé, et non lu 1234.
+const NUMBER_PATTERN = /^([+-]?)(\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d*)(?:[.,](\d*))?$/
+const GROUP_SEPARATORS = /[ \u00a0\u202f]/g
 
 const numberFormat = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 6 })
 const percentFormat = new Intl.NumberFormat('fr-FR', { style: 'percent', maximumFractionDigits: 1 })
@@ -29,9 +32,24 @@ export function formatPercent(value) {
 
 /** Nombre saisi en français ou en anglais : 12000, 12 000, 18,4 ou 18.4. NaN sinon. */
 export function parseNumber(text) {
-  const compact = String(text).replace(SPACES, '')
-  if (!NUMBER_PATTERN.test(compact)) return Number.NaN
-  return Number(compact.replace(',', '.'))
+  return readNumber(text)?.value ?? Number.NaN
+}
+
+// Découpe le texte saisi : signe, chiffres de la partie entière (sans les espaces) et chiffres
+// de la partie décimale, gardés en texte pour les contrôles que la conversion fausserait.
+// null si le texte n'est pas un nombre écrit comme le décrit NUMBER_PATTERN.
+function readNumber(text) {
+  const match = NUMBER_PATTERN.exec(String(text).trim())
+  if (match === null) return null
+  const [, sign, grouped, fraction = ''] = match
+  const digits = grouped.replace(GROUP_SEPARATORS, '')
+  if (digits === '' && fraction === '') return null
+  return {
+    value: Number(`${sign}${digits || '0'}.${fraction || '0'}`),
+    negative: sign === '-',
+    digits: digits || '0',
+    fraction,
+  }
 }
 
 /** Aide affichée sous un champ : bornes, nombre entier, unité. */
@@ -70,16 +88,26 @@ export function checkField(field, text) {
     return { value: raw }
   }
 
-  const value = parseNumber(raw)
+  const number = readNumber(raw)
   const integer = field.kind === 'integer'
-  if (Number.isNaN(value)) return { error: integer ? 'doit être un nombre entier' : 'doit être un nombre' }
+  if (number === null) return { error: integer ? 'doit être un nombre entier' : 'doit être un nombre' }
+  const { value } = number
   if (!Number.isFinite(value)) return { error: 'doit être un nombre fini' }
-  if (integer && !Number.isInteger(value)) return { error: 'doit être un nombre entier' }
 
   let { min, max } = field
   if (integer) {
+    // Contrôles faits sur le texte saisi, car la conversion arrondit sans prévenir :
+    // 3,0000000000000001 deviendrait 3, et 9007199254740993 deviendrait 9007199254740992.
+    if (/[1-9]/.test(number.fraction)) return { error: 'doit être un nombre entier' }
     min = Math.max(min ?? -MAX_EXACT_INTEGER, -MAX_EXACT_INTEGER)
     max = Math.min(max ?? MAX_EXACT_INTEGER, MAX_EXACT_INTEGER)
+    if (BigInt(number.digits) > BigInt(MAX_EXACT_INTEGER)) {
+      return {
+        error: number.negative
+          ? `doit être supérieur ou égal à ${formatNumber(min)}`
+          : `doit être inférieur ou égal à ${formatNumber(max)}`,
+      }
+    }
   }
   if (min !== undefined && value < min) return { error: `doit être supérieur ou égal à ${formatNumber(min)}` }
   if (max !== undefined && value > max) return { error: `doit être inférieur ou égal à ${formatNumber(max)}` }

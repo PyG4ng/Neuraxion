@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { getSchema, predict, SIMULATED } from './api.js'
 import FieldInput from './components/FieldInput.jsx'
 import Result from './components/Result.jsx'
+import { createRequestTracker } from './requests.js'
 import { exampleLabel, fieldId, parseFields } from './schema.js'
 import { checkField, emptyValues, validateForm, valuesFromExample } from './validation.js'
 
@@ -14,6 +15,7 @@ export default function App() {
   const [errors, setErrors] = useState({})
   const [sending, setSending] = useState(false)
   const [outcome, setOutcome] = useState(null)
+  const [requests] = useState(createRequestTracker)
 
   useEffect(() => {
     let current = true
@@ -75,6 +77,13 @@ export default function App() {
     if (errors[name]) setErrors((previous) => withError(previous, name, checkField(fieldNamed(name), text).error))
     // La réponse affichée ne correspond plus à la saisie.
     setOutcome(null)
+    forgetPendingRequest()
+  }
+
+  function forgetPendingRequest() {
+    // Une demande encore en cours ne correspond plus à la saisie : sa réponse sera ignorée.
+    requests.invalidate()
+    setSending(false)
   }
 
   function checkOnLeave(name) {
@@ -87,12 +96,14 @@ export default function App() {
     setValues(valuesFromExample(fields, examples[profile]))
     setErrors({})
     setOutcome(null)
+    forgetPendingRequest()
   }
 
   function clearForm() {
     setValues(emptyValues(fields))
     setErrors({})
     setOutcome(null)
+    forgetPendingRequest()
   }
 
   async function handleSubmit(event) {
@@ -105,14 +116,18 @@ export default function App() {
       document.getElementById(fieldId(first.name))?.focus()
       return
     }
+    const request = requests.start()
     setSending(true)
+    let result
     try {
-      setOutcome({ response: await predict(payload) })
+      result = { response: await predict(payload) }
     } catch (error) {
-      setOutcome({ error })
-    } finally {
-      setSending(false)
+      result = { error }
     }
+    // La saisie a changé pendant l'envoi : cette réponse ne la concerne plus.
+    if (!requests.isCurrent(request)) return
+    setOutcome(result)
+    setSending(false)
   }
 
   return (
@@ -155,7 +170,7 @@ export default function App() {
           <button type="submit" disabled={sending}>
             {sending ? 'Envoi en cours…' : 'Estimer le risque'}
           </button>
-          <button type="button" className="secondary" onClick={clearForm} disabled={sending}>
+          <button type="button" className="secondary" onClick={clearForm}>
             Effacer
           </button>
         </div>
@@ -179,8 +194,8 @@ function Page({ children, contractVersion }) {
       {SIMULATED && (
         <div className="banner" role="note">
           <div className="container">
-            <strong>Mode simulé.</strong> Le formulaire et les réponses viennent des exemples de docs/api.md : aucune
-            API n'est contactée et les probabilités sont fictives.
+            <strong>Mode simulé.</strong> Le formulaire vient d'un exemple de schéma en JSON (tiré de docs/api.md) et la
+            réponse est calculée dans le navigateur : aucune API n'est contactée et les probabilités sont fictives.
           </div>
         </div>
       )}
