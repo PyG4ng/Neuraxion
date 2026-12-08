@@ -287,7 +287,7 @@ Un seul entraînement à la fois : la route prend un verrou sans attendre, et un
 }
 ```
 
-Le verrou est libéré à la fin de l'entraînement, qu'il réussisse ou échoue, même si le client s'est déconnecté entre-temps. Il vaut pour un processus : l'API doit tourner avec un seul processus uvicorn (sans `--workers`), point à reprendre dans la commande de démarrage du backend (tâche I1). La route est synchrone : FastAPI l'exécute dans un fil, si bien que `/health`, `/schema` et `/predict` continuent de répondre pendant l'entraînement.
+Le verrou est libéré à la fin de l'entraînement, qu'il réussisse ou échoue, même si le client s'est déconnecté entre-temps. Il vaut pour un processus : l'API doit tourner avec un seul processus uvicorn et une seule instance : `--workers 1` explicitement, car uvicorn lit aussi la variable `WEB_CONCURRENCY` quand l'option manque, point à reprendre dans la commande de démarrage du backend (tâche I1). La route est synchrone : FastAPI l'exécute dans un fil, si bien que `/health`, `/schema` et `/predict` continuent de répondre pendant l'entraînement.
 
 Une exception levée par `train_and_promote` ou à l'import de son module, `sys.exit()`, toute autre `BaseException` et une erreur HTTP (`ApiError`, `HTTPException`) compris, donne une 500 `INTERNAL_ERROR` : R2 ne choisit ni le statut ni le message renvoyés au client. Elle est journalisée avec son type et ses cadres dans `src/`, sans son message. Un module introuvable à l'intérieur de R2 est nommé dans les logs. Un résultat qui ne respecte pas `TrainResponse`, ou dont la métrique ou un seuil vaut `NaN` ou l'infini, donne aussi une 500, et les logs nomment les champs fautifs, sans leurs valeurs.
 

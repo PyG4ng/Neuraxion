@@ -125,10 +125,14 @@ def to_response(result: Any) -> TrainResponse:
             result.close()
         logger.error("%s a renvoyé un objet asynchrone : elle doit être synchrone.", PROMOTION_FUNCTION)
         raise ApiError(500, ErrorCode.INTERNAL_ERROR, NON_CONFORMING_DETAIL)
-    if isinstance(result, Mapping):
-        values = {key: result.get(key, _MISSING) for key in TrainResponse.model_fields}
-    else:
-        values = {key: getattr(result, key, _MISSING) for key in TrainResponse.model_fields}
+    try:
+        if isinstance(result, Mapping):
+            values = {key: result.get(key, _MISSING) for key in TrainResponse.model_fields}
+        else:
+            values = {key: getattr(result, key, _MISSING) for key in TrainResponse.model_fields}
+    except (ApiError, HTTPException) as error:
+        # Un attribut de l'objet de R2 ne choisit pas non plus la réponse.
+        raise _r2_http_error(f"La lecture du résultat de {PROMOTION_FUNCTION}", error) from None
     candidate = {key: value for key, value in values.items() if value is not _MISSING}
     try:
         response = TrainResponse.model_validate(candidate)

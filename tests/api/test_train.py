@@ -783,3 +783,22 @@ def test_a_promotion_not_served_after_reload_is_logged_as_such(app, monkeypatch,
     expected = "version 3" if after == "registre injoignable" else "aucun modèle"
     assert f"POST /predict sert {expected}" in caplog.text
     assert (served or {}).get("version") != "4"
+
+
+def test_an_http_error_raised_while_reading_the_result_becomes_a_500(app, client):
+    from src.api.errors import ApiError, ErrorCode
+
+    class Result:
+        @property
+        def run_id(self):
+            raise ApiError(403, ErrorCode.FORBIDDEN, "lecture refusée : /chemin/secret")
+
+        def __getattr__(self, name):
+            return PROMOTED[name]
+
+    use(app, FakeTrainer(result=Result()))
+    response = post(client)
+    assert response.status_code == 500
+    assert response.json()["code"] == "INTERNAL_ERROR"
+    assert "/chemin/secret" not in response.text
+    assert post(client).status_code == 500  # verrou libéré
