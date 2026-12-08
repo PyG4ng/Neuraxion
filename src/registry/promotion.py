@@ -7,10 +7,11 @@ import logging
 import math
 import numbers
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 import mlflow
 from mlflow import MlflowClient
+from mlflow.exceptions import MlflowException
 
 from ..training import PipelineResult, load_config, load_contract, run_pipeline
 from ..training.config import CONFIG_PATH, CONTRACT_PATH
@@ -112,7 +113,10 @@ def train_and_promote(preset: str = "default") -> TrainResult:
     sur elle. L'API ne trouve donc jamais un champion sans seuil, et un run qui n'a pas pu être
     fermé ne laisse pas de version. Refusé : aucune version n'est créée, l'alias ne bouge pas,
     et un avertissement est écrit dans les logs. Le tag decision du run n'est posé qu'ensuite :
-    si la promotion échoue en route, le run n'a pas de tag decision.
+    si la promotion échoue en route, le run n'a pas de tag decision. Si c'est l'écriture de ce
+    tag qui échoue, la décision est déjà appliquée (l'alias a peut-être bougé) : une erreur est
+    écrite dans les logs et le résultat est renvoyé quand même, pour que POST /train dise ce qui
+    a été fait.
 
     Paramètres
         preset : préréglage de POST /train (default, rapide ou faible).
@@ -122,7 +126,7 @@ def train_and_promote(preset: str = "default") -> TrainResult:
 
     Lève
         L'exception de run_pipeline() si l'entraînement échoue, celle de MLflow si le serveur
-        ne répond pas. L'alias ne bouge pas.
+        ne répond pas pendant l'enregistrement du run ou de la version. L'alias n'a alors pas bougé.
         ValueError si le seuil de décision n'est pas un nombre fini entre 0 et 1 : aucun run
         n'est enregistré, puisque le modèle ne pourrait pas être servi.
     """
@@ -131,7 +135,7 @@ def train_and_promote(preset: str = "default") -> TrainResult:
     result = run_pipeline(preset=preset, cfg=cfg)
     _check_decision_threshold(result)
     promoted = should_promote(result.metric_value, promotion["threshold"], promotion["greater_is_better"])
-    outside_contract = _features_outside_contract(result)
+    outside_contract = _features_outside_contract(result.model)
     if promoted and outside_contract:
         promoted = False
         logger.warning(
@@ -152,7 +156,7 @@ def train_and_promote(preset: str = "default") -> TrainResult:
         model_info = log_sklearn_model(result.model, result.input_example)
 
     version = _promote(model_info.model_uri, result) if promoted else None
-    MlflowClient().set_tag(run.info.run_id, TAG_DECISION, status)
+    _record_decision(run.info.run_id, status)
     if promoted:
         logger.info(
             "train_and_promote : %s promu (%s %.4f, seuil %.4f), %s version %s sous @%s.",
@@ -187,20 +191,41 @@ def _check_decision_threshold(result: PipelineResult) -> None:
         )
 
 
-def _features_outside_contract(result: PipelineResult) -> str:
+def _features_outside_contract(model: Any) -> str:
     """Écart entre les variables du modèle et celles du contrat, vide s'il n'y en a pas.
 
-    L'API compare les deux ensembles, sans tenir compte de l'ordre, et refuse un modèle qui en a
-    d'autres : c'est la même règle.
+    Les variables sont lues sur le modèle (feature_names_in_), comme le font load_champion() et
+    l'API. L'API compare les deux ensembles, sans tenir compte de l'ordre, et refuse un modèle qui
+    en a d'autres : c'est la même règle.
     """
+    names = getattr(model, "feature_names_in_", None)
+    if names is None:
+        return "le modèle ne donne pas ses variables (feature_names_in_)"
+    features = {str(name) for name in names}
     expected = {feature["name"] for feature in load_contract()["features"]}
-    missing, extra = sorted(expected - set(result.features)), sorted(set(result.features) - expected)
+    missing, extra = sorted(expected - features), sorted(features - expected)
     parts = []
     if missing:
         parts.append(f"absentes du modèle : {', '.join(missing)}")
     if extra:
         parts.append(f"absentes du contrat : {', '.join(extra)}")
     return " ; ".join(parts)
+
+
+def _record_decision(run_id: str, status: str) -> None:
+    """Pose le tag decision sur le run, une fois la décision appliquée.
+
+    Une panne de MLflow à ce moment n'est pas levée : la version et l'alias sont peut-être déjà en
+    place, et POST /train doit renvoyer ce qui a été fait. Seul le type de l'erreur est écrit dans
+    les logs, son message pouvant contenir l'adresse du serveur.
+    """
+    try:
+        MlflowClient().set_tag(run_id, TAG_DECISION, status)
+    except MlflowException as error:
+        logger.error(
+            "train_and_promote : décision %s appliquée, mais le tag %s n'a pas pu être écrit sur le run %s (%s).",
+            status, TAG_DECISION, run_id, type(error).__name__,
+        )
 
 
 def _promote(model_uri: str, result: PipelineResult) -> str:

@@ -12,6 +12,7 @@ import logging
 import mlflow
 import pytest
 from mlflow import MlflowClient
+from mlflow.exceptions import MlflowException
 
 from src.api.schemas import TrainResponse
 from src.registry import TrainResult, load_champion, promotion, train_and_promote
@@ -244,3 +245,43 @@ def test_une_promotion_qui_echoue_ne_marque_pas_le_run_promu(mlflow_vide, monkey
     (run,) = client.search_runs([client.get_experiment_by_name(TRAIN_EXPERIMENT).experiment_id])
     assert TAG_DECISION not in run.data.tags
     assert champion_version() is None
+
+
+def test_le_controle_des_variables_lit_le_modele(mlflow_vide, monkeypatch, pipeline_sans_base):
+    # Le modèle de faible n'a que deux variables, même si son résultat annonce celles du contrat :
+    # l'API lit feature_names_in_ sur le modèle, et le refuserait.
+    pipeline_sans_base(monkeypatch, {"faible": 0.90})
+    entrainer = promotion.run_pipeline
+    contrat = [f["name"] for f in load_contract()["features"]]
+    monkeypatch.setattr(
+        promotion, "run_pipeline", lambda **kw: dataclasses.replace(entrainer(**kw), features=contrat)
+    )
+
+    resultat = train_and_promote("faible")
+
+    assert (resultat.status, resultat.model_version) == ("rejected", None)
+    assert MlflowClient().search_registered_models() == []
+
+
+def test_un_tag_decision_impossible_a_ecrire_ne_cache_pas_la_promotion(
+    mlflow_vide, monkeypatch, pipeline_sans_base, caplog
+):
+    pipeline_sans_base(monkeypatch)
+    set_tag = MlflowClient.set_tag
+
+    def panne_du_tag_decision(client, run_id, key, value, *args, **kwargs):
+        if key == TAG_DECISION:
+            raise MlflowException("serveur indisponible")
+        return set_tag(client, run_id, key, value, *args, **kwargs)
+
+    monkeypatch.setattr(MlflowClient, "set_tag", panne_du_tag_decision)
+
+    with caplog.at_level(logging.ERROR, logger=promotion.__name__):
+        resultat = train_and_promote("default")
+
+    # La promotion a eu lieu : POST /train doit la renvoyer, pas répondre 500.
+    assert (resultat.status, resultat.promoted, resultat.model_version) == ("promoted", True, "1")
+    assert champion_version() == "1"
+    assert TAG_DECISION not in MlflowClient().get_run(resultat.run_id).data.tags
+    assert "n'a pas pu être écrit" in caplog.text
+    assert "serveur indisponible" not in caplog.text  # seul le type de l'erreur est écrit
