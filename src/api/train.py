@@ -202,8 +202,23 @@ def reload_served_model(state: State, promoted_version: str | None = None) -> bo
 
     Avec promoted_version, le rechargement ne réussit que si /predict sert cette version : le
     rechargeur de A2 garde l'ancien modèle si le registre ne répond pas, et ne sert plus rien
-    si le nouveau champion est incompatible.
+    si le nouveau champion est incompatible. La route l'appelle dans son finally : une
+    exception ici remplacerait la réponse de l'entraînement. Toute erreur imprévue est donc
+    journalisée (son type seulement) et donne False.
     """
+    try:
+        return _reload_served_model(state, promoted_version)
+    except Exception as error:  # noqa: BLE001 - le statut de l'entraînement doit rester celui de la réponse
+        try:
+            name = type(error).__name__
+        except Exception:  # noqa: BLE001
+            name = "exception"
+        logger.error("Rechargement du modèle servi interrompu par une erreur imprévue (%s).", name)
+        return False
+
+
+def _reload_served_model(state: State, promoted_version: str | None) -> bool:
+    """Corps de reload_served_model, qui peut lever sur un rechargeur ou un résultat pathologique."""
     reload = getattr(state, "reload_model", None)
     if reload is None:
         logger.warning(

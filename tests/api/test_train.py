@@ -5,6 +5,7 @@ app.dependency_overrides ou par un faux module src.registry.promotion. Aucun tes
 MLflow ni PostgreSQL.
 """
 
+import asyncio
 import json
 import logging
 import subprocess
@@ -602,6 +603,18 @@ UNREADABLE = {
 }
 
 
+class BadVersion:
+    """Version dont la comparaison lève."""
+
+    def __ne__(self, other):
+        raise ValueError("comparaison")
+
+    def __eq__(self, other):
+        raise ValueError("comparaison")
+
+    __hash__ = None
+
+
 @pytest.mark.parametrize("case", list(UNREADABLE))
 @pytest.mark.parametrize(("result", "status"), [(PROMOTED, 200), (RuntimeError("échec"), 500)])
 def test_an_unreadable_reload_result_does_not_change_the_status(app, client, caplog, case, result, status):
@@ -881,3 +894,38 @@ def test_an_http_error_raised_while_reading_the_result_becomes_a_500(app, client
     assert response.json()["code"] == "INTERNAL_ERROR"
     assert "/chemin/secret" not in response.text
     assert post(client).status_code == 500  # verrou libéré
+
+
+@pytest.mark.parametrize(
+    "make",
+    [lambda: types.SimpleNamespace(version=BadVersion()), lambda: _closing_coroutine()],
+    ids=["comparaison qui lève", "fermeture qui lève"],
+)
+def test_a_pathological_reload_result_keeps_the_promotion_at_200(app, client, caplog, make):
+    app.state.reload_model = make
+    use(app, FakeTrainer(result=PROMOTED))
+    with caplog.at_level(logging.INFO, logger="neuraxion"):
+        assert post(client).status_code == 200
+    assert "Modèle servi rechargé après l'entraînement." not in caplog.text
+
+
+def _closing_coroutine():
+    async def body():
+        try:
+            await asyncio.sleep(0)
+        finally:
+            raise RuntimeError("fermeture")
+
+    coroutine = body()
+    coroutine.send(None)  # suspendue dans le try : close() exécute le finally, qui lève
+    return coroutine
+
+
+def test_an_integer_version_is_not_taken_for_the_promoted_string(app, client, caplog):
+    # 4 (entier) n'est pas la version "4" promue : le désaccord est journalisé.
+    app.state.reload_model = lambda: types.SimpleNamespace(version=4)
+    use(app, FakeTrainer(result=PROMOTED))
+    with caplog.at_level(logging.INFO, logger="neuraxion"):
+        assert post(client).status_code == 200
+    assert "promue @champion, mais POST /predict sert version 4 : voir" in caplog.text
+    assert "Modèle servi rechargé après l'entraînement." not in caplog.text
