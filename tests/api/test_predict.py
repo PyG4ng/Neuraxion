@@ -213,8 +213,8 @@ def test_prediction_returns_a_decision_and_records_one_row_with_the_version(clie
     assert isinstance(row["latency_ms"], int) and row["latency_ms"] >= 0
 
 
-def test_delivered_contract_v0_examples_are_predicted_and_recorded(database, monkeypatch):
-    """Contrat v0 et exemples livrés par C1 (chemins par défaut), champion sur les 15 variables."""
+def test_delivered_contract_examples_are_predicted_and_recorded(database, monkeypatch):
+    """Contrat courant et exemples livrés, champion sur toutes les variables déclarées."""
     delivered = yaml.safe_load(main.CONTRACT_PATH.read_text(encoding="utf-8"))
     names = [feature["name"] for feature in delivered["features"]]
     model = FakeModel()
@@ -223,15 +223,15 @@ def test_delivered_contract_v0_examples_are_predicted_and_recorded(database, mon
     with TestClient(main.create_app(database_check=lambda: True)) as client:
         for request in examples.values():
             assert client.post("/predict", json=request).status_code == 200
-        without_job = {key: value for key, value in examples["moyen"].items() if key != "emp_length"}
-        assert client.post("/predict", json=without_job).status_code == 200
-        assert client.post("/predict", json={**examples["moyen"], "open_acc": "9"}).status_code == 422
+        without_reserve = {key: value for key, value in examples["moyen"].items() if key != "bc_open_to_buy"}
+        assert client.post("/predict", json=without_reserve).status_code == 200
+        assert client.post("/predict", json={**examples["moyen"], "inq_last_6mths": "9"}).status_code == 422
     assert len(database.rows) == 4
     assert all(set(row["input_data"]) == set(names) for row in database.rows)
-    assert database.rows[-1]["input_data"]["emp_length"] is None
+    assert database.rows[-1]["input_data"]["bc_open_to_buy"] is None
     frame = model.frames[-1]
     assert list(frame.columns) == list(reversed(names))
-    assert math.isnan(frame["emp_length"].iloc[0])
+    assert math.isnan(frame["bc_open_to_buy"].iloc[0])
     categorical = {f["name"] for f in delivered["features"] if f["type"] == "categorical"}
     assert {name for name in names if frame[name].dtype == object} == categorical
 

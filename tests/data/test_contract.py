@@ -83,7 +83,7 @@ def test_each_feature_example_respects_its_own_rules(contract):
 
 
 def test_integer_feature_rejects_integral_float(features):
-    feature = features["open_acc"]
+    feature = features["inq_last_6mths"]
     assert value_errors(feature, 10) == []
     assert value_errors(feature, 10.0)
 
