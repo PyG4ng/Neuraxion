@@ -147,8 +147,9 @@ def test_le_champion_factice_a_la_forme_attendue_par_l_api(registre_factice):
     # Contrôles de src/api/served_model.py (A2) : variables du contrat dans leur ordre, classes 0 et 1.
     assert champion.features == tuple(f["name"] for f in contrat["features"])
     assert list(champion.model.classes_) == [0, 1]
-    # Une demande sans la variable facultative emp_length donne une ligne de probabilités.
-    demande = charger_script().model_inputs(pd.DataFrame([{**exemple("moyen"), "emp_length": None}]), contrat)
+    # Une demande sans l'une des variables facultatives donne une ligne de probabilités.
+    facultative = next(f["name"] for f in contrat["features"] if not f.get("required", True))
+    demande = charger_script().model_inputs(pd.DataFrame([{**exemple("moyen"), facultative: None}]), contrat)
     assert champion.model.predict_proba(demande[list(champion.features)]).shape == (1, 2)
 
 

@@ -14,13 +14,13 @@ Les 7 entrées obligatoires sont `loan_amnt`, `annual_inc`, `dti`, `home_ownersh
 
 Les définitions, la cible, les exclusions et les périodes restent celles du contrat/protocole : prêts de 36 mois aux statuts terminés, développement 2007–2014, test 2015 réservé à l’évaluation finale. D3 n’a pas utilisé 2015 pour sélectionner les variables.
 
-Source des données : colonnes homonymes du CSV Kaggle v3, lues par `src/data/loaders.py` selon le contrat. Les variables de dossier de crédit sont supposées disponibles lors de l’instruction de la demande. Le CSV et l’EDA seuls ne prouvent pas la date de chaque collecte : P2 doit confirmer cette hypothèse pour l’usage envisagé. Aucun dernier FICO ni autre suivi futur du prêt n’est une entrée.
+Source des données : colonnes homonymes du CSV Kaggle v3, lues par `src/data/loaders.py` selon le contrat. Les variables de dossier de crédit sont supposées disponibles lors de l’instruction de la demande. Le CSV et l’EDA seuls ne prouvent pas la date de chaque collecte : P2 a confirmé cette hypothèse pour cet usage dans la [revue du contrat v1](https://github.com/PyG4ng/Neuraxion/pull/66#pullrequestreview-6254663611). Aucun dernier FICO ni autre suivi futur du prêt n’est une entrée.
 
 ## Règles des bornes et des types
 
 Les bornes v0 des variables conservées restent inchangées. Ce sont des règles de saisie du prototype, pas les minimums et maximums mesurés dans les données, ni une instruction de supprimer les prêts historiques qui les dépassent.
 
-Les nouveaux montants, comptes et mois ont une borne basse de zéro. Aucun plafond arbitraire n’est déduit de 2014 ; le schéma interdit déjà les nombres non finis et encadre les entiers exactement représentables. La part de cartes est bornée sémantiquement à 100 %. Les champs integer exigent un entier JSON : ni texte numérique ni nombre décimal.
+Les nouveaux montants, comptes et mois ont une borne basse de zéro et une borne haute de saisie. Les plafonds ne sont pas des maxima empiriques : ils dépassent les valeurs observées sur les prêts de 2007 à 2014. Le schéma interdit aussi les nombres non finis et encadre les entiers exactement représentables. La part de cartes est bornée sémantiquement à 100 %. Les champs integer exigent un entier JSON : ni texte numérique ni nombre décimal.
 
 Les unités monétaires sont explicitement `dollars` ou `dollars par an`. T2 les reconnaît via le contrat et peut appliquer log1p aux deux nouveaux montants sans changement du code de P2.
 
@@ -37,12 +37,12 @@ Les unités monétaires sont explicitement `dollars` ou `dollars par an`. T2 les
 | `revol_bal` | Encours total du crédit renouvelable. | numeric / dollars | Obligatoire | 0 à 5000000 | S2 | Conservée provisoirement en plus des 14 entrées proposées par D3 : V2 exige cette donnée pour revol_bal_to_income. Son retrait nécessiterait de modifier le protocole et le pipeline de P2 ; cette option est différée. |
 | `inq_last_6mths` | Demandes de crédit sur six mois, hors auto et immobilier. | integer / demandes | Facultative | 0 à 40 | S2 | Conservée, désormais facultative : quelques valeurs historiques manquent ; une absence n’est pas zéro demande. |
 | `mort_acc` | Nombre de comptes de crédit immobilier. | integer / comptes | Facultative | 0 à 50 | S1 | Conservée, désormais facultative : absence historique dans les premières années. Le champ ne signifie pas uniquement crédits encore en cours. |
-| `bc_open_to_buy` | Crédit encore disponible sur les cartes renouvelables. | numeric / dollars | Facultative | ≥ 0 | S1 | Ajoutée : famille de la réserve disponible ; imputation et indicateur à comparer, sans transformer un manquant en zéro. |
-| `tot_hi_cred_lim` | Plafond total de crédit. | numeric / dollars | Facultative | ≥ 0 | S1 | Ajoutée : représente une famille corrélée aux encours totaux ; les absences historiques limitent la comparaison des AUC. |
-| `acc_open_past_24mths` | Comptes ouverts sur les vingt-quatre derniers mois. | integer / comptes | Facultative | ≥ 0 | S1 | Ajoutée : mesure les ouvertures récentes, distinctes des demandes de crédit. |
+| `bc_open_to_buy` | Crédit encore disponible sur les cartes renouvelables. | numeric / dollars | Facultative | 0 à 5 000 000 | S1 | Ajoutée : famille de la réserve disponible ; imputation et indicateur à comparer, sans transformer un manquant en zéro. |
+| `tot_hi_cred_lim` | Plafond total de crédit. | numeric / dollars | Facultative | 0 à 10 000 000 | S1 | Ajoutée : représente une famille corrélée aux encours totaux ; les absences historiques limitent la comparaison des AUC. |
+| `acc_open_past_24mths` | Comptes ouverts sur les vingt-quatre derniers mois. | integer / comptes | Facultative | 0 à 100 | S1 | Ajoutée : mesure les ouvertures récentes, distinctes des demandes de crédit. |
 | `percent_bc_gt_75` | Part des cartes dépassant 75 % d’utilisation. | numeric / pourcentage | Facultative | 0 à 100 | S1 | Ajoutée : remplace revol_util dans la proposition compacte. La valeur est exprimée de 0 à 100 et non de 0 à 1. |
-| `mo_sin_old_rev_tl_op` | Mois depuis l’ouverture du plus ancien compte renouvelable. | integer / mois | Facultative | ≥ 0 | S1 | Ajoutée : ancienneté déjà numérique, sans demander une date brute absente des types de l’API. |
-| `num_rev_tl_bal_gt_0` | Comptes renouvelables dont le solde est positif. | integer / comptes | Facultative | ≥ 0 | S3 | Ajoutée : alternative aux comptes globaux ; n’est pas synonyme de toutes les lignes de crédit ouvertes. |
+| `mo_sin_old_rev_tl_op` | Mois depuis l’ouverture du plus ancien compte renouvelable. | integer / mois | Facultative | 0 à 1 200 | S1 | Ajoutée : ancienneté déjà numérique, sans demander une date brute absente des types de l’API. |
+| `num_rev_tl_bal_gt_0` | Comptes renouvelables dont le solde est positif. | integer / comptes | Facultative | 0 à 100 | S3 | Ajoutée : alternative aux comptes globaux ; n’est pas synonyme de toutes les lignes de crédit ouvertes. |
 
 ## Variables calculées et alternatives écartées
 
@@ -60,7 +60,7 @@ D3 proposait le retrait de `revol_bal` : il est différé pour conserver les deu
 
 Les trois profils sont des demandes factices illustratives. Les noms prudent/moyen/risque ne garantissent pas un ordre des probabilités du futur modèle. Chaque profil contient les 15 clés pour faciliter le remplissage ; huit champs peuvent aussi être omis ou envoyés à null. Une demande v0 avec ses anciens champs est refusée : les clients doivent relire GET /schema après le redémarrage.
 
-Le formulaire est généré depuis GET /schema par `src/ui/src/schema.js` et `FieldInput.jsx`. Aucun nom de champ n’est à ajouter dans React. Le mode simulé reste un exemple pédagogique v0 statique ; vérifier la migration avec l’API réelle, pas avec dev:mock.
+Le formulaire est généré depuis GET /schema par `src/ui/src/schema.js` et `FieldInput.jsx`. Aucun nom de champ n’est à ajouter dans React. Le mode simulé (`dev:mock`) utilise son propre schéma d’illustration à quatre champs ; il ne suit ni v0 ni v1. Vérifier la migration avec l’API réelle.
 
 ## Passage des données et du modèle à v1
 
@@ -72,6 +72,10 @@ Une modification du seul YAML ne met à jour ni les fichiers locaux ni le champi
 4. Relancer `python -m src.data.ingest` avec le nouveau DATA_DIR et la configuration PostgreSQL dédiée, puis vérifier que training_loans s’arrête avant 2015 et contient les 15 entrées. Le fichier test.parquet peut être préparé par l’ingestion mais ses résultats ne doivent pas être consultés pour choisir la configuration.
 5. Redémarrer l’API pour publier le schéma v1. P3 relance un entraînement explicite via POST /train ou son flux bootstrap après gestion de l’ancien champion. Un bootstrap qui ne fait rien parce qu’un champion v0 existe encore ne migre pas ce modèle. Les noms de variables différents rendent l’ancien champion incompatible : attendre le modèle v1, ne pas annoncer une prédiction opérationnelle avant.
 6. Vérifier GET /schema, l’acceptation des trois exemples, les valeurs facultatives et la version du modèle servi. Refaire les comparaisons prévues au protocole avant le choix final. Ne pas réutiliser les performances des modèles v0 comme performances v1.
+
+### Cas Docker Compose
+
+Avec le démarrage automatique, un volume de données encore en v0 peut bloquer le backend dès l’ingestion : les Parquet produits pour v1 diffèrent et ne remplacent pas les anciens. Pour un essai, démarrer une instance isolée avec de nouveaux volumes (utiliser un nom de projet Compose distinct et des ports hôtes libres). Vérifier que les fichiers et les bases utilisés sont bien ceux de cette instance. Pour un déploiement existant, sauvegarder les Parquet, la base et les artefacts MLflow, puis coordonner la migration et valider le nouveau champion avec P3. Ne pas supprimer les volumes existants pour rendre le démarrage possible.
 
 ## Sources des définitions
 

@@ -146,6 +146,7 @@ features:
     type: numeric
     unit: dollars
     min: 0
+    max: 5000000
     required: false
     label: Crédit disponible sur les cartes renouvelables
     example: 9000
@@ -154,6 +155,7 @@ features:
     type: numeric
     unit: dollars
     min: 0
+    max: 10000000
     required: false
     label: Plafond total de crédit
     example: 150000
@@ -162,6 +164,7 @@ features:
     type: integer
     unit: comptes
     min: 0
+    max: 100
     required: false
     label: Comptes de crédit ouverts sur les 24 derniers mois
     example: 4
@@ -179,6 +182,7 @@ features:
     type: integer
     unit: mois
     min: 0
+    max: 1200
     required: false
     label: Ancienneté du plus vieux compte renouvelable
     example: 150
@@ -187,6 +191,7 @@ features:
     type: integer
     unit: comptes
     min: 0
+    max: 100
     required: false
     label: Comptes renouvelables avec un solde positif
     example: 6
