@@ -327,7 +327,9 @@ class ForbidR2Import:
 
 
 def test_the_api_starts_without_importing_r2(tmp_path, monkeypatch):
-    # create_app ne doit pas importer le module de R2 (ni MLflow par lui) : seul l'appel de la route le fait.
+    # create_app et le lifespan n'importent pas eux-mêmes le module de R2 : seul l'appel de la route le
+    # fait. Ici, le chargement du @champion est le faux de conftest ; en production, le vrai importe
+    # src.registry, donc R2 et MLflow, dès le démarrage (docs/api.md, « Raccord avec R2 »).
     monkeypatch.delitem(sys.modules, train.PROMOTION_MODULE, raising=False)
     finder = ForbidR2Import()
     monkeypatch.setattr(sys, "meta_path", [finder, *sys.meta_path])
