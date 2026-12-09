@@ -945,7 +945,7 @@ BASE_EXCEPTION_CASES = [
     pytest.param(error, site, result, status, id=f"{error.__name__}-{site}-{status}")
     for error in (SystemExit, KeyboardInterrupt)
     for site in BASE_EXCEPTION_SITES
-    for result, status in ((PROMOTED, 200), (RuntimeError("échec"), 500))
+    for result, status in ((PROMOTED, 200), (RuntimeError("échec"), 500), (NotImplementedError(), 501))
     if site != "comparaison" or status == 200
 ]
 
@@ -964,6 +964,51 @@ def test_a_base_exception_after_the_reload_keeps_the_status(app, client, caplog,
         assert post(client).status_code == status  # verrou libéré
     assert f"Rechargement du modèle servi interrompu par une erreur imprévue ({error.__name__})." in caplog.text
     assert "/chemin/secret" not in caplog.text
+
+
+class _NamelessMeta(type):
+    """Le premier accès au nom du type lève ; les suivants (rapport de pytest) le donnent."""
+
+    raised = False
+
+    @property
+    def __name__(cls):
+        if not _NamelessMeta.raised:
+            _NamelessMeta.raised = True
+            raise SystemExit("nom")  # pas KeyboardInterrupt : pytest arrêterait toute la session
+        return "_Nameless"
+
+
+class _Nameless(BaseException, metaclass=_NamelessMeta):
+    """BaseException dont même le nom du type lève."""
+
+
+class _BrokenHandler(logging.Handler):
+    def handle(self, record):
+        raise SystemExit("journal")
+
+
+@pytest.mark.parametrize("error", [SystemExit("/chemin/secret"), _Nameless()])
+def test_reload_served_model_returns_false_whatever_the_reload_raises(caplog, error):
+    _NamelessMeta.raised = False
+    # Revue Astra du suivi : la garde renvoie False, même si le nom du type lève.
+    state = types.SimpleNamespace(reload_model=lambda: BrokenInfo(error))
+    with caplog.at_level(logging.INFO, logger="neuraxion"):
+        assert train.reload_served_model(state, "4") is False
+    name = "SystemExit" if isinstance(error, SystemExit) else "exception"
+    assert f"Rechargement du modèle servi interrompu par une erreur imprévue ({name})." in caplog.text
+    assert "/chemin/secret" not in caplog.text
+
+
+def test_reload_served_model_survives_a_broken_log_handler():
+    handler = _BrokenHandler()
+    neuraxion = logging.getLogger("neuraxion")
+    neuraxion.addHandler(handler)
+    try:
+        state = types.SimpleNamespace(reload_model=lambda: BrokenInfo(SystemExit()))
+        assert train.reload_served_model(state, "4") is False
+    finally:
+        neuraxion.removeHandler(handler)
 
 
 def _closing_coroutine(error=None):

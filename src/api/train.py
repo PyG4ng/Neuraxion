@@ -211,9 +211,12 @@ def reload_served_model(state: State, promoted_version: str | None = None) -> bo
     except BaseException as error:  # noqa: BLE001 - le statut de l'entraînement doit rester celui de la réponse
         try:
             name = type(error).__name__
-        except Exception:  # noqa: BLE001
+        except BaseException:  # noqa: BLE001 - même le nom du type peut lever
             name = "exception"
-        logger.error("Rechargement du modèle servi interrompu par une erreur imprévue (%s).", name)
+        try:
+            logger.error("Rechargement du modèle servi interrompu par une erreur imprévue (%s).", name)
+        except BaseException:  # noqa: BLE001 - un journal en panne ne change pas la réponse
+            pass
         return False
 
 
