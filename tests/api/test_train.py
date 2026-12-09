@@ -604,13 +604,16 @@ UNREADABLE = {
 
 
 class BadVersion:
-    """Version dont la comparaison lève."""
+    """Version dont la comparaison lève l'exception donnée (ValueError par défaut)."""
+
+    def __init__(self, error=None):
+        self.error = error if error is not None else ValueError("comparaison")
 
     def __ne__(self, other):
-        raise ValueError("comparaison")
+        raise self.error
 
     def __eq__(self, other):
-        raise ValueError("comparaison")
+        raise self.error
 
     __hash__ = None
 
@@ -909,12 +912,122 @@ def test_a_pathological_reload_result_keeps_the_promotion_at_200(app, client, ca
     assert "Modèle servi rechargé après l'entraînement." not in caplog.text
 
 
-def _closing_coroutine():
+@pytest.mark.parametrize(
+    ("make", "message"),
+    [
+        (
+            lambda: types.SimpleNamespace(version=BadVersion()),
+            "Rechargement du modèle servi interrompu par une erreur imprévue (ValueError).",
+        ),
+        (lambda: _closing_coroutine(), "Résultat de app.state.reload_model inexploitable (RuntimeError)."),
+    ],
+    ids=["comparaison qui lève", "fermeture qui lève"],
+)
+def test_a_pathological_reload_result_is_logged_with_its_type_only(app, client, caplog, make, message):
+    # Revue de #70 (Daniel) : message de la garde, de l'inspection, et jamais celui de l'exception.
+    app.state.reload_model = make
+    use(app, FakeTrainer(result=PROMOTED))
+    with caplog.at_level(logging.INFO, logger="neuraxion"):
+        assert post(client).status_code == 200
+    assert message in caplog.text
+    assert "comparaison" not in caplog.text and "fermeture" not in caplog.text
+
+
+BASE_EXCEPTION_SITES = {
+    "version": lambda error: BrokenInfo(error),
+    "fermeture": lambda error: _closing_coroutine(error),
+    "comparaison": lambda error: types.SimpleNamespace(version=BadVersion(error)),
+}
+
+
+# La comparaison des versions n'a lieu qu'après une promotion.
+BASE_EXCEPTION_CASES = [
+    pytest.param(error, site, result, status, id=f"{error.__name__}-{site}-{status}")
+    for error in (SystemExit, KeyboardInterrupt)
+    for site in BASE_EXCEPTION_SITES
+    for result, status in ((PROMOTED, 200), (RuntimeError("échec"), 500), (NotImplementedError(), 501))
+    if site != "comparaison" or status == 200
+]
+
+
+@pytest.mark.parametrize(("error", "site", "result", "status"), BASE_EXCEPTION_CASES)
+def test_a_base_exception_after_the_reload_keeps_the_status(app, client, caplog, error, site, result, status):
+    # Revue de #70 (Daniel) : la garde n'attrapait que Exception, et la réponse devenait une 500
+    # en texte brut.
+    make = BASE_EXCEPTION_SITES[site]
+    app.state.reload_model = lambda: make(error("/chemin/secret"))
+    use(app, FakeTrainer(error=result) if isinstance(result, Exception) else FakeTrainer(result=result))
+    with caplog.at_level(logging.INFO, logger="neuraxion"):
+        response = post(client)
+        assert response.status_code == status
+        assert response.headers["content-type"].startswith("application/json")
+        assert post(client).status_code == status  # verrou libéré
+    assert f"Rechargement du modèle servi interrompu par une erreur imprévue ({error.__name__})." in caplog.text
+    assert "/chemin/secret" not in caplog.text
+
+
+class _NamelessMeta(type):
+    """Le premier accès au nom du type lève ; les suivants (rapport de pytest) le donnent."""
+
+    raised = False
+
+    @property
+    def __name__(cls):
+        if not _NamelessMeta.raised:
+            _NamelessMeta.raised = True
+            raise SystemExit("nom")  # pas KeyboardInterrupt : pytest arrêterait toute la session
+        return "_Nameless"
+
+
+class _Nameless(BaseException, metaclass=_NamelessMeta):
+    """BaseException dont même le nom du type lève."""
+
+
+class _BrokenHandler(logging.Handler):
+    """Journal en panne, qui garde les messages reçus avant de lever."""
+
+    def __init__(self):
+        super().__init__()
+        self.messages = []
+
+    def handle(self, record):
+        self.messages.append(record.getMessage())
+        raise SystemExit("journal")
+
+
+@pytest.mark.parametrize("error", [SystemExit("/chemin/secret"), _Nameless()])
+def test_reload_served_model_returns_false_whatever_the_reload_raises(caplog, monkeypatch, error):
+    monkeypatch.setattr(_NamelessMeta, "raised", False)
+    # Revue Astra du suivi : la garde renvoie False, même si le nom du type lève.
+    state = types.SimpleNamespace(reload_model=lambda: BrokenInfo(error))
+    with caplog.at_level(logging.INFO, logger="neuraxion"):
+        assert train.reload_served_model(state, "4") is False
+    name = "SystemExit" if isinstance(error, SystemExit) else "exception"
+    assert f"Rechargement du modèle servi interrompu par une erreur imprévue ({name})." in caplog.text
+    assert "/chemin/secret" not in caplog.text
+
+
+def test_reload_served_model_survives_a_broken_log_handler(monkeypatch):
+    handler = _BrokenHandler()
+    monkeypatch.setattr(train.logger, "disabled", False)
+    monkeypatch.setattr(train.logger, "level", logging.INFO)
+    train.logger.addHandler(handler)
+    try:
+        state = types.SimpleNamespace(reload_model=lambda: BrokenInfo(SystemExit()))
+        assert train.reload_served_model(state, "4") is False
+    finally:
+        train.logger.removeHandler(handler)
+    assert handler.messages == ["Rechargement du modèle servi interrompu par une erreur imprévue (SystemExit)."]
+
+
+def _closing_coroutine(error=None):
+    error = error if error is not None else RuntimeError("fermeture")
+
     async def body():
         try:
             await asyncio.sleep(0)
         finally:
-            raise RuntimeError("fermeture")
+            raise error
 
     coroutine = body()
     coroutine.send(None)  # suspendue dans le try : close() exécute le finally, qui lève

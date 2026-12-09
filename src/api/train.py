@@ -198,22 +198,26 @@ def _served_version(outcome: Any) -> tuple[Any, str]:
 
 
 def reload_served_model(state: State, promoted_version: str | None = None) -> bool:
-    """Appelle app.state.reload_model() (A2). Renvoie True si le rechargement a réussi ; ne lève jamais d'Exception.
+    """Appelle app.state.reload_model() (A2). Renvoie True si le rechargement a réussi ; ne lève jamais.
 
     Avec promoted_version, le rechargement ne réussit que si /predict sert cette version : le
     rechargeur de A2 garde l'ancien modèle si le registre ne répond pas, et ne sert plus rien
     si le nouveau champion est incompatible. La route l'appelle dans son finally : une
-    exception ici remplacerait la réponse de l'entraînement. Toute erreur imprévue est donc
-    journalisée (son type seulement) et donne False.
+    exception ici remplacerait la réponse de l'entraînement. Toute erreur imprévue, SystemExit
+    et KeyboardInterrupt comprises, donne donc False ; la fonction tente de journaliser son
+    type (« exception » si ce nom ne se lit pas), jamais son message.
     """
     try:
         return _reload_served_model(state, promoted_version)
-    except Exception as error:  # noqa: BLE001 - le statut de l'entraînement doit rester celui de la réponse
+    except BaseException as error:  # noqa: BLE001 - le statut de l'entraînement doit rester celui de la réponse
         try:
             name = type(error).__name__
-        except Exception:  # noqa: BLE001
+        except BaseException:  # noqa: BLE001 - même le nom du type peut lever
             name = "exception"
-        logger.error("Rechargement du modèle servi interrompu par une erreur imprévue (%s).", name)
+        try:
+            logger.error("Rechargement du modèle servi interrompu par une erreur imprévue (%s).", name)
+        except BaseException:  # noqa: BLE001 - un journal en panne ne change pas la réponse
+            pass
         return False
 
 
