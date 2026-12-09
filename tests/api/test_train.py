@@ -984,13 +984,20 @@ class _Nameless(BaseException, metaclass=_NamelessMeta):
 
 
 class _BrokenHandler(logging.Handler):
+    """Journal en panne, qui garde les messages reçus avant de lever."""
+
+    def __init__(self):
+        super().__init__()
+        self.messages = []
+
     def handle(self, record):
+        self.messages.append(record.getMessage())
         raise SystemExit("journal")
 
 
 @pytest.mark.parametrize("error", [SystemExit("/chemin/secret"), _Nameless()])
-def test_reload_served_model_returns_false_whatever_the_reload_raises(caplog, error):
-    _NamelessMeta.raised = False
+def test_reload_served_model_returns_false_whatever_the_reload_raises(caplog, monkeypatch, error):
+    monkeypatch.setattr(_NamelessMeta, "raised", False)
     # Revue Astra du suivi : la garde renvoie False, même si le nom du type lève.
     state = types.SimpleNamespace(reload_model=lambda: BrokenInfo(error))
     with caplog.at_level(logging.INFO, logger="neuraxion"):
@@ -1000,15 +1007,17 @@ def test_reload_served_model_returns_false_whatever_the_reload_raises(caplog, er
     assert "/chemin/secret" not in caplog.text
 
 
-def test_reload_served_model_survives_a_broken_log_handler():
+def test_reload_served_model_survives_a_broken_log_handler(monkeypatch):
     handler = _BrokenHandler()
-    neuraxion = logging.getLogger("neuraxion")
-    neuraxion.addHandler(handler)
+    monkeypatch.setattr(train.logger, "disabled", False)
+    monkeypatch.setattr(train.logger, "level", logging.INFO)
+    train.logger.addHandler(handler)
     try:
         state = types.SimpleNamespace(reload_model=lambda: BrokenInfo(SystemExit()))
         assert train.reload_served_model(state, "4") is False
     finally:
-        neuraxion.removeHandler(handler)
+        train.logger.removeHandler(handler)
+    assert handler.messages == ["Rechargement du modèle servi interrompu par une erreur imprévue (SystemExit)."]
 
 
 def _closing_coroutine(error=None):

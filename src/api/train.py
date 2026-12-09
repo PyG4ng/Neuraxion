@@ -204,7 +204,8 @@ def reload_served_model(state: State, promoted_version: str | None = None) -> bo
     rechargeur de A2 garde l'ancien modèle si le registre ne répond pas, et ne sert plus rien
     si le nouveau champion est incompatible. La route l'appelle dans son finally : une
     exception ici remplacerait la réponse de l'entraînement. Toute erreur imprévue, SystemExit
-    et KeyboardInterrupt comprises, est donc journalisée (son type seulement) et donne False.
+    et KeyboardInterrupt comprises, donne donc False ; la fonction tente de journaliser son
+    type (« exception » si ce nom ne se lit pas), jamais son message.
     """
     try:
         return _reload_served_model(state, promoted_version)
