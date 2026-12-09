@@ -78,6 +78,18 @@ def test_doc_examples_are_valid(model_name, example):
     getattr(schemas, model_name).model_validate(example)
 
 
+def test_doc_train_examples_follow_the_configured_promotion_threshold():
+    """Les réponses de POST /train de la notice suivent promotion.threshold de config/training.yaml."""
+    config = yaml.safe_load((DOC_PATH.parents[1] / "config" / "training.yaml").read_text(encoding="utf-8"))
+    threshold = config["promotion"]["threshold"]
+    examples = [example for name, example in _doc_examples() if name == "TrainResponse"]
+    assert examples
+    for example in examples:
+        assert example["promotion_threshold"] == threshold
+        # Un exemple promu atteint le seuil ; un exemple refusé pour sa métrique reste dessous.
+        assert example["promoted"] == (example["metric_value"] >= threshold)
+
+
 def test_models_refuse_unknown_fields():
     with pytest.raises(ValidationError):
         schemas.TrainRequest.model_validate({"preset": "rapide", "data_path": "/etc"})

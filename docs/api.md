@@ -43,7 +43,7 @@ Toutes les erreurs ont la même forme. Le client teste `code`, qui est stable, p
 | `TRAINING_IN_PROGRESS` | 409 | un entraînement est déjà en cours (levé explicitement par A3 ; une autre 409 reçoit `BAD_REQUEST`) |
 | `PAYLOAD_TOO_LARGE` | 413 | corps de plus de 64 Ko |
 | `INTERNAL_ERROR` | 500 | erreur inattendue, détaillée dans les logs du backend, échec du modèle pendant `POST /predict`, et tout autre statut 5xx non listé ici |
-| `NOT_IMPLEMENTED` | 501 | route posée par le contrat, pas encore écrite ; aujourd'hui, seulement `POST /train` si `train_and_promote` manque ou lève `NotImplementedError` |
+| `NOT_IMPLEMENTED` | 501 | route posée par le contrat, pas encore écrite ; aujourd'hui, seulement `POST /train` si `src/registry/promotion.py` est absent, si `train_and_promote` n'y est pas appelable ou si elle lève `NotImplementedError` (une fonction retirée du fichier donne 500, voir « Raccord avec R2 ») |
 | `MODEL_UNAVAILABLE` | 503 | aucun modèle validé, ou colonnes du modèle différentes du contrat de données |
 | `DATABASE_UNAVAILABLE` | 503 | PostgreSQL ne répond pas |
 
@@ -221,13 +221,13 @@ Corps seul :
 
 | Préréglage | Usage | Résultat attendu sur 2014 |
 |---|---|---|
-| `default` | toute la période d'entraînement, HistGradientBoosting avec V1 et T2 (choix de M4) | promu : 0,6567 de ROC-AUC (notebook 07) |
-| `rapide` | 50 000 prêts tirés avec la graine, régression logistique de référence (V1, T1) | refusé : 0,6445, sous le seuil (notebook 07) |
-| `faible` | régression logistique sur deux variables, pour montrer un refus | refusé : 0,587 (M2, `docs/protocole_validation.md`) |
+| `default` | toute la période d'entraînement, configuration choisie par M4 (voir `config/training.yaml`) | promu : 0,669 de ROC-AUC avec le contrat v1 (notebook 07) |
+| `rapide` | 50 000 prêts tirés avec la graine | promu : environ 0,66, au-dessus du seuil |
+| `faible` | régression logistique sur deux variables, pour montrer un refus | refusé : 0,587, sous le seuil, et ses deux variables ne sont pas celles du contrat (M2, `docs/protocole_validation.md`) |
 
-Le seuil de promotion vaut 0,6502 (`promotion.threshold` de `config/training.yaml`). Un refus n'est pas une erreur : la réponse est 200, avec `status` à `rejected`.
+Le seuil de promotion vaut 0,6502 (`promotion.threshold` de `config/training.yaml`). Un refus n'est pas une erreur : la réponse est 200, avec `status` à `rejected`. La règle compare seulement au seuil, pas au champion en place : `rapide` lancé après `default` remplace donc le champion par un modèle un peu moins bon. Pour montrer une promotion puis un refus, enchaîner `default` puis `faible`.
 
-Réponse 200, modèle promu (métrique et seuils de `default` d'après le notebook 07 ; `run_id` et version fictifs) :
+Réponse 200, modèle promu (métrique de `default` avec le contrat v1 ; `run_id`, version et seuil de décision fictifs) :
 
 <!-- exemple: TrainResponse -->
 ```json
@@ -235,7 +235,7 @@ Réponse 200, modèle promu (métrique et seuils de `default` d'après le notebo
   "status": "promoted",
   "run_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
   "metric_name": "roc_auc",
-  "metric_value": 0.6567,
+  "metric_value": 0.669,
   "promotion_threshold": 0.6502,
   "promoted": true,
   "model_version": "4",
@@ -272,7 +272,7 @@ Le code est dans `src/api/train.py` et `src/api/security.py`. Les contrôles se 
 |---|---|---|
 | 1 | en-tête `X-API-Key` présent et non vide | 401 `UNAUTHORIZED`, avec l'en-tête `WWW-Authenticate: APIKey` |
 | 2 | clé égale à `TRAIN_API_KEY` | 403 `FORBIDDEN`, avec le même message si la clé est fausse ou si `TRAIN_API_KEY` est absente ou vide sur le serveur (la route reste alors fermée) |
-| 3 | `train_and_promote` trouvée (tâche R2, livrée) | 501 `NOT_IMPLEMENTED`, qui nomme R2 et `src/registry/promotion.py`, si le module `src.registry.promotion` est introuvable, ou si `train_and_promote` y est absente ou non appelable ; une autre erreur d'import (dépendance manquante, nom absent de `src/registry/__init__.py`) donne 500. Un `NotImplementedError` à l'appel donne aussi 501, mais après le contrôle 5 (voir « Raccord avec R2 ») |
+| 3 | `train_and_promote` trouvée (tâche R2, livrée) | 501 `NOT_IMPLEMENTED`, qui nomme R2 et `src/registry/promotion.py`, si le fichier `src/registry/promotion.py` est absent, ou si `train_and_promote` y est présente mais non appelable ; une autre erreur d'import (dépendance manquante, nom importé par `src/registry/__init__.py` mais absent de son module, donc `train_and_promote` retirée du fichier : voir « Raccord avec R2 ») donne 500. Un `NotImplementedError` à l'appel donne aussi 501, mais après le contrôle 5 (voir « Raccord avec R2 ») |
 | 4 | préréglage connu | 422 `VALIDATION_ERROR` sur le champ `preset` |
 | 5 | aucun entraînement en cours | 409 `TRAINING_IN_PROGRESS` |
 
@@ -291,7 +291,7 @@ Un seul entraînement à la fois : la route prend un verrou sans attendre, et un
 
 Le verrou est libéré à la fin de l'entraînement, qu'il réussisse ou échoue, même si le client s'est déconnecté entre-temps. Il vaut pour un processus : l'API doit tourner avec un seul processus uvicorn et une seule instance : `--workers 1` explicitement, car uvicorn lit aussi la variable `WEB_CONCURRENCY` quand l'option manque, point à reprendre dans la commande de démarrage du backend (tâche I1). La route est synchrone : FastAPI l'exécute dans un fil, si bien que `/health`, `/schema` et `/predict` continuent de répondre pendant l'entraînement.
 
-En dehors des cas 501 décrits sous « Raccord avec R2 » (module ou fonction absents, `NotImplementedError` à l'appel), une exception levée par `train_and_promote` ou à l'import de son module, `sys.exit()`, toute autre `BaseException` et une erreur HTTP (`ApiError`, `HTTPException`) compris, donne une 500 `INTERNAL_ERROR` : R2 ne choisit ni le statut ni le message renvoyés au client. Elle est journalisée avec son type et ses cadres dans `src/`, sans son message. Un module introuvable à l'intérieur de R2 est nommé dans les logs. Un résultat qui ne respecte pas `TrainResponse`, ou dont la métrique ou un seuil vaut `NaN` ou l'infini, donne aussi une 500, et les logs nomment les champs fautifs, sans leurs valeurs.
+En dehors des cas 501 décrits sous « Raccord avec R2 » (fichier du module absent, fonction non appelable, `NotImplementedError` à l'appel), une exception levée par `train_and_promote` ou à l'import de son module, `sys.exit()`, toute autre `BaseException` et une erreur HTTP (`ApiError`, `HTTPException`) compris, donne une 500 `INTERNAL_ERROR` : R2 ne choisit ni le statut ni le message renvoyés au client. Elle est journalisée avec son type et ses cadres dans `src/`, sans son message. Un module introuvable à l'intérieur de R2 est nommé dans les logs. Un résultat qui ne respecte pas `TrainResponse`, ou dont la métrique ou un seuil vaut `NaN` ou l'infini, donne aussi une 500, et les logs nomment les champs fautifs, sans leurs valeurs.
 
 ### Rechargement du modèle servi
 
@@ -299,7 +299,7 @@ Après une promotion, la route appelle `app.state.reload_model()`, posée par A2
 
 ### Raccord avec R2 (lot P3)
 
-R2 est livrée (#14) : `train_and_promote(preset)` est dans `src/registry/promotion.py`. La route résout la fonction à chaque requête (`get_train_and_promote`, dans `src/api/train.py`). Au démarrage, le chargement du `@champion` par `POST /predict` importe déjà le paquet `src.registry`, donc `src.registry.promotion` et MLflow ; si cet import échoue, l'API démarre quand même, sans modèle. Le code garde la réponse 501 `NOT_IMPLEMENTED` pour deux étapes. Avant le verrou : module `src.registry.promotion` introuvable, ou `train_and_promote` absente ou non appelable ; si elle disparaît du fichier, l'import de `src.registry` lui-même échoue, et c'est une 500. Après le verrou : un `NotImplementedError` qui remonte de l'appel, quelle que soit son origine dans R2 (c'était le corps factice de C3, #60). Dans ce dernier cas seulement, le verrou est déjà pris : le 501 vient après le contrôle du corps (422) et du verrou (409), et le rechargement prudent du modèle servi a lieu comme après tout échec ; le message de l'exception n'est pas journalisé. 501 dit que la fonctionnalité manque dans le code, pas une panne passagère (503, qu'un client ou une sonde de santé pourrait réessayer). Une dépendance manquante à l'intérieur du module de R2 (MLflow absent, par exemple) n'est pas masquée : elle donne une 500 et ses cadres dans les logs.
+R2 est livrée (#14) : `train_and_promote(preset)` est dans `src/registry/promotion.py`. La route résout la fonction à chaque requête (`get_train_and_promote`, dans `src/api/train.py`). Au démarrage, le chargement du `@champion` par `POST /predict` importe déjà le paquet `src.registry`, donc `src.registry.promotion` et MLflow ; si cet import échoue, l'API démarre quand même, sans modèle. Le code garde la réponse 501 `NOT_IMPLEMENTED` pour deux étapes. Avant le verrou : module `src.registry.promotion` introuvable (fichier absent), ou `train_and_promote` présente mais non appelable (par exemple `train_and_promote = None`) ; si elle disparaît du fichier, l'import de `src.registry` lui-même échoue, puisque `src/registry/__init__.py` l'importe, et c'est une 500. Après le verrou : un `NotImplementedError` qui remonte de l'appel, quelle que soit son origine dans R2 (c'était le corps factice de C3, #60). Dans ce dernier cas seulement, le verrou est déjà pris : le 501 vient après le contrôle du corps (422) et du verrou (409), et le rechargement prudent du modèle servi a lieu comme après tout échec ; le message de l'exception n'est pas journalisé. 501 dit que la fonctionnalité manque dans le code, pas une panne passagère (503, qu'un client ou une sonde de santé pourrait réessayer). Une dépendance manquante à l'intérieur du module de R2 (MLflow absent, par exemple) n'est pas masquée : elle donne une 500 et ses cadres dans les logs.
 
 Ce que la route attend de R2 :
 

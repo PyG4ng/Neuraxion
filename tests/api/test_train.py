@@ -253,7 +253,7 @@ def test_without_the_r2_module_the_route_answers_501(client, monkeypatch, caplog
     with caplog.at_level(logging.INFO, logger="neuraxion"):
         error = assert_error(post(client), 501, schemas.ErrorCode.NOT_IMPLEMENTED)
     assert "R2" in error.detail and "train_and_promote" in error.detail
-    assert "n'existe pas encore" in caplog.text
+    assert "est introuvable" in caplog.text
 
 
 def test_without_the_r2_module_an_anonymous_client_still_gets_401(client, monkeypatch):
