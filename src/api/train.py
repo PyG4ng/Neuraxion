@@ -179,14 +179,22 @@ def _r2_http_error(where: str, error: Exception) -> ApiError:
     return ApiError(500, ErrorCode.INTERNAL_ERROR, FAILED_DETAIL)
 
 
-def _served_label(outcome: Any) -> str:
-    """Ce que /predict sert d'après reload_model, sans jamais lever : la version se lit hors du try de l'appel."""
+def _served_version(outcome: Any) -> tuple[Any, str]:
+    """Version que reload_model dit servir, et son libellé pour le journal.
+
+    None (rien n'est servi) donne (None, "aucun modèle"). Un objet dont la version ne se lit
+    pas, ou ne se formate pas, donne (_MISSING, "une version illisible") et un message
+    d'erreur. Ne lève jamais d'Exception.
+    """
+    if outcome is None:
+        return None, "aucun modèle"
     try:
-        served = getattr(outcome, "version", None)
+        served = outcome.version
+        label = "aucun modèle" if served is None else f"version {served}"
     except Exception as error:  # noqa: BLE001 - une version illisible ne change pas la réponse
         logger.error("Version du modèle rechargé illisible (%s).", type(error).__name__)
-        return "une version illisible"
-    return f"version {served}" if served is not None else "aucun modèle servi (503)"
+        return _MISSING, "une version illisible"
+    return served, label
 
 
 def reload_served_model(state: State, promoted_version: str | None = None) -> bool:
@@ -214,26 +222,33 @@ def reload_served_model(state: State, promoted_version: str | None = None) -> bo
             _app_frames(error),
         )
         return False
-    if inspect.isawaitable(outcome):
-        if inspect.iscoroutine(outcome):
+    try:
+        asynchronous = inspect.isawaitable(outcome)
+        if asynchronous and inspect.iscoroutine(outcome):
             outcome.close()
+    except Exception as error:  # noqa: BLE001 - un résultat inexploitable ne change pas la réponse
+        logger.error("Résultat de app.state.reload_model inexploitable (%s).", type(error).__name__)
+        return False
+    if asynchronous:
         logger.warning("app.state.reload_model doit être synchrone : le modèle servi n'a pas été rechargé.")
         return False
-    served = _served_label(outcome)
+    served, label = _served_version(outcome)
     if promoted_version is not None:
-        if served != f"version {promoted_version}":
+        if served is _MISSING or served != promoted_version:
             logger.error(
                 "Version %s promue @champion, mais POST /predict sert %s : voir le chargement du modèle plus haut.",
                 promoted_version,
-                served,
+                "aucun modèle (503)" if served is None else label,
             )
             return False
-    if promoted_version is None:
-        # Rechargement par prudence (entraînement en échec ou résultat non conforme) : aucune
-        # version n'est attendue, on dit seulement ce qui est servi.
-        logger.info("Modèle servi rechargé par prudence après l'entraînement : %s.", served)
+        logger.info("Modèle servi rechargé après l'entraînement.")
         return True
-    logger.info("Modèle servi rechargé après l'entraînement.")
+    # Rechargement par prudence (entraînement en échec ou résultat non conforme) : aucune
+    # version n'est attendue, on dit seulement ce qui est servi.
+    logger.info(
+        "Modèle servi rechargé par prudence après l'entraînement : %s.",
+        "aucun modèle servi (503)" if served is None else label,
+    )
     return True
 
 

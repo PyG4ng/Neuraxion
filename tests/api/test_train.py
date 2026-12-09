@@ -568,19 +568,50 @@ def test_a_precaution_reload_logs_the_model_returned_by_reload(app, client, capl
 
 
 class BrokenInfo:
+    """Version qui ne se lit pas : la propriété lève l'exception donnée."""
+
+    def __init__(self, error):
+        self.error = error
+
     @property
     def version(self):
-        raise RuntimeError("panne")
+        raise self.error
 
 
-@pytest.mark.parametrize(("trainer", "status"), [(FakeTrainer(result=PROMOTED), 200), (FakeTrainer(error=RuntimeError("échec")), 500)])
-def test_an_unreadable_reloaded_version_does_not_change_the_status(app, client, caplog, trainer, status):
-    # Proposé en revue de #70 : la version se lisait hors du try, et la promotion répondait 500.
-    app.state.reload_model = lambda: BrokenInfo()
-    use(app, trainer)
+class Unformattable:
+    def __format__(self, spec):
+        raise ValueError("format")
+
+
+class BrokenClass:
+    """Objet dont l'inspection (isawaitable) échoue."""
+
+    @property
+    def __class__(self):
+        raise RuntimeError("classe")
+
+
+UNREADABLE = {
+    "propriété qui lève": (lambda: BrokenInfo(RuntimeError("panne")), "Version du modèle rechargé illisible (RuntimeError)."),
+    "propriété absente": (lambda: BrokenInfo(AttributeError("absente")), "Version du modèle rechargé illisible (AttributeError)."),
+    "version non formatable": (
+        lambda: types.SimpleNamespace(version=Unformattable()),
+        "Version du modèle rechargé illisible (ValueError).",
+    ),
+    "inspection qui échoue": (lambda: BrokenClass(), "Résultat de app.state.reload_model inexploitable (RuntimeError)."),
+}
+
+
+@pytest.mark.parametrize("case", list(UNREADABLE))
+@pytest.mark.parametrize(("result", "status"), [(PROMOTED, 200), (RuntimeError("échec"), 500)])
+def test_an_unreadable_reload_result_does_not_change_the_status(app, client, caplog, case, result, status):
+    # Revue de #70 : la version se lisait hors du try, et une promotion répondait 500.
+    make, message = UNREADABLE[case]
+    app.state.reload_model = make
+    use(app, FakeTrainer(error=result) if isinstance(result, Exception) else FakeTrainer(result=result))
     with caplog.at_level(logging.INFO, logger="neuraxion"):
         assert post(client).status_code == status
-    assert "Version du modèle rechargé illisible (RuntimeError)." in caplog.text
+    assert message in caplog.text
 
 
 def test_without_reload_model_the_promotion_still_answers_200(app, client, caplog):
@@ -828,8 +859,8 @@ def test_a_promotion_not_served_after_reload_is_logged_as_such(app, monkeypatch,
         assert post(client).json()["model_version"] == "4"
         served = client.get("/health").json()["model"]
     assert "Modèle servi rechargé après l'entraînement." not in caplog.text
-    expected = "version 3" if after == "registre injoignable" else "aucun modèle"
-    assert f"POST /predict sert {expected}" in caplog.text
+    expected = "version 3" if after == "registre injoignable" else "aucun modèle (503)"
+    assert f"POST /predict sert {expected} : voir" in caplog.text
     assert (served or {}).get("version") != "4"
 
 
