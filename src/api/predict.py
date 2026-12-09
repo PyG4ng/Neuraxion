@@ -129,10 +129,11 @@ def _make_reloader(app: FastAPI, features: tuple[str, ...], categorical: frozens
     def reload_model() -> ModelInfo | None:
         """Recharge le @champion et met à jour le modèle servi et app.state.model_info.
 
-        Sans champion, ou avec un champion qui ne peut pas être servi (variables différentes
-        du contrat, version, seuil ou classes inexploitables), plus aucun modèle n'est servi
-        (503). Si le chargement échoue (MLflow injoignable, exception de load_champion()),
-        le modèle déjà servi est gardé. Chaque échec est journalisé. Renvoie la description
+        Sans champion, avec un champion qui ne peut pas être servi (variables différentes
+        du contrat, version, seuil ou classes inexploitables), ou si load_champion() lève
+        l'InvalidChampionError de R1, plus aucun modèle n'est servi (503). Si le chargement
+        échoue autrement (MLflow injoignable, toute autre exception de load_champion()), le
+        modèle déjà servi est gardé. Chaque échec est journalisé. Renvoie la description
         du modèle servi après l'appel. Fonction synchrone et bloquante : à appeler hors de la
         boucle d'événements (route def, ou run_in_threadpool depuis une route async).
         """
@@ -146,6 +147,15 @@ def _make_reloader(app: FastAPI, features: tuple[str, ...], categorical: frozens
         """Modèle à servir après le rechargement, avec une ligne de log par issue."""
         try:
             champion = served_model.load_champion_from_registry()
+        except served_model.UnservableChampionError:
+            # R1 dit que la version désignée par @champion est inservable : garder l'ancien
+            # servirait une autre version que @champion (garde-fou du plan : 503). Le log ne
+            # reçoit que le texte fixe, jamais l'exception.
+            logger.warning(
+                "Le @champion ne peut pas être servi : %s POST /predict répond 503.",
+                served_model.UNSERVABLE_CHAMPION_DETAIL,
+            )
+            return None
         except Exception as error:  # noqa: BLE001 - MLflow, R1 : l'API reste debout
             # Exception levée par load_champion() lui-même, de quelque type qu'elle soit : panne
             # passagère possible, l'ancien modèle est gardé. Seul le type est journalisé.

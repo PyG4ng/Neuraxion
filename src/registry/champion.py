@@ -1,13 +1,29 @@
-"""Chargement du modèle @champion, servi par POST /predict.
+"""Chargement du modèle @champion, servi par POST /predict (tâche R1).
 
-Implémentation réelle : tâche R1. Conventions : docs/conventions_mlflow.md.
+Conventions : docs/conventions_mlflow.md.
 """
 
 import logging
+import math
+import urllib.error
+import urllib.parse
+import urllib.request
 from dataclasses import dataclass
 from typing import Any
 
+import mlflow
+from mlflow import MlflowClient
+from mlflow.exceptions import MlflowException
+from mlflow.protos.databricks_pb2 import RESOURCE_DOES_NOT_EXIST, ErrorCode
+
+from .conventions import VERSION_TAG_CONTRACT, VERSION_TAG_DECISION_THRESHOLD, model_alias, model_name
+
 logger = logging.getLogger(__name__)
+
+# Délai pour joindre le serveur MLflow, en secondes. Sans ce contrôle, quand le serveur ne
+# répond pas, le client MLflow attend chaque requête, puis la réessaie : environ quatre minutes
+# avec ses réglages par défaut, et le démarrage de l'API attendrait autant.
+SERVER_TIMEOUT_S = 5.0
 
 
 class InvalidChampionError(ValueError):
@@ -47,20 +63,115 @@ class Champion:
 def load_champion() -> Champion | None:
     """Charge le modèle désigné par l'alias @champion.
 
-    Comportement prévu (R1). Résout l'alias model_alias() du modèle model_name() sur le
-    serveur de MLFLOW_TRACKING_URI, charge cette version avec mlflow.sklearn.load_model et lit
-    ses tags decision_threshold et contract_version. L'API l'appelle à son démarrage et après
-    chaque promotion, jamais pendant une requête.
+    Résout l'alias model_alias() du modèle model_name() sur le serveur de MLFLOW_TRACKING_URI,
+    lit les tags decision_threshold et contract_version de cette version, puis la charge avec
+    mlflow.sklearn.load_model. Les variables sont celles que le modèle a vues à l'entraînement
+    (feature_names_in_). L'API l'appelle à son démarrage et après chaque promotion, jamais
+    pendant une requête.
 
     Renvoie
         Un Champion, ou None si le modèle enregistré ou l'alias n'existe pas encore.
 
     Lève
-        InvalidChampionError si la version désignée ne peut pas être servie : l'API répond 503.
-        L'exception de MLflow si le serveur ne répond pas : panne passagère, l'API garde le
-        modèle qu'elle servait déjà.
-
-    Corps factice (C3) : renvoie None, comme s'il n'y avait pas de champion.
+        InvalidChampionError si la version désignée ne peut pas être servie : tag
+        decision_threshold absent ou hors de [0, 1], ou modèle qui ne donne pas ses variables.
+        L'API répond alors 503.
+        ConnectionError si le serveur MLflow ne répond pas en SERVER_TIMEOUT_S secondes, et
+        l'exception de MLflow pour une autre erreur du serveur : panne passagère, l'API garde
+        le modèle qu'elle servait déjà. Le client MLflow réessaie une erreur du serveur autant
+        de fois que le permet MLFLOW_HTTP_REQUEST_MAX_RETRIES, réglée dans .env.example.
     """
-    logger.warning("load_champion : corps factice (C3), remplacé par R1. Aucun champion chargé.")
-    return None
+    name, alias = model_name(), model_alias()
+    version = champion_version()
+    if version is None:
+        logger.info("load_champion : pas de @%s pour le modèle %s.", alias, name)
+        return None
+
+    tags = MlflowClient().get_model_version(name, version).tags
+    threshold = _decision_threshold(tags.get(VERSION_TAG_DECISION_THRESHOLD), name, version)
+    # Chargement par numéro : si l'alias bouge entre-temps, modèle et tags restent ceux d'une
+    # même version.
+    model = mlflow.sklearn.load_model(f"models:/{name}/{version}")
+    features = _features(model, name, version)
+    logger.info(
+        "load_champion : %s version %s chargée (@%s), seuil de décision %s.", name, version, alias, threshold
+    )
+    return Champion(
+        name=name,
+        version=version,
+        model=model,
+        decision_threshold=threshold,
+        features=features,
+        contract_version=tags.get(VERSION_TAG_CONTRACT),
+    )
+
+
+def champion_version() -> str | None:
+    """Numéro de la version désignée par @champion ("3"), ou None s'il n'y a pas de champion.
+
+    Ne charge pas le modèle. Sert à load_champion() et au script du modèle factice.
+
+    Lève
+        ConnectionError si le serveur MLflow ne répond pas, comme load_champion().
+    """
+    _check_server(mlflow.get_tracking_uri())
+    name = model_name()
+    try:
+        registered = MlflowClient().get_registered_model(name)
+    except MlflowException as error:
+        if error.error_code == ErrorCode.Name(RESOURCE_DOES_NOT_EXIST):
+            return None
+        raise
+    version = registered.aliases.get(model_alias())
+    return None if version is None else str(version)
+
+
+def _check_server(tracking_uri: str) -> None:
+    """Vérifie que le serveur MLflow répond, en SERVER_TIMEOUT_S secondes au plus.
+
+    Une adresse qui n'est pas celle d'un serveur (base SQLite, dossier local) n'est pas
+    contrôlée.
+    """
+    if not tracking_uri.startswith(("http://", "https://")):
+        return
+    # MLflow sert /health sans authentification : l'adresse n'a pas besoin de ses identifiants,
+    # et le message d'erreur ne les montre pas.
+    address = _strip_credentials(tracking_uri)
+    try:
+        with urllib.request.urlopen(f"{address.rstrip('/')}/health", timeout=SERVER_TIMEOUT_S):
+            pass
+    except OSError as error:  # URLError, HTTPError et délai dépassé en héritent
+        raise ConnectionError(f"Serveur MLflow injoignable à {address} : {error}") from error
+
+
+def _strip_credentials(uri: str) -> str:
+    """L'adresse sans identifiant ni mot de passe : http://user:mdp@hôte:5000 donne http://hôte:5000."""
+    parts = urllib.parse.urlsplit(uri)
+    return parts._replace(netloc=parts.netloc.rpartition("@")[2]).geturl()
+
+
+def _decision_threshold(raw: str | None, name: str, version: str) -> float:
+    """Seuil de décision lu dans le tag de version : un nombre entre 0 et 1."""
+    where = f"{name} version {version}"
+    if raw is None:
+        raise InvalidChampionError(
+            f"{where} n'a pas de tag {VERSION_TAG_DECISION_THRESHOLD} : elle ne peut pas être servie."
+        )
+    try:
+        threshold = float(raw)
+    except ValueError:
+        raise InvalidChampionError(f"Tag {VERSION_TAG_DECISION_THRESHOLD} illisible pour {where} : {raw!r}.") from None
+    if not (math.isfinite(threshold) and 0 <= threshold <= 1):
+        raise InvalidChampionError(f"Tag {VERSION_TAG_DECISION_THRESHOLD} hors de [0, 1] pour {where} : {raw!r}.")
+    return threshold
+
+
+def _features(model: Any, name: str, version: str) -> tuple[str, ...]:
+    """Variables vues par le modèle à l'entraînement, dans leur ordre."""
+    names = getattr(model, "feature_names_in_", None)
+    if names is None:
+        raise InvalidChampionError(
+            f"{name} version {version} ne donne pas ses variables (feature_names_in_) : "
+            "elle ne peut pas être servie."
+        )
+    return tuple(str(feature) for feature in names)

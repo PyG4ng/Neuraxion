@@ -82,13 +82,16 @@ reference:
 # La validation est toujours toute l'année 2014.
 presets:
   # Toute la période d'entraînement, moins de 2 minutes visé.
-  # Mis à jour par M4 avec la configuration finale.
+  # Choix final de M4 (notebook 07) : HistGradientBoosting avec V1 et T2, 0,6567 de ROC-AUC
+  # sur 2014. La règle de choix et les runs qui la justifient sont dans le notebook.
   default:
-    model: logistic_regression
+    model: hist_gradient_boosting
     variables: V1
-    transformation: T1
+    transformation: T2
     sample_size: null
   # 50 000 prêts tirés avec la graine, moins de 30 secondes visé, pour la démonstration.
+  # Reste sur la référence : sur 50 000 prêts, le choix de M4 passe sous le seuil de promotion
+  # (notebook 07), comme la référence. POST /train refuse donc rapide.
   rapide:
     model: logistic_regression
     variables: V1
