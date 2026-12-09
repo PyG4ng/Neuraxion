@@ -81,7 +81,7 @@ def get_train_and_promote() -> TrainAndPromote:
 
     La fonction est résolue à chaque requête. R2 est livrée (#14) : le chargement du @champion
     au démarrage importe déjà src.registry, donc ce module et MLflow. La route répond 501 si le
-    module est introuvable ou si train_and_promote n'y est pas appelable. Une fonction retirée
+    module est introuvable ou si train_and_promote n'y est pas appelable. train_and_promote retirée
     du fichier fait échouer l'import de src.registry (son __init__ l'importe) : 500 si c'est la
     requête qui fait la première tentative d'import, 501 ensuite (le module de R2, chargé, reste
     dans sys.modules sans la fonction). En production, le chargement du @champion fait cette
