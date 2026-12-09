@@ -253,7 +253,7 @@ def test_without_the_r2_module_the_route_answers_501(client, monkeypatch, caplog
     with caplog.at_level(logging.INFO, logger="neuraxion"):
         error = assert_error(post(client), 501, schemas.ErrorCode.NOT_IMPLEMENTED)
     assert "R2" in error.detail and "train_and_promote" in error.detail
-    assert "n'existe pas encore" in caplog.text
+    assert "est introuvable" in caplog.text
 
 
 def test_without_the_r2_module_an_anonymous_client_still_gets_401(client, monkeypatch):
@@ -327,7 +327,9 @@ class ForbidR2Import:
 
 
 def test_the_api_starts_without_importing_r2(tmp_path, monkeypatch):
-    # create_app ne doit pas importer le module de R2 (ni MLflow par lui) : seul l'appel de la route le fait.
+    # create_app et le lifespan n'importent pas eux-mêmes le module de R2 : seul l'appel de la route le
+    # fait. Ici, le chargement du @champion est le faux de conftest ; en production, le vrai importe
+    # src.registry, donc R2 et MLflow, dès le démarrage (docs/api.md, « Raccord avec R2 »).
     monkeypatch.delitem(sys.modules, train.PROMOTION_MODULE, raising=False)
     finder = ForbidR2Import()
     monkeypatch.setattr(sys, "meta_path", [finder, *sys.meta_path])

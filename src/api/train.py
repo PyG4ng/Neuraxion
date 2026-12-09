@@ -5,10 +5,13 @@ Contrôles, dans cet ordre :
 1. la clé X-API-Key (src/api/security.py) : 401 si elle manque, 403 si elle est fausse ou si
    TRAIN_API_KEY n'est pas configurée ;
 2. la fonction train_and_promote(preset) du lot P3 (tâche R2, src/registry/promotion.py) :
-   501 tant qu'elle n'est pas livrée (module absent, fonction absente, ou corps factice de C3
-   qui lève NotImplementedError à l'appel) ;
+   501 si le module est introuvable ou n'en fournit pas d'appelable ; R2 est livrée (#14),
+   ce cas ne se produit plus sur dev ;
 3. le corps : 422 pour un préréglage inconnu ;
 4. un seul entraînement à la fois par processus : 409 TRAINING_IN_PROGRESS sinon.
+
+Après ces contrôles, un NotImplementedError qui remonte de l'appel donne aussi 501 (c'était
+le corps factice de C3, #60), quelle que soit son origine dans R2.
 
 La route est synchrone : FastAPI l'exécute dans un fil de son pool, si bien qu'un entraînement
 de plusieurs minutes ne bloque pas la boucle d'événements (/health et /predict continuent de
@@ -48,8 +51,8 @@ logger = logging.getLogger("neuraxion.api")
 PROMOTION_MODULE = "src.registry.promotion"
 PROMOTION_FUNCTION = "train_and_promote"
 NOT_DELIVERED_DETAIL = (
-    "POST /train n'est pas encore raccordé : train_and_promote(preset) (tâche R2, "
-    "src/registry/promotion.py) n'est pas encore livrée."
+    "L'entraînement n'est pas disponible dans ce déploiement : train_and_promote(preset) (tâche R2, "
+    "src/registry/promotion.py) est introuvable ou a levé NotImplementedError."
 )
 IN_PROGRESS_DETAIL = "Un entraînement est déjà en cours. Réessayez quand il sera terminé."
 FAILED_DETAIL = "Erreur interne pendant l'entraînement. Le détail est dans les logs du backend."
@@ -76,9 +79,13 @@ def _log_base_exception(origin: str, error: BaseException) -> None:
 def get_train_and_promote() -> TrainAndPromote:
     """Adaptateur vers train_and_promote(preset) du lot P3, importée seulement à la demande.
 
-    L'import paresseux laisse l'API démarrer sans le module (et sans MLflow chargé) : tant que
-    R2 n'est pas livrée, la route répond 501. Une erreur d'import interne au module (une
-    dépendance qui lui manque) n'est pas masquée : elle donne une 500 et ses cadres dans les
+    La fonction est résolue à chaque requête. R2 est livrée (#14) : le chargement du @champion
+    au démarrage importe déjà src.registry, donc ce module et MLflow. La route répond 501 si le
+    module est introuvable ou si train_and_promote n'y est pas appelable. Une fonction retirée
+    du fichier fait échouer l'import de src.registry (son __init__ l'importe) : 500 si cet
+    import a lieu pendant la requête, 501 si le chargement du @champion l'a déjà tenté (le
+    module de R2, chargé, reste dans sys.modules sans la fonction). Une autre erreur d'import
+    interne au module (une dépendance qui lui manque) donne une 500, avec ses cadres dans les
     logs. Les tests remplacent cet adaptateur par app.dependency_overrides.
     """
     try:
@@ -88,7 +95,7 @@ def get_train_and_promote() -> TrainAndPromote:
             # Le nom d'un module n'est pas une donnée de la demande : il peut être journalisé.
             logger.error("Import de %s impossible : le module %s est introuvable.", PROMOTION_MODULE, error.name)
             raise
-        logger.warning("POST /train (501) : %s n'existe pas encore (tâche R2).", PROMOTION_MODULE)
+        logger.warning("POST /train (501) : %s est introuvable (tâche R2).", PROMOTION_MODULE)
         raise ApiError(501, ErrorCode.NOT_IMPLEMENTED, NOT_DELIVERED_DETAIL) from None
     except (ApiError, HTTPException) as error:
         # Une erreur HTTP venue de R2 ne choisit ni le statut ni le message renvoyés au client.
@@ -100,7 +107,9 @@ def get_train_and_promote() -> TrainAndPromote:
         raise ApiError(500, ErrorCode.INTERNAL_ERROR, FAILED_DETAIL) from None
     function = getattr(module, PROMOTION_FUNCTION, None)
     if not callable(function):
-        logger.warning("POST /train (501) : %s ne définit pas %s (tâche R2).", PROMOTION_MODULE, PROMOTION_FUNCTION)
+        logger.warning(
+            "POST /train (501) : %s ne fournit pas de %s appelable (tâche R2).", PROMOTION_MODULE, PROMOTION_FUNCTION
+        )
         raise ApiError(501, ErrorCode.NOT_IMPLEMENTED, NOT_DELIVERED_DETAIL)
     return function
 
@@ -207,6 +216,15 @@ def reload_served_model(state: State, promoted_version: str | None = None) -> bo
                 f"version {served}" if served is not None else "aucun modèle (503)",
             )
             return False
+    if promoted_version is None:
+        # Rechargement par prudence (entraînement en échec ou résultat non conforme) : aucune
+        # version n'est attendue, on dit seulement ce qui est servi.
+        served = getattr(outcome, "version", None)
+        logger.info(
+            "Modèle servi rechargé par prudence après l'entraînement : %s.",
+            f"version {served}" if served is not None else "aucun modèle servi (503)",
+        )
+        return True
     logger.info("Modèle servi rechargé après l'entraînement.")
     return True
 
@@ -221,16 +239,16 @@ def reload_served_model(state: State, promoted_version: str | None = None) -> bo
         409: {"model": ErrorResponse, "description": "Un entraînement est déjà en cours."},
         422: {"model": ErrorResponse, "description": "Préréglage inconnu."},
         500: {"model": ErrorResponse, "description": "Entraînement en échec ou résultat non conforme."},
-        501: {"model": ErrorResponse, "description": "train_and_promote (tâche R2) pas encore livrée."},
+        501: {"model": ErrorResponse, "description": "train_and_promote (tâche R2) introuvable ou a levé NotImplementedError."},
     },
-    summary="Entraîner un modèle et le promouvoir s'il atteint le seuil",
+    summary="Entraîner un modèle et le promouvoir s'il atteint le seuil avec les variables du contrat",
 )
 def train(
     request: Request,
     train_and_promote: Annotated[TrainAndPromote, Depends(get_train_and_promote)],
     payload: TrainRequest | None = None,
 ) -> TrainResponse:
-    """Entraîne avec le préréglage demandé, puis promeut le modèle s'il atteint le seuil.
+    """Entraîne avec le préréglage demandé, puis R2 promeut le modèle s'il atteint le seuil avec les variables du contrat.
 
     Le corps est facultatif : sans corps, le préréglage est default. La réponse arrive à la
     fin de l'entraînement ; un second appel pendant ce temps reçoit 409.
@@ -253,10 +271,10 @@ def train(
         except (ApiError, HTTPException) as error:
             raise _r2_http_error(PROMOTION_FUNCTION, error) from None
         except NotImplementedError:
-            # Corps factice de C3 (src/registry/promotion.py) : la fonction existe, R2 non livrée.
+            # Fonctionnalité absente du code déployé (c'était le corps factice de C3, #60).
             # Son message n'est pas journalisé, comme pour toute exception de R2.
             logger.warning(
-                "POST /train (501) : %s a levé NotImplementedError (tâche R2 pas encore livrée).",
+                "POST /train (501) : %s a levé NotImplementedError (tâche R2).",
                 PROMOTION_FUNCTION,
             )
             raise ApiError(501, ErrorCode.NOT_IMPLEMENTED, NOT_DELIVERED_DETAIL) from None

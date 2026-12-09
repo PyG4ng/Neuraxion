@@ -78,6 +78,22 @@ def test_doc_examples_are_valid(model_name, example):
     getattr(schemas, model_name).model_validate(example)
 
 
+def test_doc_train_examples_follow_the_configured_promotion_threshold():
+    """Les réponses de POST /train de la notice suivent promotion.threshold de config/training.yaml."""
+    config = yaml.safe_load((DOC_PATH.parents[1] / "config" / "training.yaml").read_text(encoding="utf-8"))
+    promotion = config["promotion"]
+    threshold = promotion["threshold"]
+    examples = [example for name, example in _doc_examples() if name == "TrainResponse"]
+    # La notice montre une promotion et un refus.
+    assert {example["status"] for example in examples} >= {"promoted", "rejected"}
+    for example in examples:
+        assert example["promotion_threshold"] == threshold
+        if example["promoted"]:
+            # Condition nécessaire seulement : R2 vérifie aussi les variables du contrat.
+            value = example["metric_value"]
+            assert value >= threshold if promotion["greater_is_better"] else value <= threshold
+
+
 def test_models_refuse_unknown_fields():
     with pytest.raises(ValidationError):
         schemas.TrainRequest.model_validate({"preset": "rapide", "data_path": "/etc"})
