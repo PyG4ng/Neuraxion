@@ -9,12 +9,12 @@ Chaque exemple JSON précédé d'un commentaire `exemple` est vérifié par `tes
 | Route | Rôle | Tâche qui l'implémente | Réponse actuelle |
 |---|---|---|---|
 | `POST /predict` | prédire le risque de défaut d'une demande | A2 | 200 |
-| `POST /train` | entraîner, puis promouvoir si le seuil est atteint | A3 | 200 (501 tant que R2 n'est pas livrée) |
+| `POST /train` | entraîner, puis promouvoir si le seuil est atteint et les variables sont celles du contrat | A3 | 200 (modèle promu ou refusé) |
 | `GET /health` | état de l'API, de la base et du modèle | A1 | 200 |
 | `GET /schema` | contrat de données pour le formulaire | A1 | 200 |
 | `POST /feedback` | accord ou désaccord avec une décision (facultatif) | F1 | 200 |
 
-Les routes encore vides répondent 501 au format d'erreur commun, en nommant la tâche qui les remplira. Toutes les erreurs, y compris les erreurs de validation (422), les routes inconnues (404) et les erreurs imprévues (500), ont le format commun ci-dessous (`src/api/errors.py`).
+Une route posée par le contrat mais pas encore écrite répondrait 501 au format d'erreur commun, en nommant la tâche qui doit la remplir. Aucune ne l'est aujourd'hui : depuis la livraison de R2 (#14), `POST /train` ne répond plus 501 que dans les cas décrits sous « Raccord avec R2 ». Toutes les erreurs, y compris les erreurs de validation (422), les routes inconnues (404) et les erreurs imprévues (500), ont le format commun ci-dessous (`src/api/errors.py`).
 
 ## Format d'erreur commun
 
@@ -43,7 +43,7 @@ Toutes les erreurs ont la même forme. Le client teste `code`, qui est stable, p
 | `TRAINING_IN_PROGRESS` | 409 | un entraînement est déjà en cours (levé explicitement par A3 ; une autre 409 reçoit `BAD_REQUEST`) |
 | `PAYLOAD_TOO_LARGE` | 413 | corps de plus de 64 Ko |
 | `INTERNAL_ERROR` | 500 | erreur inattendue, détaillée dans les logs du backend, échec du modèle pendant `POST /predict`, et tout autre statut 5xx non listé ici |
-| `NOT_IMPLEMENTED` | 501 | route posée par le contrat, pas encore écrite |
+| `NOT_IMPLEMENTED` | 501 | route posée par le contrat, pas encore écrite ; aujourd'hui, seulement `POST /train` si `train_and_promote` manque ou lève `NotImplementedError` |
 | `MODEL_UNAVAILABLE` | 503 | aucun modèle validé, ou colonnes du modèle différentes du contrat de données |
 | `DATABASE_UNAVAILABLE` | 503 | PostgreSQL ne répond pas |
 
@@ -150,7 +150,7 @@ Le code est dans `src/api/predict.py` (route et démarrage), `src/api/served_mod
 Au démarrage, le `lifespan` du routeur `predict` (fusionné par FastAPI avec celui de l'application, sans toucher à `main.py`) :
 
 1. appelle `create_schema()`, qui exécute `src/db/schema.sql` sous un verrou consultatif PostgreSQL (deux processus qui démarrent ensemble ne se gênent pas). Une base absente ou non configurée n'empêche pas le démarrage : un avertissement est journalisé, et la table sera créée par la première inférence qui ne la trouve pas. Chaque inférence tente d'abord l'insertion : un rôle PostgreSQL qui a seulement le droit d'insérer dans une table déjà créée suffit ;
-2. charge le @champion une fois, par `load_champion()`, et le garde en mémoire. Les requêtes suivantes ne contactent pas MLflow ;
+2. charge le @champion une fois, par `load_champion()`, et le garde en mémoire. Les prédictions suivantes ne contactent pas MLflow (`POST /train`, lui, y enregistre son run) ;
 3. renseigne `app.state.model_info` (lu par `/health`) et pose `app.state.reload_model`.
 
 `app.state.reload_model` (raccord avec A3) : fonction synchrone, sans argument, qui recharge le @champion et met à jour le modèle servi et `app.state.model_info`. Elle renvoie le `ModelInfo` du modèle servi après l'appel, ou `None`. A3 l'appelle après une promotion, depuis une route `def` ou par `run_in_threadpool` depuis une route `async`, car elle bloque le temps du chargement. Deux appels simultanés sont exécutés l'un après l'autre. Comportement :
@@ -195,12 +195,12 @@ Si la base ne répond pas pendant l'enregistrement d'une inférence en erreur, l
 
 `created_at` est l'heure à laquelle la route reçoit la demande validée, en UTC (suffixe `Z`, par exemple `2026-11-27T09:15:42.120000Z` ; l'exemple plus haut montre qu'un autre fuseau est aussi valide pour le contrat). `latency_ms` mesure le traitement jusqu'à la décision, ou jusqu'à l'échec pour une ligne `error`, sans l'écriture en base. Pour un échec du modèle, `error_message` vaut `Le modèle a échoué pendant la prédiction (ValueError).` (le type de l'exception, jamais son message ; un nom de type qui n'est pas un identifiant Python d'au plus 64 caractères devient `exception`) ou `Sortie du modèle inexploitable : ...`. Une sortie de `predict_proba` en tableau `object` faite de réels ou de `Decimal` est convertie en `float64` ; un booléen, un complexe, une durée ou une date NumPy est refusé, quelle que soit la forme de la sortie (tableau, liste, DataFrame). Les deux colonnes doivent être finies et comprises entre 0 et 1. `input_data` contient toutes les variables du contrat et elles seules, `null` pour une variable facultative absente. Logs : chaque requête a sa ligne d'accès (méthode, route, statut, durée, voir A1) ; une inférence réussie ajoute une ligne avec son identifiant, le nom et la version du modèle et la durée ; une erreur du modèle ou une base injoignable ajoute une ligne avec l'identifiant et le type de l'erreur ; sans modèle, seule la ligne d'accès est écrite (l'absence de modèle est signalée au chargement), plus un avertissement avec l'identifiant si la ligne `error` ne peut pas être enregistrée. Jamais les données de la demande, la probabilité ni le message d'une exception venue du modèle, de `load_champion()` ou de PostgreSQL. Seuls les textes fixes écrits par l'API sont repris : variables `POSTGRES_*` manquantes ou port non entier au démarrage, cause du refus d'un champion (par exemple les noms des variables différentes du contrat).
 
-À raccorder quand R1 (#8) sera livré :
+Raccord avec R1 (#8), livré :
 
-- vérifier que `load_champion()` renvoie les attributs ci-dessus, ou adapter seulement `to_served_model()` dans `src/api/served_model.py` ;
-- vérifier que le modèle chargé expose `predict_proba` et `classes_` (`mlflow.sklearn.load_model` le fait, un modèle `pyfunc` non) ;
-- lancer `POST /predict` sur le modèle factice de `scripts/register_dummy_model.py` et vérifier la ligne en base (requête SQL ci-dessous) ;
-- A3 appelle `app.state.reload_model()` après une promotion.
+- `load_champion()` renvoie un champion que l'API sait servir : `tests/registry/test_train_and_promote.py::test_load_champion_charge_le_modele_promu` et `test_l_api_accepte_le_champion_entraine` (passage par `adapt_champion()` de `src/api/served_model.py`), sur des prêts synthétiques ;
+- le modèle chargé par `mlflow.sklearn.load_model` expose `predict_proba` et `classes_` (un modèle `pyfunc` ne le ferait pas) ;
+- A3 appelle `app.state.reload_model()` après une promotion (voir `POST /train`) ;
+- reste à faire à la main : lancer `POST /predict` sur le vrai `@champion` (ou sur le modèle factice de `scripts/register_dummy_model.py`) et vérifier la ligne en base (requête SQL ci-dessous).
 
 ## POST /train
 
@@ -209,23 +209,25 @@ Protégée par l'en-tête `X-API-Key`, comparé à la variable d'environnement `
 Requête complète, avec une clé fictive :
 
 ```bash
-curl -X POST http://localhost:8000/train   -H "X-API-Key: <valeur de TRAIN_API_KEY>"   -H "Content-Type: application/json"   -d '{"preset": "rapide"}'
+curl -X POST http://localhost:8000/train   -H "X-API-Key: <valeur de TRAIN_API_KEY>"   -H "Content-Type: application/json"   -d '{"preset": "default"}'
 ```
 
 Corps seul :
 
 <!-- exemple: TrainRequest -->
 ```json
-{"preset": "rapide"}
+{"preset": "default"}
 ```
 
-| Préréglage | Usage |
-|---|---|
-| `default` | toute la période d'entraînement |
-| `rapide` | 50 000 prêts tirés avec la graine, pour la démonstration |
-| `faible` | modèle volontairement faible, pour montrer un refus |
+| Préréglage | Usage | Résultat attendu sur 2014 |
+|---|---|---|
+| `default` | toute la période d'entraînement, HistGradientBoosting avec V1 et T2 (choix de M4) | promu : 0,6567 de ROC-AUC (notebook 07) |
+| `rapide` | 50 000 prêts tirés avec la graine, régression logistique de référence (V1, T1) | refusé : 0,6445, sous le seuil (notebook 07) |
+| `faible` | régression logistique sur deux variables, pour montrer un refus | refusé : 0,587 (M2, `docs/protocole_validation.md`) |
 
-Réponse 200, modèle promu :
+Le seuil de promotion vaut 0,6502 (`promotion.threshold` de `config/training.yaml`). Un refus n'est pas une erreur : la réponse est 200, avec `status` à `rejected`.
+
+Réponse 200, modèle promu (métrique et seuils de `default` d'après le notebook 07 ; `run_id` et version fictifs) :
 
 <!-- exemple: TrainResponse -->
 ```json
@@ -233,15 +235,15 @@ Réponse 200, modèle promu :
   "status": "promoted",
   "run_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
   "metric_name": "roc_auc",
-  "metric_value": 0.71,
-  "promotion_threshold": 0.65,
+  "metric_value": 0.6567,
+  "promotion_threshold": 0.6502,
   "promoted": true,
   "model_version": "4",
-  "decision_threshold": 0.29
+  "decision_threshold": 0.62
 }
 ```
 
-Réponse 200, modèle refusé : l'alias `@champion` ne bouge pas, le refus est tracé dans MLflow et dans les logs.
+Réponse 200, modèle refusé : l'alias `@champion` ne bouge pas. Le run est enregistré dans MLflow avec le tag `decision` à `rejected`, et le refus est journalisé ; si l'écriture de ce tag échoue par une `MlflowException`, l'échec est journalisé et la réponse ne change pas (toute autre exception donne une 500). Métrique de `faible` d'après M2 ; `run_id` et seuil de décision fictifs.
 
 <!-- exemple: TrainResponse -->
 ```json
@@ -249,15 +251,15 @@ Réponse 200, modèle refusé : l'alias `@champion` ne bouge pas, le refus est t
   "status": "rejected",
   "run_id": "0f9e8d7c6b5a49382716f5e4d3c2b1a0",
   "metric_name": "roc_auc",
-  "metric_value": 0.58,
-  "promotion_threshold": 0.65,
+  "metric_value": 0.587,
+  "promotion_threshold": 0.6502,
   "promoted": false,
   "model_version": null,
   "decision_threshold": 0.5
 }
 ```
 
-La décision de promotion est prise par `should_promote()` (lot P3) : pour la ROC-AUC, le modèle est promu si `metric_value >= promotion_threshold`. La réponse ne refait pas ce calcul, mais son modèle Pydantic vérifie sa cohérence interne :
+La décision de promotion est prise par R2 (lot P3) : pour la ROC-AUC, la promotion exige `metric_value >= promotion_threshold` (`should_promote()`) et les mêmes variables que le contrat de données. Un modèle dont les variables diffèrent est refusé même au-dessus du seuil, puisque l'API ne pourrait pas le servir. La réponse ne refait pas ce calcul, mais son modèle Pydantic vérifie sa cohérence interne :
 
 - `status` vaut `promoted` si et seulement si `promoted` est vrai ;
 - `model_version` est renseigné si et seulement si le modèle est promu, et c'est alors un entier écrit en texte.
@@ -270,7 +272,7 @@ Le code est dans `src/api/train.py` et `src/api/security.py`. Les contrôles se 
 |---|---|---|
 | 1 | en-tête `X-API-Key` présent et non vide | 401 `UNAUTHORIZED`, avec l'en-tête `WWW-Authenticate: APIKey` |
 | 2 | clé égale à `TRAIN_API_KEY` | 403 `FORBIDDEN`, avec le même message si la clé est fausse ou si `TRAIN_API_KEY` est absente ou vide sur le serveur (la route reste alors fermée) |
-| 3 | `train_and_promote` disponible (tâche R2) | 501 `NOT_IMPLEMENTED`, qui nomme R2 et `src/registry/promotion.py` |
+| 3 | `train_and_promote` trouvée (tâche R2, livrée) | 501 `NOT_IMPLEMENTED`, qui nomme R2 et `src/registry/promotion.py`, si le module `src.registry.promotion` est introuvable, ou si `train_and_promote` y est absente ou non appelable ; une autre erreur d'import (dépendance manquante, nom absent de `src/registry/__init__.py`) donne 500. Un `NotImplementedError` à l'appel donne aussi 501, mais après le contrôle 5 (voir « Raccord avec R2 ») |
 | 4 | préréglage connu | 422 `VALIDATION_ERROR` sur le champ `preset` |
 | 5 | aucun entraînement en cours | 409 `TRAINING_IN_PROGRESS` |
 
@@ -289,7 +291,7 @@ Un seul entraînement à la fois : la route prend un verrou sans attendre, et un
 
 Le verrou est libéré à la fin de l'entraînement, qu'il réussisse ou échoue, même si le client s'est déconnecté entre-temps. Il vaut pour un processus : l'API doit tourner avec un seul processus uvicorn et une seule instance : `--workers 1` explicitement, car uvicorn lit aussi la variable `WEB_CONCURRENCY` quand l'option manque, point à reprendre dans la commande de démarrage du backend (tâche I1). La route est synchrone : FastAPI l'exécute dans un fil, si bien que `/health`, `/schema` et `/predict` continuent de répondre pendant l'entraînement.
 
-Une exception levée par `train_and_promote` ou à l'import de son module, `sys.exit()`, toute autre `BaseException` et une erreur HTTP (`ApiError`, `HTTPException`) compris, donne une 500 `INTERNAL_ERROR` : R2 ne choisit ni le statut ni le message renvoyés au client. Elle est journalisée avec son type et ses cadres dans `src/`, sans son message. Un module introuvable à l'intérieur de R2 est nommé dans les logs. Un résultat qui ne respecte pas `TrainResponse`, ou dont la métrique ou un seuil vaut `NaN` ou l'infini, donne aussi une 500, et les logs nomment les champs fautifs, sans leurs valeurs.
+En dehors des cas 501 décrits sous « Raccord avec R2 » (module ou fonction absents, `NotImplementedError` à l'appel), une exception levée par `train_and_promote` ou à l'import de son module, `sys.exit()`, toute autre `BaseException` et une erreur HTTP (`ApiError`, `HTTPException`) compris, donne une 500 `INTERNAL_ERROR` : R2 ne choisit ni le statut ni le message renvoyés au client. Elle est journalisée avec son type et ses cadres dans `src/`, sans son message. Un module introuvable à l'intérieur de R2 est nommé dans les logs. Un résultat qui ne respecte pas `TrainResponse`, ou dont la métrique ou un seuil vaut `NaN` ou l'infini, donne aussi une 500, et les logs nomment les champs fautifs, sans leurs valeurs.
 
 ### Rechargement du modèle servi
 
@@ -297,20 +299,20 @@ Après une promotion, la route appelle `app.state.reload_model()`, posée par A2
 
 ### Raccord avec R2 (lot P3)
 
-`train_and_promote(preset)` n'existe pas encore (#14). La route l'importe seulement à la demande (`get_train_and_promote`, dans `src/api/train.py`) : l'API démarre sans le module, et sans charger MLflow. Tant que `src/registry/promotion.py` manque, qu'il ne définit pas `train_and_promote`, ou que celle-ci lève `NotImplementedError` à l'appel (le corps factice posé par C3, #60), une requête authentifiée reçoit 501 `NOT_IMPLEMENTED`. Dans ce dernier cas seulement, le verrou est déjà pris : le 501 vient après le contrôle du corps (422) et du verrou (409), et le rechargement prudent du modèle servi a lieu comme après tout échec ; le message de l'exception n'est pas journalisé. Ce statut est le même que celui des routes encore vides du contrat : la fonctionnalité n'est pas encore dans le code, ce n'est pas une panne passagère (503, qu'un client ou une sonde de santé pourrait réessayer). Une dépendance manquante à l'intérieur du module de R2 (MLflow absent, par exemple) n'est pas masquée : elle donne une 500 et ses cadres dans les logs.
+R2 est livrée (#14) : `train_and_promote(preset)` est dans `src/registry/promotion.py`. La route résout la fonction à chaque requête (`get_train_and_promote`, dans `src/api/train.py`). Au démarrage, le chargement du `@champion` par `POST /predict` importe déjà le paquet `src.registry`, donc `src.registry.promotion` et MLflow ; si cet import échoue, l'API démarre quand même, sans modèle. Le code garde la réponse 501 `NOT_IMPLEMENTED` pour deux étapes. Avant le verrou : module `src.registry.promotion` introuvable, ou `train_and_promote` absente ou non appelable ; si elle disparaît du fichier, l'import de `src.registry` lui-même échoue, et c'est une 500. Après le verrou : un `NotImplementedError` qui remonte de l'appel, quelle que soit son origine dans R2 (c'était le corps factice de C3, #60). Dans ce dernier cas seulement, le verrou est déjà pris : le 501 vient après le contrôle du corps (422) et du verrou (409), et le rechargement prudent du modèle servi a lieu comme après tout échec ; le message de l'exception n'est pas journalisé. 501 dit que la fonctionnalité manque dans le code, pas une panne passagère (503, qu'un client ou une sonde de santé pourrait réessayer). Une dépendance manquante à l'intérieur du module de R2 (MLflow absent, par exemple) n'est pas masquée : elle donne une 500 et ses cadres dans les logs.
 
 Ce que la route attend de R2 :
 
 - `train_and_promote(preset)` est synchrone et reçoit `default`, `rapide` ou `faible` en argument positionnel ;
 - elle renvoie une `TrainResponse`, un dictionnaire ou un objet qui ont au moins les huit champs de la réponse ci-dessus ; un champ en plus est ignoré, et les valeurs sont validées selon les règles souples de Pydantic (un entier pour un nombre décimal, par exemple) ;
 - elle lève une exception si l'entraînement échoue (préréglage absent de `config/training.yaml`, données manquantes) ;
-- elle déplace elle-même `@champion` et pose le tag `decision_threshold` ; la route ne touche pas au Model Registry.
+- en cas de promotion seulement, elle enregistre une nouvelle version, y pose le tag `decision_threshold` et déplace elle-même `@champion` ; la route ne touche pas au Model Registry.
 
-Quand R2 sera livrée, il restera à :
+Ce qui est vérifié, et ce qui reste à faire :
 
-1. vérifier que la valeur renvoyée par `train_and_promote` passe `TrainResponse` (un test de bout en bout avec le préréglage `rapide`) ;
-2. vérifier avec le vrai `@champion` de R1 que `/predict` renvoie la nouvelle version après une promotion (critère de l'issue #21). Avec un faux `@champion` et le vrai `app.state.reload_model` de A2, c'est déjà testé : `tests/api/test_train.py::test_a_promotion_makes_predict_serve_the_new_version`, et sur PostgreSQL `tests/db/test_api_postgres.py::test_the_recorded_version_follows_a_promotion` ;
-3. retirer de ce document la mention « 501 tant que R2 n'est pas livrée » du tableau des routes.
+1. La valeur renvoyée par `train_and_promote` passe `TrainResponse` pour les trois préréglages : `tests/registry/test_train_and_promote.py::test_le_resultat_est_la_reponse_de_post_train`, sur des prêts synthétiques et un MLflow local.
+2. Après une promotion, si le rechargement réussit, `/predict` sert la nouvelle version : c'est testé avec un faux `@champion` et le vrai `app.state.reload_model` de A2 (`tests/api/test_train.py::test_a_promotion_makes_predict_serve_the_new_version`, et sur PostgreSQL `tests/db/test_api_postgres.py::test_the_recorded_version_follows_a_promotion`).
+3. Reste à faire : un appel complet de `POST /train` sur la vraie table d'entraînement, avec le MLflow de Compose, qui vérifie que `default` est promu, que `/predict` et `/health` donnent la nouvelle version, puis que `faible` est refusé sans déplacer `@champion`. L'issue #21 demande explicitement le contrôle de la nouvelle version par `/predict`. Le scénario prévu utilisera le Compose complet (I1, PR #64), à la répétition de la démonstration (S6, #40).
 
 Les tests (`tests/api/test_train.py`) remplacent `train_and_promote` par une fausse fonction (`app.dependency_overrides[train.get_train_and_promote]`) ou par un faux module `src.registry.promotion`.
 
