@@ -81,12 +81,14 @@ def get_train_and_promote() -> TrainAndPromote:
 
     La fonction est résolue à chaque requête. R2 est livrée (#14) : le chargement du @champion
     au démarrage importe déjà src.registry, donc ce module et MLflow. La route répond 501 si le
-    module est introuvable ou si train_and_promote n'y est pas appelable. Une fonction retirée
-    du fichier fait échouer l'import de src.registry (son __init__ l'importe) : 500 si cet
-    import a lieu pendant la requête, 501 si le chargement du @champion l'a déjà tenté (le
-    module de R2, chargé, reste dans sys.modules sans la fonction). Une autre erreur d'import
-    interne au module (une dépendance qui lui manque) donne une 500, avec ses cadres dans les
-    logs. Les tests remplacent cet adaptateur par app.dependency_overrides.
+    module est introuvable ou si train_and_promote n'y est pas appelable. train_and_promote
+    retirée du fichier fait échouer l'import de src.registry (son __init__ l'importe) : 500 si
+    c'est la requête qui fait la première tentative d'import, 501 ensuite (le module de R2,
+    chargé, reste dans sys.modules sans la fonction). En production, le chargement du @champion
+    fait cette première tentative au démarrage, sans réponse HTTP : la première requête reçoit
+    déjà 501. Pour un autre nom retiré du paquet, voir « Raccord avec R2 » dans docs/api.md.
+    Une dépendance qui manque au module donne une 500, avec ses cadres dans les logs. Les tests
+    remplacent cet adaptateur par app.dependency_overrides.
     """
     try:
         module = importlib.import_module(PROMOTION_MODULE)
@@ -177,13 +179,46 @@ def _r2_http_error(where: str, error: Exception) -> ApiError:
     return ApiError(500, ErrorCode.INTERNAL_ERROR, FAILED_DETAIL)
 
 
+def _served_version(outcome: Any) -> tuple[Any, str]:
+    """Version que reload_model dit servir, et son libellé pour le journal.
+
+    None (rien n'est servi) donne (None, "aucun modèle"). Un objet dont la version ne se lit
+    pas, ou ne se formate pas, donne (_MISSING, "une version illisible") et un message
+    d'erreur. Ne lève jamais d'Exception.
+    """
+    if outcome is None:
+        return None, "aucun modèle"
+    try:
+        served = outcome.version
+        label = "aucun modèle" if served is None else f"version {served}"
+    except Exception as error:  # noqa: BLE001 - une version illisible ne change pas la réponse
+        logger.error("Version du modèle rechargé illisible (%s).", type(error).__name__)
+        return _MISSING, "une version illisible"
+    return served, label
+
+
 def reload_served_model(state: State, promoted_version: str | None = None) -> bool:
     """Appelle app.state.reload_model() (A2). Renvoie True si le rechargement a réussi ; ne lève jamais d'Exception.
 
     Avec promoted_version, le rechargement ne réussit que si /predict sert cette version : le
     rechargeur de A2 garde l'ancien modèle si le registre ne répond pas, et ne sert plus rien
-    si le nouveau champion est incompatible.
+    si le nouveau champion est incompatible. La route l'appelle dans son finally : une
+    exception ici remplacerait la réponse de l'entraînement. Toute erreur imprévue est donc
+    journalisée (son type seulement) et donne False.
     """
+    try:
+        return _reload_served_model(state, promoted_version)
+    except Exception as error:  # noqa: BLE001 - le statut de l'entraînement doit rester celui de la réponse
+        try:
+            name = type(error).__name__
+        except Exception:  # noqa: BLE001
+            name = "exception"
+        logger.error("Rechargement du modèle servi interrompu par une erreur imprévue (%s).", name)
+        return False
+
+
+def _reload_served_model(state: State, promoted_version: str | None) -> bool:
+    """Corps de reload_served_model, qui peut lever sur un rechargeur ou un résultat pathologique."""
     reload = getattr(state, "reload_model", None)
     if reload is None:
         logger.warning(
@@ -202,30 +237,33 @@ def reload_served_model(state: State, promoted_version: str | None = None) -> bo
             _app_frames(error),
         )
         return False
-    if inspect.isawaitable(outcome):
-        if inspect.iscoroutine(outcome):
+    try:
+        asynchronous = inspect.isawaitable(outcome)
+        if asynchronous and inspect.iscoroutine(outcome):
             outcome.close()
+    except Exception as error:  # noqa: BLE001 - un résultat inexploitable ne change pas la réponse
+        logger.error("Résultat de app.state.reload_model inexploitable (%s).", type(error).__name__)
+        return False
+    if asynchronous:
         logger.warning("app.state.reload_model doit être synchrone : le modèle servi n'a pas été rechargé.")
         return False
+    served, label = _served_version(outcome)
     if promoted_version is not None:
-        served = getattr(outcome, "version", None)
-        if served != promoted_version:
+        if served is _MISSING or served != promoted_version:
             logger.error(
                 "Version %s promue @champion, mais POST /predict sert %s : voir le chargement du modèle plus haut.",
                 promoted_version,
-                f"version {served}" if served is not None else "aucun modèle (503)",
+                "aucun modèle (503)" if served is None else label,
             )
             return False
-    if promoted_version is None:
-        # Rechargement par prudence (entraînement en échec ou résultat non conforme) : aucune
-        # version n'est attendue, on dit seulement ce qui est servi.
-        served = getattr(outcome, "version", None)
-        logger.info(
-            "Modèle servi rechargé par prudence après l'entraînement : %s.",
-            f"version {served}" if served is not None else "aucun modèle servi (503)",
-        )
+        logger.info("Modèle servi rechargé après l'entraînement.")
         return True
-    logger.info("Modèle servi rechargé après l'entraînement.")
+    # Rechargement par prudence (entraînement en échec ou résultat non conforme) : aucune
+    # version n'est attendue, on dit seulement ce qui est servi.
+    logger.info(
+        "Modèle servi rechargé par prudence après l'entraînement : %s.",
+        "aucun modèle servi (503)" if served is None else label,
+    )
     return True
 
 
