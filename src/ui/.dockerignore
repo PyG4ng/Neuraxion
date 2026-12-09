@@ -1,0 +1,9 @@
+# Les dépendances et la construction se refont dans l'image : celles de la machine
+# (Windows, macOS) n'ont pas les bons binaires pour Linux.
+node_modules
+dist
+Dockerfile
+.dockerignore
+
+# Secrets : aucun fichier .env (.env.local, .env.production...) n'entre dans l'image
+**/.env*

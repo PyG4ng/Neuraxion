@@ -1,6 +1,11 @@
-# Services de production. Pour l'instant, seul PostgreSQL est déclaré :
-# mlflow, backend, ui et le profil jupyter arrivent avec la tâche I1.
+# Services de production (tâche I1) : postgres, mlflow, backend et ui ; jupyter dans le profil experiment.
 # Avant le premier lancement : cp .env.example .env.production, puis renseigner les valeurs vides.
+# Si Kaggle refuse le téléchargement : déposer accepted_2007_to_2018Q4.csv.gz dans data/raw/, puis relancer.
+#   docker compose up --build                         lance l'application
+#   docker compose --profile experiment up jupyter    lance Jupyter (jeton : JUPYTER_TOKEN de .env.experiment)
+# Ports publiés seulement sur la machine locale :
+#   interface http://localhost:8080 · API http://localhost:8000 · MLflow http://localhost:5050
+#   Jupyter http://localhost:8888 · PostgreSQL localhost:5433
 name: neuraxion
 
 services:
@@ -18,5 +23,104 @@ services:
       timeout: 5s
       retries: 10
 
+  mlflow:
+    build:
+      context: .
+      target: prod
+    # Commande de C3 (docs/conventions_mlflow.md), écrite dans le script pour encoder le mot de passe.
+    command: ["bash", "scripts/start_mlflow.sh"]
+    env_file: .env.production
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      # 5050 sur la machine : le port 5000 est pris par AirPlay sur macOS.
+      - "127.0.0.1:5050:5000"
+    volumes:
+      - mlflow_artifacts:/mlartifacts
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5m
+      start_interval: 3s
+
+  backend:
+    build:
+      context: .
+      target: prod
+    env_file: .env.production
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mlflow:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - data:/app/data
+      # data/raw/ du dépôt, en lecture seule : un fichier Kaggle déposé à la main y est recopié
+      # dans le volume au démarrage (scripts/start_backend.sh). En écriture, ce dossier créé
+      # par Docker appartiendrait à root sous Linux, et le téléchargement échouerait.
+      - ./data/raw:/mnt/data/raw:ro
+    healthcheck:
+      # /health répond 200 même sans modèle et sans base (docs/api.md) : la sonde vérifie aussi
+      # la base. Sans modèle, le backend reste sain, et POST /predict répond 503.
+      test: ["CMD", "python", "-c", "import json, urllib.request; body = json.load(urllib.request.urlopen('http://localhost:8000/health', timeout=4)); raise SystemExit(body.get('database') != 'ok')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      # Le premier démarrage télécharge et charge les données, puis entraîne un premier modèle.
+      start_period: 30m
+      start_interval: 5s
+
+  ui:
+    build: ./src/ui
+    environment:
+      API_URL: http://backend:8000
+    depends_on:
+      # L'interface s'ouvre sans attendre l'API : pendant le premier démarrage du backend,
+      # elle affiche « L'API ne répond pas » et propose de réessayer.
+      backend:
+        condition: service_started
+    ports:
+      - "127.0.0.1:8080:4173"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:4173/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 1m
+      start_interval: 2s
+
+  jupyter:
+    profiles: [experiment]
+    build:
+      context: .
+      target: notebook
+    env_file:
+      - path: .env.production
+      - path: .env.experiment
+        required: false
+    environment:
+      # Le MLflow de Compose, et non le MLflow local de .env.experiment, lancé hors de Docker.
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      # La clé de POST /train ne sert pas dans Jupyter : elle est vidée. Le jeton Kaggle reste,
+      # le notebook 01 s'en sert.
+      TRAIN_API_KEY: ""
+    depends_on:
+      mlflow:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8888:8888"
+    volumes:
+      # Notebooks et code montés depuis le dépôt : ce qui est modifié dans Jupyter y est enregistré.
+      - ./notebooks:/app/notebooks
+      - ./src:/app/src
+      - data:/app/data
+
 volumes:
   postgres_data:
+  mlflow_artifacts:
+  data:
