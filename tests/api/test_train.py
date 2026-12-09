@@ -567,6 +567,22 @@ def test_a_precaution_reload_logs_the_model_returned_by_reload(app, client, capl
     ]
 
 
+class BrokenInfo:
+    @property
+    def version(self):
+        raise RuntimeError("panne")
+
+
+@pytest.mark.parametrize(("trainer", "status"), [(FakeTrainer(result=PROMOTED), 200), (FakeTrainer(error=RuntimeError("échec")), 500)])
+def test_an_unreadable_reloaded_version_does_not_change_the_status(app, client, caplog, trainer, status):
+    # Proposé en revue de #70 : la version se lisait hors du try, et la promotion répondait 500.
+    app.state.reload_model = lambda: BrokenInfo()
+    use(app, trainer)
+    with caplog.at_level(logging.INFO, logger="neuraxion"):
+        assert post(client).status_code == status
+    assert "Version du modèle rechargé illisible (RuntimeError)." in caplog.text
+
+
 def test_without_reload_model_the_promotion_still_answers_200(app, client, caplog):
     # Le lifespan du routeur predict (A2) pose reload_model : on le retire pour ce cas.
     del app.state.reload_model

@@ -81,12 +81,14 @@ def get_train_and_promote() -> TrainAndPromote:
 
     La fonction est résolue à chaque requête. R2 est livrée (#14) : le chargement du @champion
     au démarrage importe déjà src.registry, donc ce module et MLflow. La route répond 501 si le
-    module est introuvable ou si train_and_promote n'y est pas appelable. train_and_promote retirée
-    du fichier fait échouer l'import de src.registry (son __init__ l'importe) : 500 si c'est la
-    requête qui fait la première tentative d'import, 501 ensuite (le module de R2, chargé, reste
-    dans sys.modules sans la fonction). En production, le chargement du @champion fait cette
-    première tentative au démarrage, sans réponse HTTP : la première requête reçoit déjà 501. Pour un autre nom retiré du paquet, voir « Raccord avec R2 » dans docs/api.md.
-    Une dépendance qui manque au module donne une 500, avec ses cadres dans les logs. Les tests remplacent cet adaptateur par app.dependency_overrides.
+    module est introuvable ou si train_and_promote n'y est pas appelable. train_and_promote
+    retirée du fichier fait échouer l'import de src.registry (son __init__ l'importe) : 500 si
+    c'est la requête qui fait la première tentative d'import, 501 ensuite (le module de R2,
+    chargé, reste dans sys.modules sans la fonction). En production, le chargement du @champion
+    fait cette première tentative au démarrage, sans réponse HTTP : la première requête reçoit
+    déjà 501. Pour un autre nom retiré du paquet, voir « Raccord avec R2 » dans docs/api.md.
+    Une dépendance qui manque au module donne une 500, avec ses cadres dans les logs. Les tests
+    remplacent cet adaptateur par app.dependency_overrides.
     """
     try:
         module = importlib.import_module(PROMOTION_MODULE)
@@ -177,6 +179,16 @@ def _r2_http_error(where: str, error: Exception) -> ApiError:
     return ApiError(500, ErrorCode.INTERNAL_ERROR, FAILED_DETAIL)
 
 
+def _served_label(outcome: Any) -> str:
+    """Ce que /predict sert d'après reload_model, sans jamais lever : la version se lit hors du try de l'appel."""
+    try:
+        served = getattr(outcome, "version", None)
+    except Exception as error:  # noqa: BLE001 - une version illisible ne change pas la réponse
+        logger.error("Version du modèle rechargé illisible (%s).", type(error).__name__)
+        return "une version illisible"
+    return f"version {served}" if served is not None else "aucun modèle servi (503)"
+
+
 def reload_served_model(state: State, promoted_version: str | None = None) -> bool:
     """Appelle app.state.reload_model() (A2). Renvoie True si le rechargement a réussi ; ne lève jamais d'Exception.
 
@@ -207,23 +219,19 @@ def reload_served_model(state: State, promoted_version: str | None = None) -> bo
             outcome.close()
         logger.warning("app.state.reload_model doit être synchrone : le modèle servi n'a pas été rechargé.")
         return False
+    served = _served_label(outcome)
     if promoted_version is not None:
-        served = getattr(outcome, "version", None)
-        if served != promoted_version:
+        if served != f"version {promoted_version}":
             logger.error(
                 "Version %s promue @champion, mais POST /predict sert %s : voir le chargement du modèle plus haut.",
                 promoted_version,
-                f"version {served}" if served is not None else "aucun modèle (503)",
+                served,
             )
             return False
     if promoted_version is None:
         # Rechargement par prudence (entraînement en échec ou résultat non conforme) : aucune
         # version n'est attendue, on dit seulement ce qui est servi.
-        served = getattr(outcome, "version", None)
-        logger.info(
-            "Modèle servi rechargé par prudence après l'entraînement : %s.",
-            f"version {served}" if served is not None else "aucun modèle servi (503)",
-        )
+        logger.info("Modèle servi rechargé par prudence après l'entraînement : %s.", served)
         return True
     logger.info("Modèle servi rechargé après l'entraînement.")
     return True
