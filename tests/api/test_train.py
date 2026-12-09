@@ -552,6 +552,18 @@ def test_a_failed_training_reloads_as_a_precaution(app, client):
     assert reloader.calls == 1
 
 
+@pytest.mark.parametrize(("served", "expected"), [("3", "version 3"), (None, "aucun modèle servi (503)")])
+def test_a_precaution_reload_logs_what_predict_serves(app, client, caplog, served, expected):
+    # Après un échec, aucune version n'est attendue : le journal dit ce que /predict sert.
+    info = None if served is None else schemas.ModelInfo(name="credit-default", version=served, decision_threshold=0.31)
+    app.state.reload_model = lambda: info
+    use(app, FakeTrainer(error=RuntimeError("échec")))
+    with caplog.at_level(logging.INFO, logger="neuraxion"):
+        assert post(client).status_code == 500
+    assert f"rechargé par prudence après l'entraînement : {expected}." in caplog.text
+    assert "Modèle servi rechargé après l'entraînement." not in caplog.text
+
+
 def test_without_reload_model_the_promotion_still_answers_200(app, client, caplog):
     # Le lifespan du routeur predict (A2) pose reload_model : on le retire pour ce cas.
     del app.state.reload_model

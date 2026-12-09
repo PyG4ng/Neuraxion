@@ -82,11 +82,11 @@ def get_train_and_promote() -> TrainAndPromote:
     La fonction est résolue à chaque requête. R2 est livrée (#14) : le chargement du @champion
     au démarrage importe déjà src.registry, donc ce module et MLflow. La route répond 501 si le
     module est introuvable ou si train_and_promote n'y est pas appelable. Une fonction retirée
-    du fichier fait échouer l'import de src.registry (son __init__ l'importe) : 500 si cet
-    import a lieu pendant la requête, 501 si le chargement du @champion l'a déjà tenté (le
-    module de R2, chargé, reste dans sys.modules sans la fonction). Une autre erreur d'import
-    interne au module (une dépendance qui lui manque) donne une 500, avec ses cadres dans les
-    logs. Les tests remplacent cet adaptateur par app.dependency_overrides.
+    du fichier fait échouer l'import de src.registry (son __init__ l'importe) : 500 à la
+    première tentative d'import, 501 ensuite (le module de R2, chargé, reste dans sys.modules
+    sans la fonction) ; en production, c'est le chargement du @champion qui fait cette première
+    tentative. Pour un autre nom retiré du paquet, voir « Raccord avec R2 » dans docs/api.md.
+    Une dépendance qui manque au module donne une 500, avec ses cadres dans les logs. Les tests remplacent cet adaptateur par app.dependency_overrides.
     """
     try:
         module = importlib.import_module(PROMOTION_MODULE)
