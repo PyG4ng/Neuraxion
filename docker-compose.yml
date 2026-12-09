@@ -6,6 +6,8 @@
 # Ports publiés seulement sur la machine locale :
 #   interface http://localhost:8080 · API http://localhost:8000 · MLflow http://localhost:5050
 #   Jupyter http://localhost:8888 · PostgreSQL localhost:5433
+# Port déjà pris : en choisir un autre dans un fichier .env à la racine (README, « Port déjà pris »),
+# avec UI_HOST_PORT, API_HOST_PORT, MLFLOW_HOST_PORT, JUPYTER_HOST_PORT ou POSTGRES_HOST_PORT.
 name: neuraxion
 
 services:
@@ -14,7 +16,7 @@ services:
     env_file: .env.production
     ports:
       # Publié seulement sur la machine locale, sur 5433 pour ne pas gêner un PostgreSQL déjà installé.
-      - "127.0.0.1:5433:5432"
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -35,7 +37,7 @@ services:
         condition: service_healthy
     ports:
       # 5050 sur la machine : le port 5000 est pris par AirPlay sur macOS.
-      - "127.0.0.1:5050:5000"
+      - "127.0.0.1:${MLFLOW_HOST_PORT:-5050}:5000"
     volumes:
       - mlflow_artifacts:/mlartifacts
     healthcheck:
@@ -57,7 +59,7 @@ services:
       mlflow:
         condition: service_healthy
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${API_HOST_PORT:-8000}:8000"
     volumes:
       - data:/app/data
       # data/raw/ du dépôt, en lecture seule : un fichier Kaggle déposé à la main y est recopié
@@ -85,7 +87,7 @@ services:
       backend:
         condition: service_started
     ports:
-      - "127.0.0.1:8080:4173"
+      - "127.0.0.1:${UI_HOST_PORT:-8080}:4173"
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:4173/"]
       interval: 30s
@@ -113,7 +115,7 @@ services:
       mlflow:
         condition: service_healthy
     ports:
-      - "127.0.0.1:8888:8888"
+      - "127.0.0.1:${JUPYTER_HOST_PORT:-8888}:8888"
     volumes:
       # Notebooks et code montés depuis le dépôt : ce qui est modifié dans Jupyter y est enregistré.
       - ./notebooks:/app/notebooks
