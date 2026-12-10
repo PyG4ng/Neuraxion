@@ -248,3 +248,103 @@ def test_ex_aequo_au_point_de_coupure():
 def test_entrees_invalides(proba, profit):
     with pytest.raises(ValueError):
         sd.courbe_profit(proba, profit, [0.5])
+
+
+def test_bilan_taux_de_defaut_des_seuls_acceptes():
+    # Les deux prêts acceptés sont remboursés, alors que 1 prêt sur 4 est en défaut en tout.
+    bilan = sd.bilan_politique(refus=[True, False, False, True], y=[1, 0, 0, 0], profit=[-500.0, 100.0, -300.0, 50.0])
+    assert bilan["taux_defaut_acceptes"] == 0.0
+    assert bilan["precision"] == 0.5
+    assert bilan["recall"] == 1.0
+
+
+def test_frontiere_et_meme_volume_avec_beaucoup_d_ex_aequo():
+    # 40 prêts sur deux probabilités : le tri stable décide quels ex æquo sont refusés en premier.
+    proba = np.tile([0.2, 0.5], 20)
+    profit = np.arange(40.0)
+    y = np.zeros(40, dtype=int)
+    front = sd.frontiere(proba, profit)
+    for n_refus in range(41):
+        bilan = sd.bilan_politique(sd.refus_meme_volume(proba, n_refus), y, profit)
+        assert front["profit_realise"].iloc[n_refus] == bilan["profit_realise"]
+
+
+@pytest.mark.parametrize("y", [[0, 2], [0], [0, np.nan]])
+def test_tranche_refuse_une_cible_invalide(y):
+    with pytest.raises(ValueError, match="y doit"):
+        sd.profit_par_tranche([0.1, 0.2], [1.0, 2.0], y, n_tranches=1)
+
+
+def test_tranche_refuse_un_taux_manquant():
+    with pytest.raises(ValueError, match="taux doit"):
+        sd.profit_par_tranche([0.1, 0.2], [1.0, 2.0], [0, 1], n_tranches=1, taux=[5.0, np.nan])
+
+
+@pytest.mark.parametrize("seuils", [[0.5, 1.5], [-0.1, 0.5], [0.5, np.nan]])
+def test_seuils_hors_de_0_a_1_refuses(seuils):
+    with pytest.raises(ValueError, match="entre 0 et 1"):
+        sd.courbe_profit([0.1], [1.0], seuils)
+
+
+APPELS_PROBA = {
+    "courbe_profit": lambda proba: sd.courbe_profit(proba, [1.0, 2.0], [0.5]),
+    "refus_meme_volume": lambda proba: sd.refus_meme_volume(proba, 1),
+    "frontiere": lambda proba: sd.frontiere(proba, [1.0, 2.0]),
+    "profit_par_tranche": lambda proba: sd.profit_par_tranche(proba, [1.0, 2.0], [0, 1], n_tranches=1),
+    "seuils_bootstrap": lambda proba: sd.seuils_bootstrap(proba, [1.0, 2.0], [0.5], n_tirages=1, seed=0),
+}
+
+
+@pytest.mark.parametrize("appel", APPELS_PROBA)
+@pytest.mark.parametrize("proba", [[0.1, 1.5], [-0.2, 0.1], [0.1, np.inf]])
+def test_probabilite_hors_de_0_a_1_refusee(appel, proba):
+    with pytest.raises(ValueError, match="entre 0 et 1"):
+        APPELS_PROBA[appel](proba)
+
+
+def test_probabilites_0_et_1_acceptees():
+    # 1 est refusé à n'importe quel seuil, 0 est accepté dès que le seuil dépasse 0.
+    assert sd.refus_meme_volume([0.3, 1.0, 0.0], 1).tolist() == [False, True, False]
+    assert sd.courbe_profit([0.3, 1.0, 0.0], [1.0, 2.0, 4.0], [0.5])["profit_realise"].tolist() == [5.0]
+
+
+@pytest.mark.parametrize("n_tirages", [0, -1, True, 2.7, None, float("nan"), "3"])
+def test_nombre_de_tirages_invalide(n_tirages):
+    with pytest.raises(ValueError, match="n_tirages"):
+        sd.seuils_bootstrap([0.2, 0.4], [1.0, 2.0], [0.3, 0.5], n_tirages=n_tirages, seed=0)
+
+
+@pytest.mark.parametrize("seed", [None, float("nan"), 2.7, True, -1, "3"])
+def test_graine_invalide(seed):
+    with pytest.raises(ValueError, match="seed"):
+        sd.seuils_bootstrap([0.2, 0.4], [1.0, 2.0], [0.3, 0.5], n_tirages=3, seed=seed)
+
+
+@pytest.mark.parametrize("n_refus", [None, float("nan"), 2.0])
+def test_n_refus_sans_valeur_entiere(n_refus):
+    with pytest.raises(ValueError, match="n_refus"):
+        sd.refus_meme_volume([0.1, 0.2, 0.3], n_refus)
+
+
+@pytest.mark.parametrize("n_tranches", [None, float("nan"), 1.5, True])
+def test_n_tranches_sans_valeur_entiere(n_tranches):
+    with pytest.raises(ValueError, match="n_tranches"):
+        sd.profit_par_tranche([0.1, 0.2], [1.0, 2.0], [0, 1], n_tranches=n_tranches)
+
+
+def test_n_tranches_au_plus_le_nombre_de_prets():
+    proba, profit, y = [0.1, 0.2, 0.3], [1.0, 2.0, 3.0], [0, 1, 0]
+    assert sd.profit_par_tranche(proba, profit, y, n_tranches=3)["prets"].tolist() == [1, 1, 1]
+    with pytest.raises(ValueError, match="n_tranches"):
+        sd.profit_par_tranche(proba, profit, y, n_tranches=4)
+
+
+def test_bilan_vide_refuse():
+    with pytest.raises(ValueError, match="non vides"):
+        sd.bilan_politique([], [], [])
+
+
+@pytest.mark.parametrize("refus", [[np.nan, 0.0], [1, 0]])
+def test_bilan_refus_non_booleen(refus):
+    with pytest.raises(ValueError, match="booléens"):
+        sd.bilan_politique(refus, [1, 0], [1.0, 2.0])
