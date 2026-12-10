@@ -1,0 +1,53 @@
+{
+  "prudent": {
+    "loan_amnt": 8000,
+    "annual_inc": 95000,
+    "dti": 8.2,
+    "home_ownership": "MORTGAGE",
+    "purpose": "credit_card",
+    "fico_range_low": 780,
+    "revol_bal": 6500,
+    "inq_last_6mths": 0,
+    "mort_acc": 2,
+    "bc_open_to_buy": 45000,
+    "tot_hi_cred_lim": 320000,
+    "acc_open_past_24mths": 1,
+    "percent_bc_gt_75": 0,
+    "mo_sin_old_rev_tl_op": 260,
+    "num_rev_tl_bal_gt_0": 3
+  },
+  "moyen": {
+    "loan_amnt": 12000,
+    "annual_inc": 60000,
+    "dti": 18.5,
+    "home_ownership": "RENT",
+    "purpose": "debt_consolidation",
+    "fico_range_low": 700,
+    "revol_bal": 14000,
+    "inq_last_6mths": 1,
+    "mort_acc": 1,
+    "bc_open_to_buy": 9000,
+    "tot_hi_cred_lim": 150000,
+    "acc_open_past_24mths": 4,
+    "percent_bc_gt_75": 50,
+    "mo_sin_old_rev_tl_op": 150,
+    "num_rev_tl_bal_gt_0": 6
+  },
+  "risque": {
+    "loan_amnt": 25000,
+    "annual_inc": 38000,
+    "dti": 31.4,
+    "home_ownership": "RENT",
+    "purpose": "small_business",
+    "fico_range_low": 665,
+    "revol_bal": 21000,
+    "inq_last_6mths": 4,
+    "mort_acc": 0,
+    "bc_open_to_buy": 500,
+    "tot_hi_cred_lim": 30000,
+    "acc_open_past_24mths": 10,
+    "percent_bc_gt_75": 100,
+    "mo_sin_old_rev_tl_op": 48,
+    "num_rev_tl_bal_gt_0": 10
+  }
+}

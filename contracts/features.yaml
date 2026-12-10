@@ -1,0 +1,197 @@
+# Contrat de données (C1, lot P1). Seule source de la liste des variables du modèle servi.
+# Lu par l'API (schéma de POST /predict et GET /schema), le pipeline et src/data/synthetic.py.
+# v1 (D4) : 14 entrées proposées par D3 + revol_bal conservée pour le ratio V2.
+# Décisions, unités, champs facultatifs et migration : docs/dictionnaire_variables.md.
+#
+# Format d'une variable :
+#   name      nom de la colonne dans le jeu LendingClub
+#   type      numeric, integer ou categorical
+#   unit      unité affichée (facultatif)
+#   min, max  bornes incluses, pour numeric et integer
+#   allowed   valeurs permises, pour categorical
+#   required  obligatoire dans une demande (vrai par défaut)
+#   label     libellé français du formulaire
+#   example   valeur d'exemple, qui respecte les bornes et les valeurs permises
+
+version: v1
+
+# Prêts étudiés. Mêmes valeurs que la section scope de config/training.yaml.
+scope:
+  term_months: 36
+  issue_d_start: "2007-06-01"
+  issue_d_end: "2015-12-31"
+  # La durée n'est pas une variable : le modèle ne couvre que les prêts de 36 mois.
+
+# Cible construite à partir de loan_status. Les autres statuts sont écartés.
+target:
+  column: target
+  source: loan_status
+  positive: # 1 : le prêt n'a pas été remboursé
+    - Charged Off
+    - Default
+    - "Does not meet the credit policy. Status:Charged Off"
+  negative: # 0 : le prêt a été remboursé
+    - Fully Paid
+    - "Does not meet the credit policy. Status:Fully Paid"
+
+# Colonnes lues en plus des variables, jamais utilisées comme variables.
+service_columns:
+  date: issue_d # découpage dans le temps
+  evaluation: [funded_amnt, total_pymnt] # profit réalisé = total_pymnt - funded_amnt
+
+# Colonnes qui ne peuvent pas être des variables.
+forbidden_columns:
+  # Références à battre, ou valeurs qui les redonnent.
+  reference: [grade, sub_grade, int_rate, installment]
+  # Connues seulement après l'octroi ou pendant la vie du prêt.
+  post_octroi:
+    - funded_amnt_inv
+    - loan_status
+    - pymnt_plan
+    - out_prncp
+    - out_prncp_inv
+    - total_pymnt_inv
+    - total_rec_prncp
+    - total_rec_int
+    - total_rec_late_fee
+    - recoveries
+    - collection_recovery_fee
+    - last_pymnt_d
+    - last_pymnt_amnt
+    - next_pymnt_d
+    - last_credit_pull_d
+    - last_fico_range_high
+    - last_fico_range_low
+    - hardship_flag
+    - debt_settlement_flag
+  # Identifiants et texte libre : jamais lus (liste de colonnes passée à la lecture).
+  identifiants_texte: [id, member_id, url, desc, title, emp_title, zip_code]
+  # Constante sur le périmètre.
+  perimetre: [term]
+
+features:
+  - name: loan_amnt
+    type: numeric
+    unit: dollars
+    min: 500
+    max: 35000
+    label: Montant demandé
+    example: 12000
+
+  - name: annual_inc
+    type: numeric
+    unit: dollars par an
+    min: 1000
+    max: 10000000
+    label: Revenu annuel déclaré
+    example: 60000
+
+  - name: dti
+    type: numeric
+    unit: pourcentage
+    min: 0
+    max: 100
+    label: Endettement hors prêt immobilier et prêt demandé
+    example: 18.5
+
+  - name: home_ownership
+    type: categorical
+    allowed: [RENT, MORTGAGE, OWN, OTHER, NONE, ANY]
+    label: Logement
+    example: RENT
+
+  - name: purpose
+    type: categorical
+    allowed: [debt_consolidation, credit_card, home_improvement, major_purchase,
+              small_business, car, medical, moving, vacation, house, wedding,
+              renewable_energy, educational, other]
+    label: Objet du prêt
+    example: debt_consolidation
+
+  - name: fico_range_low
+    type: integer
+    unit: points
+    min: 300
+    max: 850
+    label: Score FICO (borne basse de la tranche)
+    example: 700
+
+  - name: revol_bal
+    type: numeric
+    unit: dollars
+    min: 0
+    max: 5000000
+    label: Encours des crédits renouvelables
+    example: 14000
+
+  - name: inq_last_6mths
+    type: integer
+    unit: demandes
+    min: 0
+    max: 40
+    required: false
+    label: Demandes de crédit sur 6 mois (hors auto et immobilier)
+    example: 1
+
+  - name: mort_acc
+    type: integer
+    unit: comptes
+    min: 0
+    max: 50
+    required: false
+    label: Comptes de crédit immobilier dans l'historique
+    example: 1
+
+  - name: bc_open_to_buy
+    type: numeric
+    unit: dollars
+    min: 0
+    max: 5000000
+    required: false
+    label: Crédit disponible sur les cartes renouvelables
+    example: 9000
+
+  - name: tot_hi_cred_lim
+    type: numeric
+    unit: dollars
+    min: 0
+    max: 10000000
+    required: false
+    label: Plafond total de crédit
+    example: 150000
+
+  - name: acc_open_past_24mths
+    type: integer
+    unit: comptes
+    min: 0
+    max: 100
+    required: false
+    label: Comptes de crédit ouverts sur les 24 derniers mois
+    example: 4
+
+  - name: percent_bc_gt_75
+    type: numeric
+    unit: pourcentage
+    min: 0
+    max: 100
+    required: false
+    label: Part des cartes utilisées à plus de 75 %
+    example: 50
+
+  - name: mo_sin_old_rev_tl_op
+    type: integer
+    unit: mois
+    min: 0
+    max: 1200
+    required: false
+    label: Ancienneté du plus vieux compte renouvelable
+    example: 150
+
+  - name: num_rev_tl_bal_gt_0
+    type: integer
+    unit: comptes
+    min: 0
+    max: 100
+    required: false
+    label: Comptes renouvelables avec un solde positif
+    example: 6
