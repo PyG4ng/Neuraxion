@@ -262,3 +262,83 @@
     transform: rotate(0deg);
   }
 }
+
+/* Onglet Le modèle (A6) */
+.model-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  gap: 20px 40px;
+}
+
+.model-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 24px;
+  align-content: start;
+}
+
+.model-facts > div {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--nx-trait-leger);
+}
+
+.model-facts dt {
+  font-size: var(--nx-t-aide);
+  color: var(--nx-texte-2);
+}
+
+.model-facts dd {
+  margin-top: 2px;
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.model-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.model-row-title {
+  font-size: var(--nx-t-petit);
+  font-weight: 600;
+  color: var(--nx-texte-2);
+}
+
+.model-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Identifiants, requête SQL, run MLflow */
+.code-box {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--nx-trait);
+  border-radius: var(--nx-rayon-champ);
+  background: var(--nx-surface-douce);
+  color: var(--nx-encre);
+  font-family: var(--nx-police-code);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.code-id {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* Message du bouton Copier */
+.copy-status {
+  font-size: var(--nx-t-aide);
+  color: var(--nx-texte-2);
+}
+
+.copy-status:empty {
+  display: none;
+}

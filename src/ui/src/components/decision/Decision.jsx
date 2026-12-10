@@ -13,12 +13,16 @@ import { ArrowLeft, Chevron, VerdictIcon } from '../icons.jsx'
 import ScreenTitle from '../loan/ScreenTitle.jsx'
 import { SimulatedPill } from '../status/Simulated.jsx'
 import FilePanel from './FilePanel.jsx'
+import ModelPanel from './ModelPanel.jsx'
 
 // Décisions déjà animées : le tampon et l'aiguille ne bougent qu'à la première arrivée sur une
 // décision, pas quand on y revient.
 const animated = new WeakSet()
 
-const TABS = [{ id: 'dossier', label: 'Le dossier' }]
+const TABS = [
+  { id: 'dossier', label: 'Le dossier' },
+  { id: 'modele', label: 'Le modèle' },
+]
 
 /**
  * @typedef {object} Prediction  une décision reçue, avec ce qu'il faut pour la réafficher
@@ -126,6 +130,9 @@ export default function Decision({ prediction, fields, onEdit, onNew, focus }) {
 
       {openTab === 'dossier' && (
         <FilePanel id={panelId('dossier')} fields={fields} payload={payload} profile={profile} />
+      )}
+      {openTab === 'modele' && (
+        <ModelPanel id={panelId('modele')} response={response} thresholdText={decision.threshold} />
       )}
     </div>
   )
