@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getSchema } from './api.js'
+import { SIMULATED, getSchema } from './api.js'
 import { explainError } from './explain.js'
 import { parseFields } from './schema.js'
 import Footer from './components/layout/Footer.jsx'
@@ -7,6 +7,7 @@ import Header from './components/layout/Header.jsx'
 import LoanRequest from './components/loan/LoanRequest.jsx'
 import StatusBanner from './components/status/StatusBanner.jsx'
 import StatusLight from './components/status/StatusLight.jsx'
+import { SimulatedRibbon } from './components/status/Simulated.jsx'
 import useHealth from './useHealth.js'
 
 // Onglets de la barre. L'adresse de la page en garde la trace (#demande...) : un rechargement ou le
@@ -81,6 +82,7 @@ export default function App() {
           window.location.hash = 'entrainement'
         }}
       />
+      {SIMULATED && <SimulatedRibbon />}
       <main className="page" id="contenu">
         {tab === 'demande' && <LoanTab schema={schema} onRetry={reloadSchema} />}
       </main>
