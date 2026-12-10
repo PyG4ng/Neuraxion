@@ -1,9 +1,9 @@
 // Mode simulé (npm run dev:mock) : l'interface fonctionne sans API.
 //
-// schema.json est la réponse de GET /schema donnée en exemple dans docs/api.md (contrat C4),
-// avec son contrat d'illustration à quatre variables. Quand le contrat de données réel
-// (contracts/features.yaml, lot P1) sera fusionné, l'API réelle publiera ses propres champs :
-// l'interface les affichera sans changement, puisqu'elle lit le schéma.
+// schema.json est un contrat d'illustration à quatre variables : la réponse de GET /schema
+// donnée en exemple par la première version de docs/api.md (contrat C4). L'API réelle publie le
+// contrat v1 (contracts/features.yaml, 15 variables) : l'interface l'affiche sans changement,
+// puisqu'elle lit le schéma.
 import schemaResponse from './schema.json'
 import { simulatedPrediction } from './predict.js'
 

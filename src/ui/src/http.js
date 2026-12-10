@@ -34,7 +34,8 @@ export async function fetchPrediction(payload) {
 
 /**
  * Refuse une réponse 200 qui ne permet pas d'afficher une décision (PredictResponse, docs/api.md) :
- * mieux vaut une erreur claire qu'un « Prêt refusé » avec des pourcentages NaN.
+ * mieux vaut une erreur claire qu'un « Prêt refusé » avec des pourcentages NaN. La décision doit
+ * aussi suivre la règle de l'API (refus si probabilité >= seuil), que l'interface explique.
  */
 export function checkPrediction(body) {
   const usable =
@@ -44,12 +45,15 @@ export function checkPrediction(body) {
     isProbability(body.default_probability) &&
     isProbability(body.decision_threshold) &&
     isText(body.model_name) &&
-    isText(body.model_version)
+    isText(body.model_version) &&
+    body.decision === (body.default_probability >= body.decision_threshold ? 'reject' : 'approve')
   if (!usable) {
     throw new ApiError({
       status: 200,
       code: 'UNEXPECTED_RESPONSE',
-      detail: "Réponse inattendue de l'API : la décision, la probabilité ou le modèle manque.",
+      detail:
+        "Réponse inattendue de l'API : la décision, la probabilité, le seuil ou le modèle manque, " +
+        'ou la décision ne suit pas le seuil.',
     })
   }
   return body

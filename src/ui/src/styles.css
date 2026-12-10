@@ -204,6 +204,66 @@ button:disabled {
   margin-top: 0.75rem;
 }
 
+/* La carte reçoit le focus par programme (App.jsx) : elle n'est pas un élément interactif. */
+.result:focus {
+  outline: none;
+}
+
+.gauge {
+  position: relative;
+  margin: 1rem 0 2rem;
+}
+
+.gauge-track {
+  position: relative;
+  height: 0.75rem;
+  border-radius: 999px;
+  background: rgb(29 36 51 / 12%);
+}
+
+.gauge-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+
+.result-approve .gauge-fill {
+  background: var(--success);
+}
+
+.result-reject .gauge-fill {
+  background: var(--danger);
+}
+
+.gauge-threshold {
+  position: absolute;
+  top: -0.35rem;
+  bottom: -0.35rem;
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: var(--ink);
+}
+
+.gauge-label {
+  position: absolute;
+  top: 1.2rem;
+  transform: translateX(-50%);
+  font-size: 0.8rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.error-list {
+  margin: 0.5rem 0 0;
+  padding-left: 1.25rem;
+}
+
+.identifier {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}
+
 .status {
   color: var(--muted);
 }
