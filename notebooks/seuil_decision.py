@@ -188,6 +188,7 @@ def seuils_bootstrap(
     proba, profit = _controle(proba, profit)
     seuils = _seuils(seuils)
     n_tirages = _entier(n_tirages, "n_tirages", 1)
+    seed = _entier(seed, "seed", 0)
     # Un prêt est accepté par le seuil d'indice j quand proba < seuils[j], donc pour tous les
     # j >= k, où k est le nombre de seuils inférieurs ou égaux à sa probabilité.
     premier = np.searchsorted(seuils, proba, side="right")

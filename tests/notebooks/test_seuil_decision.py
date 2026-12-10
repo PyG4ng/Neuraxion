@@ -286,16 +286,38 @@ def test_seuils_hors_de_0_a_1_refuses(seuils):
         sd.courbe_profit([0.1], [1.0], seuils)
 
 
+APPELS_PROBA = {
+    "courbe_profit": lambda proba: sd.courbe_profit(proba, [1.0, 2.0], [0.5]),
+    "refus_meme_volume": lambda proba: sd.refus_meme_volume(proba, 1),
+    "frontiere": lambda proba: sd.frontiere(proba, [1.0, 2.0]),
+    "profit_par_tranche": lambda proba: sd.profit_par_tranche(proba, [1.0, 2.0], [0, 1], n_tranches=1),
+    "seuils_bootstrap": lambda proba: sd.seuils_bootstrap(proba, [1.0, 2.0], [0.5], n_tirages=1, seed=0),
+}
+
+
+@pytest.mark.parametrize("appel", APPELS_PROBA)
 @pytest.mark.parametrize("proba", [[0.1, 1.5], [-0.2, 0.1], [0.1, np.inf]])
-def test_probabilite_hors_de_0_a_1_refusee(proba):
+def test_probabilite_hors_de_0_a_1_refusee(appel, proba):
     with pytest.raises(ValueError, match="entre 0 et 1"):
-        sd.courbe_profit(proba, [1.0, 2.0], [0.5])
+        APPELS_PROBA[appel](proba)
+
+
+def test_probabilites_0_et_1_acceptees():
+    # 1 est refusé à n'importe quel seuil, 0 est accepté dès que le seuil dépasse 0.
+    assert sd.refus_meme_volume([0.3, 1.0, 0.0], 1).tolist() == [False, True, False]
+    assert sd.courbe_profit([0.3, 1.0, 0.0], [1.0, 2.0, 4.0], [0.5])["profit_realise"].tolist() == [5.0]
 
 
 @pytest.mark.parametrize("n_tirages", [0, -1, True, 2.7, None, float("nan"), "3"])
 def test_nombre_de_tirages_invalide(n_tirages):
     with pytest.raises(ValueError, match="n_tirages"):
         sd.seuils_bootstrap([0.2, 0.4], [1.0, 2.0], [0.3, 0.5], n_tirages=n_tirages, seed=0)
+
+
+@pytest.mark.parametrize("seed", [None, float("nan"), 2.7, True, -1, "3"])
+def test_graine_invalide(seed):
+    with pytest.raises(ValueError, match="seed"):
+        sd.seuils_bootstrap([0.2, 0.4], [1.0, 2.0], [0.3, 0.5], n_tirages=3, seed=seed)
 
 
 @pytest.mark.parametrize("n_refus", [None, float("nan"), 2.0])
@@ -308,6 +330,13 @@ def test_n_refus_sans_valeur_entiere(n_refus):
 def test_n_tranches_sans_valeur_entiere(n_tranches):
     with pytest.raises(ValueError, match="n_tranches"):
         sd.profit_par_tranche([0.1, 0.2], [1.0, 2.0], [0, 1], n_tranches=n_tranches)
+
+
+def test_n_tranches_au_plus_le_nombre_de_prets():
+    proba, profit, y = [0.1, 0.2, 0.3], [1.0, 2.0, 3.0], [0, 1, 0]
+    assert sd.profit_par_tranche(proba, profit, y, n_tranches=3)["prets"].tolist() == [1, 1, 1]
+    with pytest.raises(ValueError, match="n_tranches"):
+        sd.profit_par_tranche(proba, profit, y, n_tranches=4)
 
 
 def test_bilan_vide_refuse():
