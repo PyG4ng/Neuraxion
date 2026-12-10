@@ -39,7 +39,7 @@ Le contrat de l'API (routes, erreurs, table `inferences`) est décrit dans [docs
 
 - Docker, lancé : Docker Desktop sous Windows et macOS, ou Docker Engine 25 et son plugin Compose 2.24 au minimum sous Linux. `docker compose version` affiche la version de Compose.
 - Assez de mémoire pour Docker : au moins 6 Go. Mesuré : l'application utilise environ 3,5 Go au repos, dont 2 Go pour MLflow, et 4,2 Go pendant un entraînement.
-- Environ 6 Go de disque libres : 2,2 Go d'images, 1 Go de données et de base, plus le cache de construction.
+- Environ 7 Go de disque libres : 2,2 Go d'images, 1 Go de données et de base, environ 2,5 Go de cache de construction, et 0,4 Go pour une seconde copie du fichier Kaggle dans le conteneur du backend.
 - Un accès à Internet au premier démarrage : images Docker, paquets Python et npm, puis environ 390 Mo de données Kaggle.
 - Git. Sous Windows, toutes les commandes de ce README se lancent dans Git Bash, installé avec [Git for Windows](https://git-scm.com/download/win). Quand une commande s'écrit autrement dans PowerShell, sa variante PowerShell est donnée aussi ; `scripts/reset.sh` demande Git Bash.
 
@@ -73,6 +73,8 @@ Dans PowerShell :
 ```powershell
 $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); -join ($b | ForEach-Object { $_.ToString('x2') })
 ```
+
+Coller chaque valeur juste après le signe `=`, sans guillemets. Docker Compose retirerait les guillemets, mais pas les commandes de `docs/demo.md` qui lisent la clé, et `POST /train` répondrait 403.
 
 Les autres variables ont des valeurs par défaut qui conviennent. `KAGGLE_API_TOKEN` est facultatif (section « Données »).
 
@@ -135,7 +137,7 @@ Dans PowerShell :
 Add-Content -Path .env -Value "POSTGRES_HOST_PORT=5434"
 ```
 
-Dans PowerShell, il ne faut pas utiliser `echo … >> .env` : Windows PowerShell écrirait le fichier en UTF-16, et Docker Compose s'arrêterait avec l'erreur `failed to read .env`. Si cela arrive, supprimer le fichier `.env`, puis le recréer avec la commande `Add-Content` ci-dessus.
+Dans PowerShell, il ne faut pas utiliser `echo … >> .env` : Windows PowerShell écrirait le fichier en UTF-16, et Docker Compose s'arrêterait avec l'erreur `failed to read .env`. Si cela arrive, ouvrir `.env` dans un éditeur de texte et l'enregistrer en UTF-8 (dans le Bloc-notes : « Enregistrer sous », encodage « UTF-8 ») : les autres réglages de ports sont gardés. Une ligne ajoutée par `echo` à un fichier `.env` qui existait déjà reste illisible ; il faut la retaper avant d'enregistrer.
 
 Puis relancer `docker compose up --build`. Les variables disponibles sont `UI_HOST_PORT` (8080 par défaut), `API_HOST_PORT` (8000), `MLFLOW_HOST_PORT` (5050), `POSTGRES_HOST_PORT` (5433) et `JUPYTER_HOST_PORT` (8888). Les adresses ci-dessus changent alors de port. Ce fichier `.env` est distinct de `.env.production` et, comme lui, exclu de Git.
 

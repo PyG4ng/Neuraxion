@@ -55,12 +55,12 @@
 <rect x="80" y="600" width="280" height="110" rx="8" class="ext"/>
 <text x="100" y="641" class="t" style="font-size:17px">Données Kaggle</text>
 <text x="100" y="667" class="b">LendingClub, téléchargées</text>
-<text x="100" y="688" class="s">ou déposées dans data/, hors Git</text>
+<text x="100" y="688" class="s">ou déposées dans data/raw/, hors Git</text>
 
 <rect x="80" y="790" width="280" height="110" rx="8" fill="#ffffff" stroke="#6b7280" stroke-width="1.8"/>
 <text x="100" y="819" class="t" style="font-size:17px">Script d’initialisation</text>
 <text x="100" y="842" class="s">au démarrage du backend</text>
-<text x="100" y="864" class="b" style="font-size:14px">crée le schéma, charge les données</text>
+<text x="100" y="864" class="b" style="font-size:14px">charge les données, crée le schéma</text>
 <text x="100" y="885" class="b" style="font-size:14px">entraîne si aucun @champion</text>
 
 <!-- Colonne B : Backend -->
@@ -187,9 +187,9 @@
 <rect x="40" y="1410" width="440" height="160" rx="8" fill="#ffffff" stroke="#d5dae2"/>
 <text x="60" y="1440" font-size="15" font-weight="700" fill="#5b6576">Initialisation (gris)</text>
 <text x="60" y="1466" class="b" style="font-size:14px">⓪ git clone puis docker compose up --build.</text>
-<text x="60" y="1488" class="b" style="font-size:14px">Au démarrage du backend, le script crée le schéma,</text>
-<text x="60" y="1510" class="b" style="font-size:14px">charge les données et entraîne si aucun @champion</text>
-<text x="60" y="1532" class="b" style="font-size:14px">n’existe. L’API et l’UI démarrent ensuite.</text>
+<text x="60" y="1488" class="b" style="font-size:14px">Au démarrage du backend, le script charge les données,</text>
+<text x="60" y="1510" class="b" style="font-size:14px">crée le schéma et entraîne si aucun @champion</text>
+<text x="60" y="1532" class="b" style="font-size:14px">n’existe. L’API démarre ensuite.</text>
 
 <rect x="510" y="1410" width="440" height="160" rx="8" fill="#ffffff" stroke="#d5dae2"/>
 <text x="530" y="1440" font-size="15" font-weight="700" fill="#c2631a">Entraînement (orange)</text>

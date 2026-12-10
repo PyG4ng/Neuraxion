@@ -17,6 +17,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 garder_donnees=false
+if [ "$#" -gt 1 ]; then
+    echo "Une seule option possible. Usage : bash scripts/reset.sh [--garder-donnees]" >&2
+    exit 2
+fi
 case "${1:-}" in
     "") ;;
     --garder-donnees) garder_donnees=true ;;
@@ -53,7 +57,7 @@ echo "seront perdus, sans retour possible."
 if [ "$garder_donnees" = false ]; then
     echo "Les données seront aussi téléchargées et préparées à nouveau au prochain démarrage."
 fi
-read -r -p "Tapez « oui » pour continuer : " reponse
+read -r -p "Tapez « oui » pour continuer : " reponse || reponse=""
 if [ "$reponse" != "oui" ]; then
     echo "Remise à zéro annulée : rien n'a été supprimé."
     exit 1
