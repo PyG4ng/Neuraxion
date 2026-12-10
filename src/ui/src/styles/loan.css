@@ -164,3 +164,272 @@
   flex-wrap: wrap;
   gap: 12px;
 }
+
+/* Écran 2 : le dossier (A2 à A4) */
+.file-screen {
+  gap: 12px;
+  padding: 14px 0;
+}
+
+.file-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.file-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 500px) minmax(0, 1fr);
+  gap: 24px 36px;
+  align-items: start;
+  padding: 20px 24px;
+}
+
+.file-numbers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 20px;
+  align-content: start;
+}
+
+.file-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.file-optional {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px 20px;
+  padding: 20px 24px;
+}
+
+.file-optional[hidden] {
+  display: none;
+}
+
+/* Une liste de valeurs permises parmi les facultatifs prend toute la largeur. */
+.file-optional .tiles {
+  grid-column: 1 / -1;
+}
+
+/* Champ : libellé, saisie, erreur, aide */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.field-label {
+  display: flex;
+  align-items: flex-end;
+  min-height: 38px;
+  font-size: var(--nx-t-label);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.field-input {
+  width: 100%;
+  height: var(--nx-hauteur-champ);
+  padding: 0 14px;
+  border: 1px solid var(--nx-trait-fort);
+  border-radius: var(--nx-rayon-champ);
+  background: var(--nx-surface);
+  color: var(--nx-encre);
+  font: 500 16px var(--nx-police);
+  font-variant-numeric: tabular-nums;
+}
+
+.field-input[aria-invalid='true'] {
+  padding: 0 13px;
+  border: 2px solid var(--nx-refus);
+}
+
+.field-input:focus-visible {
+  outline-offset: 1px;
+}
+
+.field-hint {
+  font-size: var(--nx-t-aide);
+  line-height: 1.4;
+  color: var(--nx-texte-2);
+}
+
+/* Tuiles */
+.tiles {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.tiles legend.field-label {
+  display: block;
+  min-height: 0;
+  padding: 0 0 8px;
+}
+
+.tiles .field-error {
+  margin: -2px 0 8px;
+}
+
+.tile-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tile-grid[data-invalid='true'] {
+  outline: 1.5px dashed var(--nx-refus);
+  outline-offset: 4px;
+  border-radius: 12px;
+}
+
+.tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  margin: 1px;
+  padding: 7px 4px 6px;
+  border: 1px solid var(--nx-trait);
+  border-radius: var(--nx-rayon-tuile);
+  background: var(--nx-surface);
+  text-align: center;
+  cursor: pointer;
+}
+
+.tile:hover {
+  border-color: var(--nx-trait-fort);
+}
+
+.tile[data-checked] {
+  margin: 0;
+  border: 2px solid var(--nx-primaire);
+  background: var(--nx-teinte-1);
+}
+
+.tile:has(input:focus-visible) {
+  outline: 3px solid var(--nx-primaire);
+  outline-offset: 2px;
+}
+
+/* Le bouton radio reste dans la page pour le clavier et les lecteurs d'écran, sans se voir. */
+.tile input {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tile img,
+.tile svg {
+  display: block;
+}
+
+.tile-label {
+  font-size: var(--nx-t-tuile);
+  line-height: 1.2;
+  color: var(--nx-encre);
+}
+
+.tile[data-checked] .tile-label {
+  font-weight: 600;
+}
+
+.tile-tick {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--nx-primaire);
+  box-shadow: 0 0 0 2px var(--nx-surface);
+}
+
+/* Bouton qui déplie les champs facultatifs */
+.fold {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 16px 0 10px;
+  border: 1px dashed var(--nx-trait-fort);
+  border-radius: var(--nx-rayon-champ);
+  background: var(--nx-surface);
+  color: var(--nx-primaire);
+  font: 600 14.5px var(--nx-police);
+  cursor: pointer;
+}
+
+.fold::after {
+  content: '';
+  position: absolute;
+  inset: -2px 0;
+}
+
+.fold:hover {
+  border-color: var(--nx-primaire);
+}
+
+.fold-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--nx-primaire);
+  color: #ffffff;
+}
+
+.fold-note {
+  font-weight: 400;
+  color: var(--nx-texte-2);
+}
+
+/* Barre d'action, collée en bas de l'écran quand la page défile */
+.action-bar {
+  position: sticky;
+  bottom: 12px;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 20px;
+  background: var(--nx-surface);
+  border: 1px solid var(--nx-trait);
+  border-radius: 14px;
+  box-shadow: var(--nx-ombre-barre-action);
+}
+
+.action-summary {
+  margin-left: auto;
+  font-size: 14px;
+  color: var(--nx-texte-2);
+}
+
+.action-summary-error {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--nx-refus);
+}

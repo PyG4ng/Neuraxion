@@ -90,6 +90,16 @@ export function TileTick() {
 }
 
 /** Plus pour déplier, moins pour replier. */
+/** Icône d'une tuile dont la valeur n'a pas de dessin dans le kit (contrat modifié) : une fiche. */
+export function NeutralTileIcon() {
+  return (
+    <svg width="36" height="28" viewBox="0 0 44 34" aria-hidden="true">
+      <rect x="10" y="4" width="24" height="26" rx="4" fill="#FFFFFF" stroke={COLORS.lineStrong} strokeWidth="1.4" />
+      <path d="M15 12h14M15 17h14M15 22h9" stroke={COLORS.text2} strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  )
+}
+
 export function FoldIcon({ open }) {
   return (
     <span className="fold-icon" aria-hidden="true">
@@ -216,14 +226,32 @@ export function VerdictIcon({ kind, size = 52 }) {
   } else if (kind === 'promoted') {
     inner = (
       <>
-        <rect x="3" y="3" width="46" height="46" rx="10" fill={COLORS.approveBg} stroke={COLORS.approve} strokeWidth="4" />
+        <rect
+          x="3"
+          y="3"
+          width="46"
+          height="46"
+          rx="10"
+          fill={COLORS.approveBg}
+          stroke={COLORS.approve}
+          strokeWidth="4"
+        />
         <path d="M26 38V15M16 25l10-10 10 10" fill="none" stroke={COLORS.approve} strokeWidth="4.5" {...ROUND} />
       </>
     )
   } else {
     inner = (
       <>
-        <rect x="3" y="3" width="46" height="46" rx="10" fill={COLORS.lineLight} stroke={COLORS.neutral} strokeWidth="4" />
+        <rect
+          x="3"
+          y="3"
+          width="46"
+          height="46"
+          rx="10"
+          fill={COLORS.lineLight}
+          stroke={COLORS.neutral}
+          strokeWidth="4"
+        />
         <path d="M18 18l16 16M34 18 18 34" stroke={COLORS.neutral} strokeWidth="4.5" strokeLinecap="round" />
       </>
     )
