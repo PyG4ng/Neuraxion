@@ -125,11 +125,27 @@ test('un exemple sans champ facultatif laisse ce champ vide', () => {
   const values = valuesFromExample(fields, illustrationSchema.examples.risque)
   assert.equal(values.dti, '')
   assert.equal(values.home_ownership, '0')
-  assert.equal(values.loan_amnt, '30000')
+  assert.equal(values.loan_amnt, '30\u202f000')
 })
 
 test('l’aide sous chaque champ donne les bornes et l’unité', () => {
   assert.equal(describeField(field('loan_amnt')), `Entre ${formatNumber(1000)} et ${formatNumber(40000)} · dollars`)
   assert.equal(describeField(field('annual_inc')), 'Au moins 0 · dollars par an')
   assert.equal(describeField(field('home_ownership')), '')
+})
+
+test('un exemple remplit les nombres groupés par milliers, sans arrondi, et repart à l’identique', () => {
+  const amount = { ...field('loan_amnt'), min: undefined, max: undefined }
+  const cases = [
+    [12000, '12 000'],
+    [1234567.891234, '1 234 567,891234'],
+    [999, '999'],
+    [-45000.5, '-45 000,5'],
+    [0.000123, '0,000123'],
+  ]
+  for (const [value, text] of cases) {
+    const values = valuesFromExample([amount], { loan_amnt: value })
+    assert.equal(values.loan_amnt, text, String(value))
+    assert.equal(checkField(amount, values.loan_amnt).value, value, text)
+  }
 })

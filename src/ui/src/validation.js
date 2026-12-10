@@ -16,6 +16,8 @@ const MAX_EXACT_INTEGER = 2 ** 53
 // ailleurs qu'entre deux groupes de trois chiffres : « 12 34 » est refusé, et non lu 1234.
 const NUMBER_PATTERN = /^([+-]?)(\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d*)(?:[.,](\d*))?$/
 const GROUP_SEPARATORS = /[ \u00a0\u202f]/g
+// Espace fine insécable entre les milliers, comme Intl.NumberFormat('fr-FR').
+const THOUSANDS_SEPARATOR = '\u202f'
 
 const numberFormat = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 6 })
 
@@ -146,6 +148,17 @@ function toText(field, value) {
     return position === -1 ? '' : String(position)
   }
   if (field.kind === 'text') return String(value)
-  // Nombre affiché à la française : 18.4 devient 18,4.
-  return String(value).replace('.', ',')
+  return numberText(value)
+}
+
+// Nombre affiché à la française, groupé par milliers : 12000 devient « 12 000 » et 18.4 devient
+// « 18,4 ». Les chiffres sont ceux de String(value), sans arrondi : la valeur repart à
+// l'identique. Une écriture avec exposant (1e+21) est laissée telle quelle.
+function numberText(value) {
+  const text = String(value)
+  const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(text)
+  if (match === null) return text.replace('.', ',')
+  const [, sign, digits, fraction] = match
+  const grouped = digits.replace(/\B(?=(\d{3})+(?!\d))/g, THOUSANDS_SEPARATOR)
+  return fraction ? `${sign}${grouped},${fraction}` : `${sign}${grouped}`
 }
