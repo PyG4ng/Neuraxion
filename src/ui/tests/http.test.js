@@ -1,7 +1,17 @@
 // Appels HTTP à l'API (src/ui/src/http.js), avec un faux fetch qui garde chaque appel.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ApiError, checkPrediction, fetchPrediction, fetchSchema } from '../src/http.js'
+import {
+  ApiError,
+  checkFeedback,
+  checkPrediction,
+  checkTraining,
+  fetchFeedback,
+  fetchHealth,
+  fetchPrediction,
+  fetchSchema,
+  fetchTraining,
+} from '../src/http.js'
 
 const DEMANDE = { loan_amnt: 12000, annual_inc: 55000, dti: 18.4, home_ownership: 'RENT' }
 const PREDICTION = {
@@ -102,4 +112,127 @@ test("API injoignable, ou relais de Vite en 502 sans le format commun : « L'API
     assert.match(error.message, /^L'API ne répond pas/)
     return true
   })
+})
+
+// Réponses de POST /train données en exemple par docs/api.md.
+const PROMOTED = {
+  status: 'promoted',
+  run_id: 'a1b2c3d4e5f60718293a4b5c6d7e8f90',
+  metric_name: 'roc_auc',
+  metric_value: 0.669,
+  promotion_threshold: 0.6502,
+  promoted: true,
+  model_version: '4',
+  decision_threshold: 0.62,
+}
+const REJECTED = {
+  status: 'rejected',
+  run_id: '0f9e8d7c6b5a49382716f5e4d3c2b1a0',
+  metric_name: 'roc_auc',
+  metric_value: 0.587,
+  promotion_threshold: 0.6502,
+  promoted: false,
+  model_version: null,
+  decision_threshold: 0.5,
+}
+
+test('GET /health : l’état est demandé à /api/health, sans corps', async (t) => {
+  const health = { status: 'ok', database: 'ok', model: null }
+  const calls = fakeFetch(t, () => Response.json(health))
+  assert.deepEqual(await fetchHealth(), health)
+  assert.equal(calls[0].url, '/api/health')
+  assert.equal(calls[0].options.method, undefined)
+})
+
+test('POST /train : le préréglage part en JSON, la clé dans l’en-tête X-API-Key', async (t) => {
+  const calls = fakeFetch(t, () => Response.json(PROMOTED))
+  assert.deepEqual(await fetchTraining('rapide', 'cle-secrete'), PROMOTED)
+  const [{ url, options }] = calls
+  assert.equal(url, '/api/train')
+  assert.equal(options.method, 'POST')
+  assert.equal(options.headers['X-API-Key'], 'cle-secrete')
+  assert.equal(options.headers['Content-Type'], 'application/json')
+  assert.deepEqual(JSON.parse(options.body), { preset: 'rapide' })
+  assert.doesNotMatch(options.body, /cle-secrete/)
+})
+
+test('POST /train : les deux réponses de docs/api.md sont acceptées', () => {
+  assert.deepEqual(checkTraining(PROMOTED), PROMOTED)
+  assert.deepEqual(checkTraining(REJECTED), REJECTED)
+})
+
+test('POST /train : une réponse 200 incomplète ou incohérente devient une erreur, pas un verdict', async (t) => {
+  const broken = [
+    null,
+    [],
+    {},
+    { ...PROMOTED, status: 'ok' },
+    { ...PROMOTED, promoted: false },
+    { ...REJECTED, promoted: true },
+    { ...PROMOTED, promoted: 'true' },
+    { ...PROMOTED, run_id: '' },
+    { ...PROMOTED, run_id: undefined },
+    { ...PROMOTED, metric_name: null },
+    { ...PROMOTED, metric_value: '0.669' },
+    { ...PROMOTED, metric_value: Number.NaN },
+    { ...PROMOTED, promotion_threshold: undefined },
+    { ...PROMOTED, decision_threshold: 1.2 },
+    { ...PROMOTED, decision_threshold: null },
+    { ...PROMOTED, model_version: null },
+    { ...PROMOTED, model_version: 4 },
+    { ...PROMOTED, model_version: '04' },
+    { ...REJECTED, model_version: '4' },
+    { ...REJECTED, model_version: undefined },
+  ]
+  for (const body of broken) {
+    assert.throws(() => checkTraining(body), { code: 'UNEXPECTED_RESPONSE', status: 200 }, JSON.stringify(body))
+  }
+  fakeFetch(t, () => Response.json({ ...PROMOTED, promoted: false }))
+  await assert.rejects(fetchTraining('default', 'cle'), { code: 'UNEXPECTED_RESPONSE' })
+})
+
+test('POST /train : une erreur de l’API garde son code et son message (401, 403, 409)', async (t) => {
+  const errors = [
+    [401, 'UNAUTHORIZED', "Authentification requise : envoyez la clé d'entraînement dans l'en-tête X-API-Key."],
+    [403, 'FORBIDDEN', 'Clé X-API-Key refusée : elle est fausse.'],
+    [409, 'TRAINING_IN_PROGRESS', 'Un entraînement est déjà en cours. Réessayez quand il sera terminé.'],
+  ]
+  for (const [status, code, detail] of errors) {
+    fakeFetch(t, () => Response.json({ detail, code, errors: null }, { status }))
+    await assert.rejects(fetchTraining('default', 'cle'), { status, code, message: detail })
+    t.mock.restoreAll()
+  }
+})
+
+const INFERENCE = '6f1c2a7e-3b4d-4c8a-9e21-5d7f0a1b2c3d'
+
+test('POST /feedback : l’inférence et l’avis partent en JSON, sans autre champ', async (t) => {
+  const calls = fakeFetch(t, () => Response.json({ inference_id: INFERENCE, feedback: 'disagree' }))
+  assert.deepEqual(await fetchFeedback(INFERENCE, 'disagree'), { inference_id: INFERENCE, feedback: 'disagree' })
+  const [{ url, options }] = calls
+  assert.equal(url, '/api/feedback')
+  assert.equal(options.method, 'POST')
+  assert.deepEqual(JSON.parse(options.body), { inference_id: INFERENCE, feedback: 'disagree' })
+})
+
+test('POST /feedback : une réponse qui ne reprend pas l’avis envoyé devient une erreur', () => {
+  const broken = [
+    null,
+    {},
+    { inference_id: INFERENCE, feedback: 'agree' },
+    { inference_id: INFERENCE, feedback: 'DISAGREE' },
+    { inference_id: '00000000-0000-4000-8000-000000000000', feedback: 'disagree' },
+    { inference_id: 42, feedback: 'disagree' },
+  ]
+  for (const body of broken) {
+    assert.throws(() => checkFeedback(body, INFERENCE, 'disagree'), { code: 'UNEXPECTED_RESPONSE' }, JSON.stringify(body))
+  }
+  const upper = { inference_id: INFERENCE.toUpperCase(), feedback: 'agree' }
+  assert.deepEqual(checkFeedback(upper, INFERENCE, 'agree'), upper)
+})
+
+test('POST /feedback : 404 et 503 gardent le message de l’API', async (t) => {
+  const detail = 'Aucune inférence réussie ne porte cet identifiant.'
+  fakeFetch(t, () => Response.json({ detail, code: 'NOT_FOUND', errors: null }, { status: 404 }))
+  await assert.rejects(fetchFeedback(INFERENCE, 'agree'), { status: 404, code: 'NOT_FOUND', message: detail })
 })
