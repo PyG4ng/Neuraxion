@@ -1,7 +1,7 @@
 // Lecture de GET /health pour le voyant (src/ui/src/health.js).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { HEALTH_LABELS, healthFromError, readHealth } from '../src/health.js'
+import { BANNER_TEXTS, CHECKING, HEALTH_LABELS, healthFromError, readHealth, statusRows } from '../src/health.js'
 import { ApiError } from '../src/http.js'
 
 const MODEL = { name: 'credit-default', version: '3', decision_threshold: 0.31 }
@@ -81,4 +81,51 @@ test('chaque état du voyant a son mot', () => {
     unreachable: 'API injoignable',
     unknown: 'État inconnu',
   })
+})
+
+test('détail du voyant : une ligne par partie renseignée, avec la forme de son état', () => {
+  assert.deepEqual(statusRows(readHealth(OK)), {
+    rows: [
+      { state: 'ok', text: 'API : joignable' },
+      { state: 'ok', text: 'Base de données : disponible' },
+      { state: 'ok', text: 'Modèle en service : credit-default, version 3' },
+    ],
+    threshold: '31\u00a0%',
+  })
+  assert.deepEqual(statusRows(readHealth({ status: 'degraded', database: 'ok', model: null })).rows.at(-1), {
+    state: 'no-model',
+    text: 'Modèle en service : aucun',
+  })
+  const noDatabase = statusRows(readHealth({ status: 'degraded', database: 'unavailable', model: MODEL }))
+  assert.deepEqual(
+    noDatabase.rows.map((row) => row.state),
+    ['ok', 'no-database', 'ok'],
+  )
+  assert.equal(noDatabase.rows[1].text, 'Base de données : indisponible')
+  assert.equal(noDatabase.threshold, '31\u00a0%')
+})
+
+test('détail du voyant : sans réponse lisible, ni base ni modèle ne sont supposés', () => {
+  assert.deepEqual(statusRows(healthFromError(new ApiError({ code: 'API_UNREACHABLE', detail: '' }))), {
+    rows: [{ state: 'unreachable', text: 'API : injoignable' }],
+    threshold: null,
+  })
+  assert.deepEqual(statusRows(readHealth({ status: 'ok' })), {
+    rows: [{ state: 'unknown', text: 'API : réponse hors format' }],
+    threshold: null,
+  })
+  assert.deepEqual(statusRows(CHECKING), { rows: [], threshold: null })
+})
+
+test('seuil du détail : écrit sans arrondi grossier ni zéro inutile', () => {
+  const at = (threshold) => statusRows(readHealth({ ...OK, model: { ...MODEL, decision_threshold: threshold } })).threshold
+  assert.equal(at(0.62), '62\u00a0%')
+  assert.equal(at(0.315), '31,5\u00a0%')
+  assert.equal(at(0.6502), '65,02\u00a0%')
+  assert.equal(at(0), '0\u00a0%')
+})
+
+test('un bandeau pour chaque état anormal, aucun pour Tout va bien ni pendant la vérification', () => {
+  assert.deepEqual(Object.keys(BANNER_TEXTS).sort(), ['no-database', 'no-model', 'unknown', 'unreachable'])
+  for (const state of Object.keys(BANNER_TEXTS)) assert.ok(Object.hasOwn(HEALTH_LABELS, state))
 })

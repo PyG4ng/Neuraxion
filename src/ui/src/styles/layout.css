@@ -132,6 +132,10 @@
   box-shadow: var(--nx-ombre-popover);
 }
 
+.status-popover[hidden] {
+  display: none;
+}
+
 .status-popover::before {
   content: '';
   position: absolute;

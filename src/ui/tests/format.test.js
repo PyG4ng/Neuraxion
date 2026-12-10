@@ -9,6 +9,7 @@ import {
   formatElapsed,
   formatFieldValue,
   formatMetric,
+  formatPercent,
   formatTime,
   plural,
   readDate,
@@ -114,4 +115,11 @@ test('une valeur ou une variable inconnue garde son code et reçoit l’icône n
   assert.equal(tileIconName('purpose', 'crypto'), null)
   assert.equal(tileIconName('grade', 'A'), null)
   assert.equal(tileIconName('purpose', '__proto__'), null)
+})
+
+test('pourcentages : sans zéro inutile, avec la même espace insécable partout', () => {
+  assert.equal(formatPercent(0.31), '31\u00a0%')
+  assert.equal(formatPercent(0.0883), '8,83\u00a0%')
+  assert.equal(formatPercent(0.18854, 1), '18,9\u00a0%')
+  assert.equal(formatPercent(1), '100\u00a0%')
 })

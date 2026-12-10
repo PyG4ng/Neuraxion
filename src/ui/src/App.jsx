@@ -5,6 +5,9 @@ import { parseFields } from './schema.js'
 import Footer from './components/layout/Footer.jsx'
 import Header from './components/layout/Header.jsx'
 import LoanRequest from './components/loan/LoanRequest.jsx'
+import StatusBanner from './components/status/StatusBanner.jsx'
+import StatusLight from './components/status/StatusLight.jsx'
+import useHealth from './useHealth.js'
 
 // Onglets de la barre. L'adresse de la page en garde la trace (#demande...) : un rechargement ou le
 // bouton Précédent du navigateur retrouve l'onglet.
@@ -21,6 +24,7 @@ export default function App() {
   const [tab, setTab] = useState(tabFromHash)
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [schema, setSchema] = useState({ status: 'loading' })
+  const status = useHealth()
 
   useEffect(() => {
     const onHashChange = () => setTab(tabFromHash())
@@ -56,7 +60,27 @@ export default function App() {
 
   return (
     <div className="app">
-      <Header tabs={TABS} current={tab} onHome={() => setTab('demande')} />
+      <Header
+        tabs={TABS}
+        current={tab}
+        onHome={() => setTab('demande')}
+        status={
+          <StatusLight
+            health={status.health}
+            checkedAt={status.checkedAt}
+            checking={status.checking}
+            onRefresh={status.refresh}
+          />
+        }
+      />
+      <StatusBanner
+        health={status.health}
+        checking={status.checking}
+        onRefresh={status.refresh}
+        onOpenTraining={() => {
+          window.location.hash = 'entrainement'
+        }}
+      />
       <main className="page" id="contenu">
         {tab === 'demande' && <LoanTab schema={schema} onRetry={reloadSchema} />}
       </main>

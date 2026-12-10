@@ -5,6 +5,13 @@
 // que ce que l'API a vraiment répondu.
 //
 // Ce module ne dépend ni de React ni de Vite : les tests l'importent tel quel.
+import { formatPercent } from './format.js'
+
+// Espace insécable avant les deux-points : « API : joignable » ne se coupe pas.
+const NBSP = '\u00a0'
+
+/** État affiché avant la première réponse de GET /health. */
+export const CHECKING = Object.freeze({ state: 'checking', database: null, model: null })
 
 /** États du voyant, avec leur mot. La forme de chaque état est dans StatusIcon (icons.jsx). */
 export const HEALTH_LABELS = {
@@ -21,10 +28,45 @@ const MODEL_VERSION = /^[1-9][0-9]*$/
 
 /**
  * @typedef {object} Health
- * @property {'ok'|'no-model'|'no-database'|'unreachable'|'unknown'} state
+ * @property {'checking'|'ok'|'no-model'|'no-database'|'unreachable'|'unknown'} state
+ *   checking : aucune réponse encore, juste au chargement de la page
  * @property {'ok'|'unavailable'|null} database   null si l'API n'a pas répondu dans le format
  * @property {{name: string, version: string, decision_threshold: number}|null} model
  */
+
+/** Textes des bandeaux sous la barre. Tout va bien et la vérification en cours n'en ont pas. */
+export const BANNER_TEXTS = {
+  'no-model': 'Aucun modèle validé n’est en service. Lancez un entraînement dans l’onglet Entraînement.',
+  'no-database': `La base de données ne répond pas${NBSP}: les prédictions ne peuvent pas être enregistrées.`,
+  unreachable: `Connexion à l’API perdue${NBSP}: aucune demande ni aucun entraînement ne peut partir pour l’instant.`,
+  unknown: `Réponse inattendue de GET /health${NBSP}: l’état du système est inconnu.`,
+}
+
+/**
+ * Lignes du détail du voyant (popover « État du système »), chacune avec la forme de son état.
+ * Une partie que la réponse ne renseigne pas n'a pas de ligne : rien n'est supposé.
+ * @param {Health} health
+ * @returns {{rows: {state: string, text: string}[], threshold: string|null}}
+ *   threshold : seuil de décision du modèle en service, déjà écrit en pourcentage
+ */
+export function statusRows(health) {
+  const rows = []
+  if (health.state === 'unreachable') rows.push({ state: 'unreachable', text: `API${NBSP}: injoignable` })
+  else if (health.state === 'unknown') rows.push({ state: 'unknown', text: `API${NBSP}: réponse hors format` })
+  else if (health.state !== 'checking') rows.push({ state: 'ok', text: `API${NBSP}: joignable` })
+  if (health.database === 'ok') rows.push({ state: 'ok', text: `Base de données${NBSP}: disponible` })
+  if (health.database === 'unavailable') {
+    rows.push({ state: 'no-database', text: `Base de données${NBSP}: indisponible` })
+  }
+  if (health.model) {
+    const { name, version } = health.model
+    rows.push({ state: 'ok', text: `Modèle en service${NBSP}: ${name}, version ${version}` })
+  } else if (health.database !== null) {
+    rows.push({ state: 'no-model', text: `Modèle en service${NBSP}: aucun` })
+  }
+  const threshold = health.model ? formatPercent(health.model.decision_threshold) : null
+  return { rows, threshold }
+}
 
 /**
  * Lit une réponse 200 de GET /health.

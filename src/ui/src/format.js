@@ -10,6 +10,7 @@ const NBSP = ' '
 const INVARIABLE_UNITS = new Set(['mois', 'fois'])
 
 const metricFormat = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 4, maximumFractionDigits: 4 })
+const percentFormats = new Map()
 const timeFormats = new Map()
 const dayFormats = new Map()
 
@@ -21,6 +22,18 @@ export function formatDollars(value) {
 /** ROC-AUC et seuil de promotion : quatre décimales, jamais en pourcentage (0,6690). */
 export function formatMetric(value) {
   return metricFormat.format(value)
+}
+
+/**
+ * Part entre 0 et 1 écrite en pourcentage, sans zéro inutile : 0,31 donne « 31 % », 0,315
+ * « 31,5 % ». Au-delà de maxDigits décimales, le pourcentage est arrondi. L'espace avant % est
+ * toujours la même, quel que soit le navigateur.
+ */
+export function formatPercent(value, maxDigits = 2) {
+  if (!percentFormats.has(maxDigits)) {
+    percentFormats.set(maxDigits, new Intl.NumberFormat('fr-FR', { style: 'percent', maximumFractionDigits: maxDigits }))
+  }
+  return percentFormats.get(maxDigits).format(value).replace(/\s*%$/u, `${NBSP}%`)
 }
 
 /**

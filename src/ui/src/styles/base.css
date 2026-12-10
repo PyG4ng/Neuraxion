@@ -115,6 +115,11 @@ pre,
   color: var(--nx-primaire);
 }
 
+.btn:disabled {
+  color: var(--nx-texte-2);
+  cursor: not-allowed;
+}
+
 .btn-primary {
   border-color: var(--nx-primaire);
   background: var(--nx-primaire);
