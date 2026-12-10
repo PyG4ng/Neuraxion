@@ -7,6 +7,7 @@ réalisé d'un prêt accepté vaut total_pymnt - funded_amnt ; un prêt refusé 
 Le module ne lit aucune donnée : le notebook lui passe les prêts de la validation 2014.
 """
 
+import numbers
 from collections.abc import Iterable
 
 import numpy as np
@@ -70,12 +71,11 @@ def refus_meme_volume(proba: ArrayLike, n_refus: int) -> np.ndarray:
     la règle « refus si probabilité >= seuil ».
     """
     proba = _probas(proba)
-    if isinstance(n_refus, bool) or not 0 <= int(n_refus) <= len(proba) or int(n_refus) != n_refus:
-        raise ValueError(f"n_refus doit être un entier entre 0 et {len(proba)}, pas {n_refus!r}.")
+    n_refus = _entier(n_refus, "n_refus", 0, len(proba))
     refus = np.zeros(len(proba), dtype=bool)
     if n_refus:
         ordre = np.argsort(proba, kind="stable")
-        refus[ordre[len(proba) - int(n_refus):]] = True
+        refus[ordre[len(proba) - n_refus:]] = True
     return refus
 
 
@@ -93,11 +93,13 @@ def bilan_politique(refus: ArrayLike, y: ArrayLike, profit: ArrayLike) -> dict[s
         taux_defaut_acceptes, precision (part de défauts parmi les refusés, 0 sans refus) et
         recall (part des défauts qui sont refusés, 0 sans défaut).
     """
-    refus = np.asarray(refus, dtype=bool)
+    refus = np.asarray(refus)
     y = np.asarray(y, dtype=float)
     profit = np.asarray(profit, dtype=float)
-    if not (refus.ndim == 1 and refus.shape == y.shape == profit.shape):
-        raise ValueError("refus, y et profit doivent être trois tableaux de même longueur.")
+    if not (refus.ndim == 1 and len(refus) > 0 and refus.shape == y.shape == profit.shape):
+        raise ValueError("refus, y et profit doivent être trois tableaux non vides de même longueur.")
+    if refus.dtype != bool:
+        raise ValueError("refus doit être un tableau de booléens (True = refusé).")
     if not np.isin(y, (0.0, 1.0)).all():
         raise ValueError("y ne doit contenir que 0 et 1, sans valeur manquante.")
     if np.isnan(profit).any():
@@ -149,8 +151,7 @@ def profit_par_tranche(
     y = np.asarray(y, dtype=float)
     if y.shape != proba.shape or not np.isin(y, (0.0, 1.0)).all():
         raise ValueError("y doit avoir une valeur 0 ou 1 par prêt.")
-    if isinstance(n_tranches, bool) or int(n_tranches) != n_tranches or not 1 <= n_tranches <= len(proba):
-        raise ValueError(f"n_tranches doit être un entier entre 1 et {len(proba)}, pas {n_tranches!r}.")
+    n_tranches = _entier(n_tranches, "n_tranches", 1, len(proba))
     rang = np.empty(len(proba), dtype=int)
     rang[np.argsort(proba, kind="stable")] = np.arange(len(proba))
     tranche = rang * int(n_tranches) // len(proba) + 1
@@ -186,6 +187,7 @@ def seuils_bootstrap(
     """
     proba, profit = _controle(proba, profit)
     seuils = _seuils(seuils)
+    n_tirages = _entier(n_tirages, "n_tirages", 1)
     # Un prêt est accepté par le seuil d'indice j quand proba < seuils[j], donc pour tous les
     # j >= k, où k est le nombre de seuils inférieurs ou égaux à sa probabilité.
     premier = np.searchsorted(seuils, proba, side="right")
@@ -206,6 +208,8 @@ def _probas(proba: ArrayLike) -> np.ndarray:
         raise ValueError("proba doit être un tableau non vide à une dimension.")
     if np.isnan(proba).any():
         raise ValueError("proba contient des valeurs manquantes.")
+    if not np.all((proba >= 0) & (proba <= 1)):
+        raise ValueError("proba doit contenir des probabilités entre 0 et 1.")
     return proba
 
 
@@ -226,3 +230,16 @@ def _seuils(seuils: ArrayLike) -> np.ndarray:
     if not np.all(np.diff(seuils) > 0):
         raise ValueError("Les seuils doivent être rangés dans l'ordre croissant, sans doublon.")
     return seuils
+
+
+def _entier(valeur, nom: str, minimum: int, maximum: int | None = None) -> int:
+    """Entier entre minimum et maximum ; un booléen, un décimal, NaN, None ou un texte sont refusés."""
+    if (
+        isinstance(valeur, bool)
+        or not isinstance(valeur, numbers.Integral)
+        or valeur < minimum
+        or (maximum is not None and valeur > maximum)
+    ):
+        bornes = f"entre {minimum} et {maximum}" if maximum is not None else f"au moins égal à {minimum}"
+        raise ValueError(f"{nom} doit être un entier {bornes}, pas {valeur!r}.")
+    return int(valeur)
