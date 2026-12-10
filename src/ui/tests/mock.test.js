@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { checkTraining } from '../src/http.js'
 import { SIMULATED_MODEL, simulatedPrediction } from '../src/mock/predict.js'
+import { PROMOTION_THRESHOLD, simulatedTraining } from '../src/mock/train.js'
 
 const mockSchema = JSON.parse(readFileSync(new URL('../src/mock/schema.json', import.meta.url), 'utf8'))
 const apiDoc = readFileSync(new URL('../../../docs/api.md', import.meta.url), 'utf8')
@@ -54,4 +56,32 @@ test('les probabilités simulées des trois exemples sont celles du kit de desig
   assert.equal(probability('prudent'), 0.0883)
   assert.equal(probability('moyen'), 0.1885)
   assert.equal(probability('risque'), 0.7084)
+})
+
+test('entraînement simulé : default et rapide sont promus en version suivante, faible est refusé', () => {
+  const served = { ...SIMULATED_MODEL }
+  const rapide = simulatedTraining('rapide', served)
+  assert.deepEqual(checkTraining(rapide.response), rapide.response)
+  assert.equal(rapide.response.status, 'promoted')
+  assert.equal(rapide.response.model_version, '4')
+  assert.ok(rapide.response.metric_value >= PROMOTION_THRESHOLD)
+  assert.deepEqual(rapide.served, { name: 'credit-default', version: '4', decision_threshold: 0.62 })
+
+  const faible = simulatedTraining('faible', rapide.served)
+  assert.deepEqual(checkTraining(faible.response), faible.response)
+  assert.equal(faible.response.status, 'rejected')
+  assert.equal(faible.response.model_version, null)
+  assert.ok(faible.response.metric_value < PROMOTION_THRESHOLD)
+  assert.equal(faible.served, rapide.served, 'le modèle en service ne change pas')
+
+  assert.equal(simulatedTraining('default', null).response.model_version, '1')
+  assert.equal(PROMOTION_THRESHOLD, 0.6502)
+})
+
+test('après une promotion simulée, les prédictions donnent la nouvelle version et son seuil', () => {
+  const model = { name: 'credit-default', version: '4', decision_threshold: 0.62 }
+  const response = simulatedPrediction(mockSchema.examples.risque, new Date(), model)
+  assert.equal(response.model_version, '4')
+  assert.equal(response.decision_threshold, 0.62)
+  assert.equal(response.decision, 'reject')
 })
