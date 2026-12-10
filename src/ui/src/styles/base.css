@@ -1,0 +1,230 @@
+/* Thème Institution : bases communes à tous les écrans (page, titres, boutons, cartes).
+   Les valeurs viennent de theme/tokens.css et des écrans du kit de design. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--nx-fond);
+}
+
+body {
+  margin: 0;
+  font-family: var(--nx-police);
+  font-size: var(--nx-t-corps);
+  line-height: 1.5;
+  color: var(--nx-encre);
+  background: var(--nx-fond);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+p,
+dl,
+dd,
+figure {
+  margin: 0;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+a {
+  color: var(--nx-primaire);
+}
+
+a:hover {
+  color: var(--nx-encre);
+}
+
+:focus-visible {
+  outline: 3px solid var(--nx-primaire);
+  outline-offset: 2px;
+}
+
+/* Un titre qui reçoit le focus par programme (changement d'écran) n'est pas un élément interactif. */
+[tabindex='-1']:focus {
+  outline: none;
+}
+
+code,
+pre,
+.mono {
+  font-family: var(--nx-police-code);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.icon-fixed {
+  flex: none;
+}
+
+.muted {
+  color: var(--nx-texte-2);
+}
+
+/* Cartes et panneaux */
+.card {
+  background: var(--nx-surface);
+  border: 1px solid var(--nx-trait);
+  border-radius: var(--nx-rayon-carte);
+  box-shadow: var(--nx-ombre-carte);
+}
+
+/* Boutons : principal (plein), secondaire (bordé) et lien. */
+.btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: var(--nx-hauteur-bouton);
+  padding: 0 18px;
+  border: 1px solid var(--nx-trait-fort);
+  border-radius: var(--nx-rayon-champ);
+  background: var(--nx-surface);
+  color: var(--nx-primaire);
+  font: 600 var(--nx-t-bouton) / 1.2 var(--nx-police);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--nx-teinte-1);
+  color: var(--nx-primaire);
+}
+
+.btn-primary {
+  border-color: var(--nx-primaire);
+  background: var(--nx-primaire);
+  color: #ffffff;
+  box-shadow: var(--nx-ombre-bouton);
+}
+
+.btn-primary:hover:not(:disabled) {
+  border-color: #1a368f;
+  background: #1a368f;
+  color: #ffffff;
+}
+
+.btn-primary:disabled {
+  border-color: var(--nx-trait);
+  background: var(--nx-trait);
+  color: #7a879c;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.btn-link {
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+}
+
+.btn-link:hover:not(:disabled) {
+  background: transparent;
+  color: var(--nx-encre);
+}
+
+.btn-lg {
+  height: var(--nx-hauteur-bouton-grand);
+  padding: 0 24px;
+  font-size: 16px;
+}
+
+.btn-sm {
+  height: var(--nx-hauteur-bouton-petit);
+  padding: 0 14px;
+  font-size: 14px;
+}
+
+/* Les éléments dessinés plus petits que 44 px gardent une cible de 44 px. */
+.btn-sm::after,
+.back-link::after,
+.hit-44::after {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
+}
+
+.btn[aria-busy='true'] {
+  cursor: progress;
+}
+
+/* Lien de retour : « Changer de dossier », « Modifier le dossier ». */
+.back-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--nx-primaire);
+  font: 600 15px / 1.2 var(--nx-police);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.back-link:hover {
+  color: var(--nx-encre);
+}
+
+/* Dessins du kit insérés en ligne (components/Drawing.jsx). */
+.drawing {
+  display: block;
+}
+
+.drawing svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* Titre d'écran, sous-titre */
+.screen-title {
+  font-size: var(--nx-t-titre);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.lead {
+  margin-top: 4px;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--nx-texte-2);
+}
+
+/* Message d'erreur sous un champ, avec son icône. */
+.field-error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--nx-t-petit);
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--nx-refus);
+}

@@ -1,0 +1,50 @@
+/* Thème Institution : onglet Demande de prêt (écrans A1 à A10 du kit de design). */
+
+/* Erreur qui empêche l'écran : schéma illisible, API injoignable, aucun modèle... */
+.request-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 24px 48px;
+  padding: 28px 32px;
+}
+
+.request-error-drawing {
+  flex: 0 0 380px;
+  max-width: 100%;
+}
+
+.request-error-text {
+  flex: 1 1 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.request-error h1 {
+  font-size: 36px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.error-message {
+  max-width: 56ch;
+  padding: 12px 16px;
+  border-left: 4px solid var(--nx-refus);
+  border-radius: 0 8px 8px 0;
+  background: var(--nx-refus-fond);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.error-message[data-tone='warning'] {
+  border-left-color: var(--nx-alerte);
+  background: var(--nx-alerte-fond);
+}
+
+.error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}

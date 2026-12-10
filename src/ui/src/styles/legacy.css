@@ -1,4 +1,7 @@
-:root {
+/* Ancien style du formulaire et du résultat, gardé sous .legacy le temps que les écrans du thème
+   Institution les remplacent. Supprimé quand plus rien ne l'utilise. */
+
+.legacy {
   --ink: var(--nx-encre);
   --muted: var(--nx-texte-2);
   --line: var(--nx-trait);
@@ -15,60 +18,11 @@
   font-family: var(--nx-police);
   line-height: 1.5;
   color: var(--ink);
-  background: var(--page);
-}
-
-* {
-  box-sizing: border-box;
-}
-
-body {
-  margin: 0;
-}
-
-.container {
-  width: min(960px, 100% - 2rem);
-  margin-inline: auto;
-}
-
-.header {
-  background: var(--ink);
-  color: #ffffff;
-  padding: 1.5rem 0;
-}
-
-.header h1 {
-  margin: 0.25rem 0;
-  font-size: 1.6rem;
-}
-
-.brand {
-  margin: 0;
-  font-size: 0.85rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  opacity: 0.8;
-}
-
-.lead {
-  margin: 0;
-  opacity: 0.85;
-}
-
-.banner {
-  background: var(--warning-soft);
-  border-bottom: 1px solid var(--warning-line);
-  padding: 0.75rem 0;
-}
-
-main {
-  padding: 1.5rem 0;
   display: grid;
   gap: 1rem;
 }
 
-.card {
+.legacy .card {
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -76,40 +30,40 @@ main {
   margin: 0;
 }
 
-.card h2 {
+.legacy .card h2 {
   margin: 0 0 0.25rem;
   font-size: 1.15rem;
 }
 
-.muted,
-.hint {
+.legacy .muted,
+.legacy .hint {
   color: var(--muted);
 }
 
-.muted {
+.legacy .muted {
   margin: 0 0 1rem;
 }
 
-.fields {
+.legacy .fields {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 1rem 1.5rem;
   margin-bottom: 1.25rem;
 }
 
-.field label {
+.legacy .field label {
   display: block;
   font-weight: 600;
   margin-bottom: 0.3rem;
 }
 
-.optional {
+.legacy .optional {
   font-weight: 400;
   color: var(--muted);
 }
 
-.field input,
-.field select {
+.legacy .field input,
+.legacy .field select {
   width: 100%;
   font: inherit;
   padding: 0.5rem 0.65rem;
@@ -119,29 +73,29 @@ main {
   color: inherit;
 }
 
-.field input:focus,
-.field select:focus {
+.legacy .field input:focus,
+.legacy .field select:focus {
   outline: 3px solid rgb(31 95 191 / 25%);
   border-color: var(--accent);
 }
 
-.field-error input,
-.field-error select {
+.legacy .field-error input,
+.legacy .field-error select {
   border-color: var(--danger);
 }
 
-.hint,
-.error-message {
+.legacy .hint,
+.legacy .error-message {
   margin: 0.3rem 0 0;
   font-size: 0.875rem;
 }
 
-.error-message {
+.legacy .error-message {
   color: var(--danger);
   font-weight: 600;
 }
 
-.form-summary {
+.legacy .form-summary {
   margin: 0 0 1rem;
   padding: 0.6rem 0.85rem;
   border-radius: 6px;
@@ -150,13 +104,13 @@ main {
   font-weight: 600;
 }
 
-.buttons {
+.legacy .buttons {
   display: flex;
   flex-wrap: wrap;
   gap: 0.6rem;
 }
 
-button {
+.legacy button {
   font: inherit;
   font-weight: 600;
   padding: 0.55rem 1.1rem;
@@ -167,74 +121,73 @@ button {
   cursor: pointer;
 }
 
-button:hover:not(:disabled) {
+.legacy button:hover:not(:disabled) {
   background: var(--accent-dark);
 }
 
-button.secondary {
+.legacy button.secondary {
   background: #ffffff;
   color: var(--accent);
 }
 
-button.secondary:hover:not(:disabled) {
+.legacy button.secondary:hover:not(:disabled) {
   background: #eef3fb;
 }
 
-button:disabled {
+.legacy button:disabled {
   opacity: 0.6;
   cursor: progress;
 }
 
-.result p {
+.legacy .result p {
   margin: 0.25rem 0 0;
 }
 
-.result-approve {
+.legacy .result-approve {
   border-left: 6px solid var(--success);
   background: var(--success-soft);
 }
 
-.result-reject,
-.result-failed {
+.legacy .result-reject,
+.legacy .result-failed {
   border-left: 6px solid var(--danger);
   background: var(--danger-soft);
 }
 
-.result-failed button {
+.legacy .result-failed button {
   margin-top: 0.75rem;
 }
 
-/* La carte reçoit le focus par programme (App.jsx) : elle n'est pas un élément interactif. */
-.result:focus {
+.legacy .result:focus {
   outline: none;
 }
 
-.gauge {
+.legacy .gauge {
   position: relative;
   margin: 1rem 0 2rem;
 }
 
-.gauge-track {
+.legacy .gauge-track {
   position: relative;
   height: 0.75rem;
   border-radius: 999px;
   background: rgb(29 36 51 / 12%);
 }
 
-.gauge-fill {
+.legacy .gauge-fill {
   height: 100%;
   border-radius: 999px;
 }
 
-.result-approve .gauge-fill {
+.legacy .result-approve .gauge-fill {
   background: var(--success);
 }
 
-.result-reject .gauge-fill {
+.legacy .result-reject .gauge-fill {
   background: var(--danger);
 }
 
-.gauge-threshold {
+.legacy .gauge-threshold {
   position: absolute;
   top: -0.35rem;
   bottom: -0.35rem;
@@ -244,7 +197,7 @@ button:disabled {
   background: var(--ink);
 }
 
-.gauge-label {
+.legacy .gauge-label {
   position: absolute;
   top: 1.2rem;
   transform: translateX(-50%);
@@ -253,23 +206,17 @@ button:disabled {
   white-space: nowrap;
 }
 
-.error-list {
+.legacy .error-list {
   margin: 0.5rem 0 0;
   padding-left: 1.25rem;
 }
 
-.identifier {
+.legacy .identifier {
   font-family: ui-monospace, Consolas, monospace;
   font-size: 0.85em;
   overflow-wrap: anywhere;
 }
 
-.status {
+.legacy .status {
   color: var(--muted);
-}
-
-.footer {
-  padding-bottom: 2rem;
-  color: var(--muted);
-  font-size: 0.875rem;
 }

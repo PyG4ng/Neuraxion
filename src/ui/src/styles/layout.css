@@ -1,0 +1,275 @@
+/* Thème Institution : la barre (logo, onglets, voyant), les bandeaux, le ruban du mode simulé,
+   le contenu de la page et le pied. */
+
+.app {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Barre du haut */
+.topbar {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  column-gap: 40px;
+  min-height: var(--nx-hauteur-barre);
+  padding: 0 var(--nx-marge-page);
+  background: var(--nx-surface);
+  border-bottom: 1px solid var(--nx-trait);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--nx-encre);
+  text-decoration: none;
+}
+
+.brand:hover {
+  color: var(--nx-encre);
+}
+
+.brand-name {
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: 0.14em;
+}
+
+.tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  color: var(--nx-texte-2);
+  font-size: 15px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.tab:hover {
+  color: var(--nx-encre);
+}
+
+.tab[aria-current='page'] {
+  color: var(--nx-encre);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--nx-primaire);
+}
+
+.tab:focus-visible {
+  outline-offset: -3px;
+}
+
+/* Voyant d'état, à droite des onglets */
+.status {
+  position: relative;
+  margin-left: auto;
+  align-self: center;
+}
+
+.status-light {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 14px 0 12px;
+  border: 1px solid var(--nx-trait);
+  border-radius: var(--nx-rayon-pilule);
+  background: var(--nx-surface);
+  color: var(--nx-encre);
+  font: 500 14px / 1.2 var(--nx-police);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.status-light[data-state='no-model'],
+.status-light[data-state='no-database'] {
+  border-color: var(--nx-alerte-bord);
+  background: var(--nx-alerte-fond);
+}
+
+.status-light[data-state='unreachable'] {
+  border-color: var(--nx-refus-bord);
+  background: var(--nx-refus-fond);
+}
+
+.status-light[data-state='unknown'],
+.status-light[data-state='checking'] {
+  border-color: var(--nx-trait-fort);
+  background: var(--nx-inconnu-fond);
+}
+
+.status-light[aria-expanded='true'] {
+  box-shadow: 0 0 0 3px var(--nx-teinte-3);
+}
+
+.status-light .chevron {
+  display: flex;
+  color: var(--nx-texte-2);
+}
+
+.status-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 4;
+  width: 360px;
+  max-width: calc(100vw - 32px);
+  padding: 18px 20px;
+  background: var(--nx-surface);
+  border: 1px solid var(--nx-trait);
+  border-radius: 14px;
+  box-shadow: var(--nx-ombre-popover);
+}
+
+.status-popover::before {
+  content: '';
+  position: absolute;
+  top: -7px;
+  right: 64px;
+  width: 12px;
+  height: 12px;
+  background: var(--nx-surface);
+  border-left: 1px solid var(--nx-trait);
+  border-top: 1px solid var(--nx-trait);
+  transform: rotate(45deg);
+}
+
+.status-popover h2 {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.status-checked {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--nx-texte-2);
+}
+
+.status-rows {
+  list-style: none;
+  margin: 14px 0 16px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 14.5px;
+}
+
+.status-rows li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.status-rows .status-threshold {
+  padding-left: 24px;
+  color: var(--nx-texte-2);
+}
+
+/* Bandeau sous la barre, pour tout état autre que Tout va bien */
+.status-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px var(--nx-marge-page);
+  border-bottom: 1px solid var(--nx-trait-fort);
+  background: var(--nx-inconnu-fond);
+}
+
+.status-banner[data-state='no-model'],
+.status-banner[data-state='no-database'] {
+  border-color: var(--nx-alerte-bord);
+  background: var(--nx-alerte-fond);
+}
+
+.status-banner[data-state='unreachable'] {
+  border-color: var(--nx-refus-bord);
+  background: var(--nx-refus-fond);
+}
+
+.status-banner-text {
+  font-size: 14.5px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.status-banner .btn {
+  margin-left: auto;
+  flex: none;
+}
+
+/* Ruban du mode simulé */
+.simulated-ribbon {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px var(--nx-marge-page);
+  background: repeating-linear-gradient(
+    135deg,
+    var(--nx-simule-fond) 0px,
+    var(--nx-simule-fond) 14px,
+    var(--nx-simule-raie) 14px,
+    var(--nx-simule-raie) 28px
+  );
+  border-bottom: 1px solid var(--nx-simule-bord);
+  color: var(--nx-simule);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.simulated-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border: 1px dashed #6366f1;
+  border-radius: var(--nx-rayon-pilule);
+  background: var(--nx-simule-fond);
+  color: #3730a3;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Contenu de la page */
+.page {
+  flex: 1;
+  width: 100%;
+  max-width: var(--nx-largeur-max);
+  margin: 0 auto;
+  padding: 24px var(--nx-marge-page);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* Pied de page */
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 12px var(--nx-marge-page);
+  border-top: 1px solid var(--nx-trait);
+  font-size: var(--nx-t-pied);
+  line-height: 1.5;
+  color: var(--nx-texte-pied);
+}
+
+/* Chargement et erreur du schéma */
+.loading {
+  padding: 24px;
+  color: var(--nx-texte-2);
+}
