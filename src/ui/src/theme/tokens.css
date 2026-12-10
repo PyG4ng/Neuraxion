@@ -1,0 +1,104 @@
+/* Neuraxion · thème Institution · variables de design
+   Toutes les valeurs viennent des écrans de ecrans/ : elles y sont écrites en dur, ici elles ont un nom.
+   À charger une fois, avec polices/polices.css (polices locales, aucun appel réseau). */
+
+:root {
+  /* Couleurs de marque */
+  --nx-primaire: #1E40AF;          /* boutons principaux, liens, onglet actif, logo */
+  --nx-primaire-2: #6B8BE8;        /* aplats secondaires des dessins, liens pointillés */
+  --nx-primaire-3: #93B0FF;        /* point du logo, nœuds du modèle */
+  --nx-teinte-1: #EEF2FD;          /* fond de tuile choisie, onglet de décision ouvert, cadre de la scène d'ouverture */
+  --nx-teinte-2: #DCE5FB;          /* lignes des papiers dessinés */
+  --nx-teinte-3: #C7D4F5;          /* bords des papiers dessinés, halo du voyant ouvert */
+  --nx-teinte-4: #E1E8FB;          /* cercle de sol des dessins, fond des portraits */
+
+  /* Texte */
+  --nx-encre: #0E1B2E;             /* texte principal, titres */
+  --nx-texte-2: #536177;           /* texte secondaire, aides des champs (contraste 6,3:1 sur blanc) */
+  --nx-texte-pied: #5B6880;        /* pied de page */
+
+  /* Fonds et traits */
+  --nx-fond: #F5F7FA;              /* fond de page */
+  --nx-surface: #FFFFFF;           /* cartes, barre, champs */
+  --nx-surface-douce: #F3F6FB;     /* fonds des dessins, blocs de chiffres, code */
+  --nx-trait: #E2E7EE;             /* bords des cartes, séparateur de la barre */
+  --nx-trait-fort: #C9D2DF;        /* bords des champs et boutons secondaires */
+  --nx-trait-leger: #EEF1F5;       /* lignes de tableaux et de listes */
+
+  /* États : chaque état a aussi sa forme et son mot, jamais la couleur seule */
+  --nx-accord: #15803D;            /* prêt accordé, modèle promu, Tout va bien */
+  --nx-accord-fond: #E8F5EC;
+  --nx-accord-zone: #CDEBD8;       /* zone sous le seuil, sur la jauge */
+  --nx-refus: #B42318;             /* prêt refusé, erreurs de saisie, API injoignable */
+  --nx-refus-fond: #FDEDEB;
+  --nx-refus-bord: #F2BDB6;
+  --nx-refus-zone: #F6D4D0;        /* zone au-dessus du seuil, sur la jauge */
+  --nx-alerte: #B45309;            /* aucun modèle, base indisponible */
+  --nx-alerte-fond: #FFF6E5;
+  --nx-alerte-bord: #F0D19A;
+  --nx-inconnu-fond: #F1F4F8;      /* état inconnu (forme : cercle avec ?) */
+  --nx-neutre: #536177;            /* modèle refusé : ce n'est pas une erreur */
+  --nx-simule: #312E81;            /* ruban du mode simulé */
+  --nx-simule-fond: #EEF0FF;
+  --nx-simule-raie: #E4E7FF;
+  --nx-simule-bord: #C7CCF5;
+
+  /* Dessins */
+  --nx-peau: #E9B48F;              /* une seule couleur de peau pour tous les personnages */
+  --nx-or: #E7A33E;                /* pièces, préréglage faible */
+  --nx-or-2: #F2BC5E;
+  --nx-bureau: #2A3B5F;            /* bureaux, comptoirs, tapis */
+
+  /* Polices */
+  --nx-police: 'Public Sans', 'Helvetica Neue', Arial, sans-serif;
+  --nx-police-code: 'JetBrains Mono', 'Courier New', monospace;   /* identifiants, SQL, run MLflow */
+
+  /* Tailles de texte */
+  --nx-t-accueil: 48px;            /* h1 de l'écran A1 */
+  --nx-t-verdict: 46px;            /* h1 « Prêt accordé », « Modèle promu » (800) */
+  --nx-t-titre: 32px;              /* h1 des autres écrans (700) ; 36px pour B1 et A9/A10 */
+  --nx-t-chiffre: 26px;            /* probabilité, seuil, ROC-AUC (700, chiffres tabulaires) */
+  --nx-t-sous-titre: 20px;         /* h2 « Dossiers d'exemple », h3 de la frise */
+  --nx-t-carte: 18px;              /* h3 des cartes */
+  --nx-t-intro: 18px;              /* texte sous le h1 de l'accueil */
+  --nx-t-corps: 16px;
+  --nx-t-bouton: 15px;             /* 600 */
+  --nx-t-label: 14px;              /* labels des champs (600) */
+  --nx-t-petit: 13.5px;
+  --nx-t-aide: 13px;               /* aides des champs, légendes de chiffres */
+  --nx-t-tuile: 12.5px;
+  --nx-t-pied: 12.5px;
+
+  /* Rayons */
+  --nx-rayon-champ: 8px;           /* champs et boutons */
+  --nx-rayon-tuile: 10px;
+  --nx-rayon-carte-profil: 12px;
+  --nx-rayon-carte: 16px;          /* blocs de décision, panneaux */
+  --nx-rayon-pilule: 999px;        /* voyant, ligne Modèle en service */
+
+  /* Ombres */
+  --nx-ombre-carte: 0 1px 2px rgba(14, 27, 46, 0.05), 0 4px 12px rgba(14, 27, 46, 0.04);
+  --nx-ombre-barre-action: 0 -6px 18px -10px rgba(14, 27, 46, 0.18);
+  --nx-ombre-popover: 0 18px 40px -12px rgba(14, 27, 46, 0.3);
+  --nx-ombre-bouton: 0 1px 2px rgba(14, 27, 46, 0.12);
+
+  /* Dimensions */
+  --nx-largeur-max: 1440px;
+  --nx-marge-page: 48px;
+  --nx-hauteur-barre: 68px;
+  --nx-hauteur-bouton: 44px;       /* cible tactile minimale */
+  --nx-hauteur-bouton-grand: 48px; /* Estimer le risque, Lancer l'entraînement */
+  --nx-hauteur-bouton-petit: 36px;
+  --nx-hauteur-champ: 44px;
+
+  /* Animations (coupées si le système demande moins d'animations) */
+  --nx-tampon-duree: 1.3s;
+  --nx-tampon-delai: 0.25s;
+  --nx-aiguille-duree: 1.2s;
+  --nx-aiguille-delai: 1.3s;       /* l'aiguille part après la pose du tampon */
+  --nx-aiguille-courbe: cubic-bezier(0.3, 1.25, 0.5, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
