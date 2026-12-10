@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
 import { SIMULATED, getSchema } from './api.js'
 import { explainError } from './explain.js'
+import { errorMessage } from './messages.js'
+import closedSvg from './drawings/guichet-ferme.svg?raw'
+import ErrorPanel from './components/ErrorPanel.jsx'
 import { parseFields } from './schema.js'
 import Footer from './components/layout/Footer.jsx'
 import Header from './components/layout/Header.jsx'
@@ -57,6 +60,11 @@ export default function App() {
   function reloadSchema() {
     setSchema({ status: 'loading' })
     setLoadAttempt((attempt) => attempt + 1)
+    status.refresh()
+  }
+
+  function openTraining() {
+    window.location.hash = 'entrainement'
   }
 
   return (
@@ -78,20 +86,26 @@ export default function App() {
         health={status.health}
         checking={status.checking}
         onRefresh={status.refresh}
-        onOpenTraining={() => {
-          window.location.hash = 'entrainement'
-        }}
+        onOpenTraining={openTraining}
       />
       {SIMULATED && <SimulatedRibbon />}
       <main className="page" id="contenu">
-        {tab === 'demande' && <LoanTab schema={schema} onRetry={reloadSchema} />}
+        {/* Les onglets restent montés quand on en change : chacun garde son écran et sa saisie. */}
+        <div hidden={tab !== 'demande'}>
+          <LoanTab
+            schema={schema}
+            onRetry={reloadSchema}
+            onServiceError={status.refresh}
+            onOpenTraining={openTraining}
+          />
+        </div>
       </main>
       <Footer contractVersion={schema.contractVersion} />
     </div>
   )
 }
 
-function LoanTab({ schema, onRetry }) {
+function LoanTab({ schema, onRetry, onServiceError, onOpenTraining }) {
   if (schema.status === 'loading') {
     return (
       <div className="screen">
@@ -100,27 +114,24 @@ function LoanTab({ schema, onRetry }) {
     )
   }
   if (schema.status === 'error') return <SchemaError error={schema.error} onRetry={onRetry} />
-  return <LoanRequest schema={schema} />
+  return <LoanRequest schema={schema} onServiceError={onServiceError} onOpenTraining={onOpenTraining} />
 }
 
+// GET /schema a échoué : sans schéma, pas de formulaire. Le message est celui de l'API ou de
+// http.js, suivi d'un conseil.
 function SchemaError({ error, onRetry }) {
-  const explanation = explainError(error, { during: 'schema' })
   return (
     <div className="screen">
-      <section className="card request-error" role="alert">
-        <div className="request-error-text">
-          <h1 className="screen-title">Le formulaire n’a pas pu être chargé</h1>
-          <p className="error-message" data-tone="danger">
-            <strong>{explanation.title}.</strong> {explanation.message}
-          </p>
-          {explanation.advice && <p className="muted">{explanation.advice}</p>}
-          <div className="error-actions">
-            <button type="button" className="btn btn-primary" onClick={onRetry}>
-              Réessayer
-            </button>
-          </div>
-        </div>
-      </section>
+      <ErrorPanel
+        drawing={closedSvg}
+        title="Le formulaire n’a pas pu être chargé"
+        message={errorMessage(error)}
+        advice={explainError(error, { during: 'schema' }).advice}
+      >
+        <button type="button" className="btn btn-primary" onClick={onRetry}>
+          Réessayer
+        </button>
+      </ErrorPanel>
     </div>
   )
 }

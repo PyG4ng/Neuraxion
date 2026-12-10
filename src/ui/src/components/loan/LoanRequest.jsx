@@ -1,20 +1,32 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { predict } from '../../api.js'
 import { explainError } from '../../explain.js'
+import { formatTime } from '../../format.js'
 import { createRequestTracker } from '../../requests.js'
-import { fieldId, layoutFields } from '../../schema.js'
+import { exampleLabel, fieldId, layoutFields } from '../../schema.js'
 import { checkField, emptyValues, validateForm, valuesFromExample } from '../../validation.js'
-import Result from '../Result.jsx'
 import Decision from '../decision/Decision.jsx'
 import LoanFile from './LoanFile.jsx'
 import ProfileChoice from './ProfileChoice.jsx'
+import RequestError from './RequestError.jsx'
+
+// Erreurs qui disent quelque chose de l'état du système : le voyant est relu aussitôt.
+const SERVICE_ERRORS = new Set(['API_UNREACHABLE', 'MODEL_UNAVAILABLE', 'DATABASE_UNAVAILABLE'])
 
 // Onglet Demande de prêt : choisir un dossier (écran 1), le vérifier (écran 2), puis la décision
-// de POST /predict (écran 3). Le formulaire est construit à partir de GET /schema.
+// de POST /predict (écran 3), ou l'erreur qui l'a empêchée. Le formulaire est construit à partir
+// de GET /schema.
 // Rien n'est gardé dans le navigateur : ni stockage local, ni cookie, ni saisie automatique.
-export default function LoanRequest({ schema }) {
+/**
+ * @param {object} props
+ * @param {object} props.schema
+ * @param {() => void} props.onServiceError  relit l'état du système (voyant)
+ * @param {() => void} props.onOpenTraining
+ */
+export default function LoanRequest({ schema, onServiceError, onOpenTraining }) {
   const { fields, examples } = schema
-  // Écran affiché : choice (choisir un dossier), file (le dossier), decision (la décision).
+  // Écran affiché : choice (choisir un dossier), file (le dossier), decision (la décision),
+  // error (aucune décision renvoyée).
   const [screen, setScreen] = useState('choice')
   // Vrai dès que l'utilisateur a changé d'écran : le titre du nouvel écran prend alors le focus.
   const [moved, setMoved] = useState(false)
@@ -28,35 +40,28 @@ export default function LoanRequest({ schema }) {
   const [prediction, setPrediction] = useState(null)
   // Avis enregistrés, par identifiant d'inférence.
   const [feedbacks, setFeedbacks] = useState({})
-  // Erreur de l'envoi, expliquée par explain.js, affichée sous le dossier.
+  // Envoi sans décision : {error, details, payload, profile, sentAt}.
   const [failure, setFailure] = useState(null)
   // Champ à atteindre après l'affichage (premier champ en erreur), une fois les facultatifs dépliés.
   const [focusRequest, setFocusRequest] = useState(null)
   const [requests] = useState(createRequestTracker)
-  const failureRef = useRef(null)
 
   useEffect(() => {
     if (focusRequest) document.getElementById(fieldId(focusRequest.name))?.focus()
   }, [focusRequest])
 
-  // Une erreur arrivée prend le focus : la page défile jusqu'à elle, et un lecteur d'écran la lit.
-  useEffect(() => {
-    if (failure && !failure.focusField) failureRef.current?.focus()
-  }, [failure])
-
   const fieldNamed = (name) => fields.find((field) => field.name === name)
 
-  function show(next) {
+  // focusTitle vaut false quand un champ en erreur doit recevoir le focus à la place du titre.
+  function show(next, focusTitle = true) {
     setScreen(next)
-    setMoved(true)
+    setMoved(focusTitle)
   }
 
   function updateValue(name, text) {
     setValues((previous) => ({ ...previous, [name]: text }))
     // Un champ déjà signalé est revérifié à chaque saisie : le message part dès que c'est corrigé.
     if (errors[name]) setErrors((previous) => withError(previous, name, checkField(fieldNamed(name), text).error))
-    // L'erreur affichée ne correspond plus à la saisie.
-    setFailure(null)
     forgetPendingRequest()
   }
 
@@ -77,21 +82,23 @@ export default function LoanRequest({ schema }) {
     setValues(chosen === null ? emptyValues(fields) : valuesFromExample(fields, examples[chosen]))
     setErrors({})
     setOptionalOpen(false)
-    setFailure(null)
     forgetPendingRequest()
     show('file')
   }
 
   function backToChoice() {
     forgetPendingRequest()
-    setFailure(null)
     show('choice')
+  }
+
+  function backToFile() {
+    forgetPendingRequest()
+    show('file')
   }
 
   function clearForm() {
     setValues(emptyValues(fields))
     setErrors({})
-    setFailure(null)
     forgetPendingRequest()
   }
 
@@ -99,44 +106,54 @@ export default function LoanRequest({ schema }) {
   // les champs facultatifs se déplient d'abord.
   function focusFirstError(found) {
     const first = layoutFields(fields).order.find((field) => found[field.name])
-    if (!first) return null
+    if (!first) return
     if (!first.required) setOptionalOpen(true)
     setFocusRequest({ name: first.name })
-    return first
   }
 
-  async function handleSubmit(event) {
+  function handleSubmit(event) {
     event.preventDefault()
     const { payload, errors: found } = validateForm(fields, values)
     setErrors(found)
-    setFailure(null)
     if (payload === null) {
       focusFirstError(found)
       return
     }
+    send(payload, profile)
+  }
+
+  async function send(payload, sentProfile) {
     const request = requests.start()
     const sentAt = new Date()
     setSending(true)
     let response = null
-    let explanation = null
+    let error = null
     try {
       response = await predict(payload)
-    } catch (error) {
-      explanation = explainError(error, { fields })
+    } catch (caught) {
+      error = caught
     }
     // La saisie a changé pendant l'envoi : cette réponse ne la concerne plus.
     if (!requests.isCurrent(request)) return
     setSending(false)
     if (response) {
-      setPrediction({ response, payload, profile, sentAt })
+      setPrediction({ response, payload, profile: sentProfile, sentAt })
       show('decision')
       return
     }
-    // Champs refusés par l'API (422) : leur message s'affiche sous la saisie, comme ceux du contrôle local.
+    if (SERVICE_ERRORS.has(error?.code)) onServiceError()
+    const explanation = explainError(error, { fields })
+    // Champs du formulaire refusés par l'API (422) : leur message s'affiche sous la saisie, comme
+    // ceux du contrôle local (A4).
     const refused = explanation.fieldErrors
-    if (Object.keys(refused).length > 0) setErrors((previous) => ({ ...previous, ...refused }))
-    const first = focusFirstError(refused)
-    setFailure({ failure: explanation, focusField: first?.name })
+    if (Object.keys(refused).length > 0) {
+      setErrors((previous) => ({ ...previous, ...refused }))
+      if (screen !== 'file') show('file', false)
+      focusFirstError(refused)
+      return
+    }
+    setFailure({ error, details: explanation.details, payload, profile: sentProfile, sentAt })
+    show('error')
   }
 
   if (screen === 'choice') {
@@ -148,8 +165,8 @@ export default function LoanRequest({ schema }) {
       <Decision
         prediction={prediction}
         fields={fields}
-        onEdit={() => show('file')}
-        onNew={() => show('choice')}
+        onEdit={backToFile}
+        onNew={backToChoice}
         feedback={feedbacks[prediction.response.inference_id]}
         onFeedback={(inferenceId, value) => setFeedbacks((previous) => ({ ...previous, [inferenceId]: value }))}
         focus={moved}
@@ -157,29 +174,39 @@ export default function LoanRequest({ schema }) {
     )
   }
 
-  return (
-    <>
-      <LoanFile
-        fields={fields}
-        profile={profile}
-        values={values}
-        errors={errors}
+  if (screen === 'error') {
+    return (
+      <RequestError
+        error={failure.error}
+        details={failure.details}
+        fileName={failure.profile === null ? 'Nouveau dossier' : `Dossier ${exampleLabel(failure.profile)}`}
+        sentTime={formatTime(failure.sentAt)}
         sending={sending}
-        optionalOpen={optionalOpen}
-        onToggleOptional={setOptionalOpen}
-        onChange={updateValue}
-        onBlur={checkOnLeave}
-        onSubmit={handleSubmit}
-        onClear={clearForm}
-        onBack={backToChoice}
+        onRetry={() => send(failure.payload, failure.profile)}
+        onEdit={backToFile}
+        onNew={backToChoice}
+        onOpenTraining={onOpenTraining}
         focus={moved}
       />
-      {failure && (
-        <div className="legacy">
-          <Result outcome={failure} ref={failureRef} />
-        </div>
-      )}
-    </>
+    )
+  }
+
+  return (
+    <LoanFile
+      fields={fields}
+      profile={profile}
+      values={values}
+      errors={errors}
+      sending={sending}
+      optionalOpen={optionalOpen}
+      onToggleOptional={setOptionalOpen}
+      onChange={updateValue}
+      onBlur={checkOnLeave}
+      onSubmit={handleSubmit}
+      onClear={clearForm}
+      onBack={backToChoice}
+      focus={moved}
+    />
   )
 }
 

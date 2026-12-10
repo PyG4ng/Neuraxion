@@ -1,10 +1,10 @@
-// Textes de la carte affichée sous le formulaire : la décision de POST /predict, expliquée, ou
-// l'erreur qui l'a empêchée.
+// La décision de POST /predict écrite avec les phrases du kit de design, et les erreurs de
+// l'API expliquées.
 //
-// Les erreurs de l'API suivent le format commun {detail, code, errors} (docs/api.md). Le texte
-// affiché dépend de code, qui est stable, et non de detail, qui peut être reformulé : detail
-// n'est repris que là où il précise la cause (erreur interne, requête refusée). Chaque message
-// dit si la saisie est en cause, puis ce qu'il faut faire.
+// Les erreurs de l'API suivent le format commun {detail, code, errors} (docs/api.md). Les écrans
+// affichent detail tel quel (messages.js) ; explainError en tire ce que detail ne dit pas : les
+// champs refusés par un 422, placés sous les champs du dossier, et le conseil affiché quand le
+// formulaire ne se charge pas. Chaque conseil dit si la saisie est en cause, puis quoi faire.
 //
 // Ce module ne dépend ni de React ni de Vite : les tests l'importent tel quel.
 import { formatPercent, readDate } from './format.js'
@@ -58,15 +58,16 @@ export function explainDecision(response) {
 }
 
 /**
- * Erreur expliquée, pour la carte affichée à la place du résultat.
+ * Erreur expliquée : titre, message et conseil selon code, et champs refusés.
  * @param {Error} error  ApiError de http.js (code, status, detail, errors), ou toute autre erreur
  * @param {object} [options]
  * @param {import('./schema.js').Field[]} [options.fields]  champs du formulaire, pour nommer les champs refusés
  * @param {'predict'|'schema'} [options.during]  envoi de la demande, ou chargement du formulaire
  * @returns {{title: string, message: string, advice: string,
  *   details: {label: string, message: string}[], fieldErrors: Object<string, string>}}
- *   details : erreurs de champ listées dans la carte ; fieldErrors : celles qui portent sur un
- *   champ du formulaire, affichées aussi sous ce champ.
+ *   details : toutes les erreurs de champ, listées sur l'écran d'erreur quand aucune ne porte
+ *   sur un champ du formulaire ; fieldErrors : celles qui portent sur un champ du formulaire,
+ *   affichées sous ce champ.
  */
 export function explainError(error, { fields = [], during = 'predict' } = {}) {
   const sending = during === 'predict'
