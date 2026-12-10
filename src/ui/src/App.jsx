@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { getSchema, predict, SIMULATED } from './api.js'
 import FieldInput from './components/FieldInput.jsx'
 import Result from './components/Result.jsx'
+import { explainError } from './explain.js'
 import { createRequestTracker } from './requests.js'
 import { exampleLabel, fieldId, parseFields } from './schema.js'
 import { checkField, emptyValues, validateForm, valuesFromExample } from './validation.js'
@@ -14,8 +15,19 @@ export default function App() {
   const [values, setValues] = useState({})
   const [errors, setErrors] = useState({})
   const [sending, setSending] = useState(false)
+  // Réponse affichée sous le formulaire : {response}, ou {failure} (erreur expliquée par explain.js),
+  // avec focusField quand l'API a refusé des champs du formulaire.
   const [outcome, setOutcome] = useState(null)
   const [requests] = useState(createRequestTracker)
+  const resultRef = useRef(null)
+
+  // Une réponse arrivée prend le focus : la page défile jusqu'à elle, et un lecteur d'écran la lit.
+  // Si l'API a refusé des champs, le focus va au premier, dont le message est sous la saisie.
+  useEffect(() => {
+    if (!outcome) return
+    const target = outcome.focusField ? document.getElementById(fieldId(outcome.focusField)) : resultRef.current
+    target?.focus()
+  }, [outcome])
 
   useEffect(() => {
     let current = true
@@ -32,7 +44,7 @@ export default function App() {
         setValues(emptyValues(fields))
       })
       .catch((error) => {
-        if (current) setForm({ status: 'error', message: error.message })
+        if (current) setForm({ status: 'error', error })
       })
     return () => {
       current = false
@@ -48,11 +60,15 @@ export default function App() {
   }
 
   if (form.status === 'error') {
+    const explanation = explainError(form.error, { during: 'schema' })
     return (
       <Page>
         <div className="card result result-failed" role="alert">
           <h2>Le formulaire n'a pas pu être chargé</h2>
-          <p>{form.message}</p>
+          <p>
+            <strong>{explanation.title}.</strong> {explanation.message}
+          </p>
+          {explanation.advice && <p>{explanation.advice}</p>}
           <button
             type="button"
             onClick={() => {
@@ -122,11 +138,15 @@ export default function App() {
     try {
       result = { response: await predict(payload) }
     } catch (error) {
-      result = { error }
+      result = { failure: explainError(error, { fields }) }
     }
     // La saisie a changé pendant l'envoi : cette réponse ne la concerne plus.
     if (!requests.isCurrent(request)) return
-    setOutcome(result)
+    // Champs refusés par l'API (422) : leur message s'affiche sous la saisie, comme ceux du contrôle local.
+    const refused = result.failure?.fieldErrors ?? {}
+    const first = fields.find((field) => refused[field.name])
+    if (first) setErrors((previous) => ({ ...previous, ...refused }))
+    setOutcome(first ? { ...result, focusField: first.name } : result)
     setSending(false)
   }
 
@@ -176,7 +196,7 @@ export default function App() {
         </div>
       </form>
 
-      {outcome && <Result outcome={outcome} />}
+      {outcome && <Result outcome={outcome} ref={resultRef} />}
     </Page>
   )
 }
@@ -194,7 +214,7 @@ function Page({ children, contractVersion }) {
       {SIMULATED && (
         <div className="banner" role="note">
           <div className="container">
-            <strong>Mode simulé.</strong> Le formulaire vient d'un exemple de schéma en JSON (tiré de docs/api.md) et la
+            <strong>Mode simulé.</strong> Le formulaire vient d'un contrat d'illustration à quatre variables et la
             réponse est calculée dans le navigateur : aucune API n'est contactée et les probabilités sont fictives.
           </div>
         </div>

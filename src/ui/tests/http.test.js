@@ -54,6 +54,9 @@ test('une réponse 200 sans décision exploitable devient une erreur, pas un « 
     { ...PREDICTION, default_probability: 1.5 },
     { ...PREDICTION, decision_threshold: null },
     { ...PREDICTION, model_version: undefined },
+    // La décision ne suit pas la règle de l'API (refus si probabilité >= seuil).
+    { ...PREDICTION, decision: 'reject' },
+    { ...PREDICTION, default_probability: 0.31 },
   ]
   for (const body of inexploitables) {
     fakeFetch(t, () => Response.json(body))

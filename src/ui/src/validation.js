@@ -18,16 +18,10 @@ const NUMBER_PATTERN = /^([+-]?)(\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d*)(?:[.,](\d
 const GROUP_SEPARATORS = /[ \u00a0\u202f]/g
 
 const numberFormat = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 6 })
-const percentFormat = new Intl.NumberFormat('fr-FR', { style: 'percent', maximumFractionDigits: 1 })
 
 /** 40000 devient « 40 000 ». */
 export function formatNumber(value) {
   return numberFormat.format(value)
-}
-
-/** 0.234 devient « 23,4 % ». */
-export function formatPercent(value) {
-  return percentFormat.format(value)
 }
 
 /** Nombre saisi en français ou en anglais : 12000, 12 000, 18,4 ou 18.4. NaN sinon. */
