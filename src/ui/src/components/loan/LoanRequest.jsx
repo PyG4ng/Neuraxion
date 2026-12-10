@@ -26,6 +26,8 @@ export default function LoanRequest({ schema }) {
   const [sending, setSending] = useState(false)
   // Décision affichée à l'écran 3 (voir Prediction dans Decision.jsx).
   const [prediction, setPrediction] = useState(null)
+  // Avis enregistrés, par identifiant d'inférence.
+  const [feedbacks, setFeedbacks] = useState({})
   // Erreur de l'envoi, expliquée par explain.js, affichée sous le dossier.
   const [failure, setFailure] = useState(null)
   // Champ à atteindre après l'affichage (premier champ en erreur), une fois les facultatifs dépliés.
@@ -148,6 +150,8 @@ export default function LoanRequest({ schema }) {
         fields={fields}
         onEdit={() => show('file')}
         onNew={() => show('choice')}
+        feedback={feedbacks[prediction.response.inference_id]}
+        onFeedback={(inferenceId, value) => setFeedbacks((previous) => ({ ...previous, [inferenceId]: value }))}
         focus={moved}
       />
     )

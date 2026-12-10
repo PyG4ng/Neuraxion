@@ -342,3 +342,99 @@
 .copy-status:empty {
   display: none;
 }
+
+/* Onglet Votre avis (A7) */
+.feedback-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 20px 40px;
+  align-items: start;
+  padding: 18px 24px 20px;
+}
+
+.feedback-main {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.feedback-question {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.feedback-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.feedback-choice {
+  color: var(--nx-encre);
+}
+
+.feedback-choice[data-feedback='agree'][aria-pressed='true'] {
+  padding: 0 17.5px;
+  border: 1.5px solid var(--nx-accord);
+  background: var(--nx-accord-fond);
+  color: var(--nx-accord);
+}
+
+.feedback-choice[data-feedback='disagree'][aria-pressed='true'] {
+  padding: 0 17.5px;
+  border: 1.5px solid var(--nx-refus);
+  background: var(--nx-refus-fond);
+  color: var(--nx-refus);
+}
+
+.feedback-choice[aria-busy='true'] {
+  cursor: progress;
+}
+
+.feedback-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14.5px;
+  color: var(--nx-accord);
+}
+
+.feedback-status:empty {
+  display: none;
+}
+
+.feedback-note {
+  max-width: 60ch;
+  font-size: var(--nx-t-petit);
+  line-height: 1.5;
+  color: var(--nx-texte-2);
+}
+
+.feedback-comment {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.feedback-comment textarea {
+  width: 100%;
+  resize: none;
+  padding: 10px 12px;
+  border: 1px solid var(--nx-trait-fort);
+  border-radius: var(--nx-rayon-champ);
+  background: var(--nx-surface);
+  font: 400 15px var(--nx-police);
+}
+
+.feedback-comment-help {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: var(--nx-t-aide);
+  color: var(--nx-texte-2);
+}
+
+.feedback-comment-count {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

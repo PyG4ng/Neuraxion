@@ -12,6 +12,7 @@ import Stamp from '../Stamp.jsx'
 import { ArrowLeft, Chevron, VerdictIcon } from '../icons.jsx'
 import ScreenTitle from '../loan/ScreenTitle.jsx'
 import { SimulatedPill } from '../status/Simulated.jsx'
+import FeedbackPanel from './FeedbackPanel.jsx'
 import FilePanel from './FilePanel.jsx'
 import ModelPanel from './ModelPanel.jsx'
 
@@ -22,6 +23,7 @@ const animated = new WeakSet()
 const TABS = [
   { id: 'dossier', label: 'Le dossier' },
   { id: 'modele', label: 'Le modèle' },
+  { id: 'avis', label: 'Votre avis' },
 ]
 
 /**
@@ -38,9 +40,11 @@ const TABS = [
  * @param {import('../../schema.js').Field[]} props.fields
  * @param {() => void} props.onEdit   retour au dossier, avec les mêmes valeurs
  * @param {() => void} props.onNew    retour au choix d'un dossier
+ * @param {'agree'|'disagree'|undefined} props.feedback  avis déjà enregistré pour cette décision
+ * @param {(inferenceId: string, feedback: 'agree'|'disagree') => void} props.onFeedback
  * @param {boolean} props.focus
  */
-export default function Decision({ prediction, fields, onEdit, onNew, focus }) {
+export default function Decision({ prediction, fields, onEdit, onNew, feedback, onFeedback, focus }) {
   const { response, payload, profile, sentAt } = prediction
   const decision = explainDecision(response)
   const [animate] = useState(() => !animated.has(prediction))
@@ -133,6 +137,14 @@ export default function Decision({ prediction, fields, onEdit, onNew, focus }) {
       )}
       {openTab === 'modele' && (
         <ModelPanel id={panelId('modele')} response={response} thresholdText={decision.threshold} />
+      )}
+      {openTab === 'avis' && (
+        <FeedbackPanel
+          id={panelId('avis')}
+          inferenceId={decision.inferenceId}
+          saved={feedback}
+          onSaved={(value) => onFeedback(decision.inferenceId, value)}
+        />
       )}
     </div>
   )
