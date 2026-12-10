@@ -4,10 +4,10 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { exampleLabel, parseFields } from '../src/schema.js'
 
-const mockSchema = JSON.parse(readFileSync(new URL('../src/mock/schema.json', import.meta.url), 'utf8'))
+const illustrationSchema = JSON.parse(readFileSync(new URL('./fixtures/schema-illustration.json', import.meta.url), 'utf8'))
 
 test('le schéma du contrat C4 donne quatre champs, dans l’ordre du contrat', () => {
-  const fields = parseFields(mockSchema.request_schema)
+  const fields = parseFields(illustrationSchema.request_schema)
   assert.deepEqual(
     fields.map((field) => field.name),
     ['loan_amnt', 'annual_inc', 'dti', 'home_ownership'],
@@ -15,7 +15,7 @@ test('le schéma du contrat C4 donne quatre champs, dans l’ordre du contrat', 
 })
 
 test('un nombre obligatoire garde ses bornes, son libellé et son unité', () => {
-  const [loanAmount] = parseFields(mockSchema.request_schema)
+  const [loanAmount] = parseFields(illustrationSchema.request_schema)
   assert.deepEqual(loanAmount, {
     name: 'loan_amnt',
     label: 'Montant demandé',
@@ -30,7 +30,7 @@ test('un nombre obligatoire garde ses bornes, son libellé et son unité', () =>
 })
 
 test('un champ facultatif (anyOf avec null) est lu dans sa branche non nulle', () => {
-  const dti = parseFields(mockSchema.request_schema).find((field) => field.name === 'dti')
+  const dti = parseFields(illustrationSchema.request_schema).find((field) => field.name === 'dti')
   assert.equal(dti.required, false)
   assert.equal(dti.kind, 'number')
   assert.equal(dti.min, 0)
@@ -40,7 +40,7 @@ test('un champ facultatif (anyOf avec null) est lu dans sa branche non nulle', (
 })
 
 test('des valeurs permises donnent une liste déroulante', () => {
-  const home = parseFields(mockSchema.request_schema).find((field) => field.name === 'home_ownership')
+  const home = parseFields(illustrationSchema.request_schema).find((field) => field.name === 'home_ownership')
   assert.equal(home.kind, 'select')
   assert.equal(home.valueType, 'string')
   assert.deepEqual(home.options, ['RENT', 'OWN', 'MORTGAGE'])

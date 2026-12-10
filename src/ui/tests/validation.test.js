@@ -13,8 +13,8 @@ import {
   valuesFromExample,
 } from '../src/validation.js'
 
-const mockSchema = JSON.parse(readFileSync(new URL('../src/mock/schema.json', import.meta.url), 'utf8'))
-const fields = parseFields(mockSchema.request_schema)
+const illustrationSchema = JSON.parse(readFileSync(new URL('./fixtures/schema-illustration.json', import.meta.url), 'utf8'))
+const fields = parseFields(illustrationSchema.request_schema)
 const field = (name) => fields.find((candidate) => candidate.name === name)
 
 test('les nombres se saisissent à la française ou à l’anglaise', () => {
@@ -114,7 +114,7 @@ test('un formulaire vide n’est pas envoyé et chaque champ obligatoire est sig
 })
 
 test('chaque exemple de GET /schema remplit le formulaire et repart à l’identique', () => {
-  for (const [profile, example] of Object.entries(mockSchema.examples)) {
+  for (const [profile, example] of Object.entries(illustrationSchema.examples)) {
     const { payload, errors } = validateForm(fields, valuesFromExample(fields, example))
     assert.deepEqual(errors, {}, `exemple ${profile}`)
     assert.deepEqual(payload, example, `exemple ${profile}`)
@@ -122,7 +122,7 @@ test('chaque exemple de GET /schema remplit le formulaire et repart à l’ident
 })
 
 test('un exemple sans champ facultatif laisse ce champ vide', () => {
-  const values = valuesFromExample(fields, mockSchema.examples.risque)
+  const values = valuesFromExample(fields, illustrationSchema.examples.risque)
   assert.equal(values.dti, '')
   assert.equal(values.home_ownership, '0')
   assert.equal(values.loan_amnt, '30000')
