@@ -2,9 +2,11 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { exampleLabel, parseFields } from '../src/schema.js'
+import { exampleLabel, layoutFields, parseFields } from '../src/schema.js'
 
-const illustrationSchema = JSON.parse(readFileSync(new URL('./fixtures/schema-illustration.json', import.meta.url), 'utf8'))
+const illustrationSchema = JSON.parse(
+  readFileSync(new URL('./fixtures/schema-illustration.json', import.meta.url), 'utf8'),
+)
 
 test('le schéma du contrat C4 donne quatre champs, dans l’ordre du contrat', () => {
   const fields = parseFields(illustrationSchema.request_schema)
@@ -84,4 +86,31 @@ test('les profils d’exemple ont un libellé lisible', () => {
   assert.equal(exampleLabel('risque'), 'Risqué')
   assert.equal(exampleLabel('prudent'), 'Prudent')
   assert.equal(exampleLabel('tres_risque'), 'Tres risque')
+})
+
+test('écran du dossier : nombres obligatoires, puis tuiles obligatoires, puis facultatifs', () => {
+  const v1 = JSON.parse(readFileSync(new URL('../src/mock/schema.json', import.meta.url), 'utf8'))
+  const { numbers, choices, optional, order } = layoutFields(parseFields(v1.request_schema))
+  const names = (fields) => fields.map((field) => field.name)
+  assert.deepEqual(names(numbers), ['loan_amnt', 'annual_inc', 'dti', 'fico_range_low', 'revol_bal'])
+  assert.deepEqual(names(choices), ['home_ownership', 'purpose'])
+  assert.equal(optional.length, 8)
+  assert.ok(optional.every((field) => !field.required))
+  assert.deepEqual(names(order), [...names(numbers), ...names(choices), ...names(optional)])
+})
+
+test('écran du dossier : une liste facultative reste avec les facultatifs', () => {
+  const fields = parseFields({
+    properties: {
+      a: { type: 'number' },
+      b: { anyOf: [{ type: 'string', enum: ['x', 'y'] }, { type: 'null' }], default: null },
+      c: { type: 'string', enum: ['x'] },
+    },
+    required: ['a', 'c'],
+  })
+  const { numbers, choices, optional } = layoutFields(fields)
+  assert.deepEqual(
+    [numbers, choices, optional].map((group) => group.map((field) => field.name)),
+    [['a'], ['c'], ['b']],
+  )
 })

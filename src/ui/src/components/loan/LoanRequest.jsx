@@ -2,14 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { predict } from '../../api.js'
 import { explainError } from '../../explain.js'
 import { createRequestTracker } from '../../requests.js'
-import { exampleLabel, fieldId } from '../../schema.js'
+import { fieldId, layoutFields } from '../../schema.js'
 import { checkField, emptyValues, validateForm, valuesFromExample } from '../../validation.js'
-import FieldInput from '../FieldInput.jsx'
 import Result from '../Result.jsx'
-import { ArrowLeft } from '../icons.jsx'
+import LoanFile from './LoanFile.jsx'
 import ProfileChoice from './ProfileChoice.jsx'
 
-// Onglet Demande de prêt : le formulaire construit à partir de GET /schema, envoyé à POST /predict.
+// Onglet Demande de prêt : choisir un dossier (écran 1), le vérifier (écran 2), puis la décision
+// de POST /predict. Le formulaire est construit à partir de GET /schema.
 // Rien n'est gardé dans le navigateur : ni stockage local, ni cookie, ni saisie automatique.
 export default function LoanRequest({ schema }) {
   const { fields, examples } = schema
@@ -17,29 +17,34 @@ export default function LoanRequest({ schema }) {
   const [screen, setScreen] = useState('choice')
   // Vrai dès que l'utilisateur a changé d'écran : le titre du nouvel écran prend alors le focus.
   const [moved, setMoved] = useState(false)
+  // Exemple de départ du dossier, null pour un dossier vierge.
+  const [profile, setProfile] = useState(null)
   const [values, setValues] = useState(() => emptyValues(fields))
   const [errors, setErrors] = useState({})
+  const [optionalOpen, setOptionalOpen] = useState(false)
   const [sending, setSending] = useState(false)
   // Réponse affichée sous le formulaire : {response}, ou {failure} (erreur expliquée par explain.js),
   // avec focusField quand l'API a refusé des champs du formulaire.
   const [outcome, setOutcome] = useState(null)
+  // Champ à atteindre après l'affichage (premier champ en erreur), une fois les facultatifs dépliés.
+  const [focusRequest, setFocusRequest] = useState(null)
   const [requests] = useState(createRequestTracker)
   const resultRef = useRef(null)
 
-  // Une réponse arrivée prend le focus : la page défile jusqu'à elle, et un lecteur d'écran la lit.
-  // Si l'API a refusé des champs, le focus va au premier, dont le message est sous la saisie.
   useEffect(() => {
-    if (!outcome) return
-    const target = outcome.focusField ? document.getElementById(fieldId(outcome.focusField)) : resultRef.current
-    target?.focus()
+    if (focusRequest) document.getElementById(fieldId(focusRequest.name))?.focus()
+  }, [focusRequest])
+
+  // Une réponse arrivée prend le focus : la page défile jusqu'à elle, et un lecteur d'écran la lit.
+  useEffect(() => {
+    if (outcome && !outcome.focusField) resultRef.current?.focus()
   }, [outcome])
 
   const fieldNamed = (name) => fields.find((field) => field.name === name)
-  const errorCount = Object.keys(errors).length
 
   function updateValue(name, text) {
     setValues((previous) => ({ ...previous, [name]: text }))
-    // Un champ déjà signalé est revérifié à chaque frappe : le message part dès que c'est corrigé.
+    // Un champ déjà signalé est revérifié à chaque saisie : le message part dès que c'est corrigé.
     if (errors[name]) setErrors((previous) => withError(previous, name, checkField(fieldNamed(name), text).error))
     // La réponse affichée ne correspond plus à la saisie.
     setOutcome(null)
@@ -58,9 +63,11 @@ export default function LoanRequest({ schema }) {
     setErrors((previous) => withError(previous, name, checkField(fieldNamed(name), values[name]).error))
   }
 
-  function openFile(profile) {
-    setValues(profile === null ? emptyValues(fields) : valuesFromExample(fields, examples[profile]))
+  function openFile(chosen) {
+    setProfile(chosen)
+    setValues(chosen === null ? emptyValues(fields) : valuesFromExample(fields, examples[chosen]))
     setErrors({})
+    setOptionalOpen(false)
     setOutcome(null)
     forgetPendingRequest()
     setScreen('file')
@@ -69,6 +76,7 @@ export default function LoanRequest({ schema }) {
 
   function backToChoice() {
     forgetPendingRequest()
+    setOutcome(null)
     setScreen('choice')
     setMoved(true)
   }
@@ -80,14 +88,23 @@ export default function LoanRequest({ schema }) {
     forgetPendingRequest()
   }
 
+  // Le premier champ en erreur, dans l'ordre de l'écran, reçoit le focus ; s'il est facultatif,
+  // les champs facultatifs se déplient d'abord.
+  function focusFirstError(found) {
+    const first = layoutFields(fields).order.find((field) => found[field.name])
+    if (!first) return null
+    if (!first.required) setOptionalOpen(true)
+    setFocusRequest({ name: first.name })
+    return first
+  }
+
   async function handleSubmit(event) {
     event.preventDefault()
     const { payload, errors: found } = validateForm(fields, values)
     setErrors(found)
     setOutcome(null)
     if (payload === null) {
-      const first = fields.find((field) => found[field.name])
-      document.getElementById(fieldId(first.name))?.focus()
+      focusFirstError(found)
       return
     }
     const request = requests.start()
@@ -102,8 +119,8 @@ export default function LoanRequest({ schema }) {
     if (!requests.isCurrent(request)) return
     // Champs refusés par l'API (422) : leur message s'affiche sous la saisie, comme ceux du contrôle local.
     const refused = result.failure?.fieldErrors ?? {}
-    const first = fields.find((field) => refused[field.name])
-    if (first) setErrors((previous) => ({ ...previous, ...refused }))
+    if (Object.keys(refused).length > 0) setErrors((previous) => ({ ...previous, ...refused }))
+    const first = focusFirstError(refused)
     setOutcome(first ? { ...result, focusField: first.name } : result)
     setSending(false)
   }
@@ -113,43 +130,28 @@ export default function LoanRequest({ schema }) {
   }
 
   return (
-    <div className="legacy screen">
-      <button type="button" className="back-link" onClick={backToChoice}>
-        <ArrowLeft />
-        Changer de dossier
-      </button>
-      <form className="card" onSubmit={handleSubmit} noValidate autoComplete="off" aria-labelledby="titre-demande">
-        <h2 id="titre-demande">Demande de prêt</h2>
-        <p className="muted">Tous les champs sont obligatoires, sauf mention « facultatif ».</p>
-        <div className="fields">
-          {fields.map((field) => (
-            <FieldInput
-              key={field.name}
-              field={field}
-              value={values[field.name] ?? ''}
-              error={errors[field.name]}
-              onChange={updateValue}
-              onBlur={checkOnLeave}
-            />
-          ))}
+    <>
+      <LoanFile
+        fields={fields}
+        profile={profile}
+        values={values}
+        errors={errors}
+        sending={sending}
+        optionalOpen={optionalOpen}
+        onToggleOptional={setOptionalOpen}
+        onChange={updateValue}
+        onBlur={checkOnLeave}
+        onSubmit={handleSubmit}
+        onClear={clearForm}
+        onBack={backToChoice}
+        focus={moved}
+      />
+      {outcome && (
+        <div className="legacy">
+          <Result outcome={outcome} ref={resultRef} />
         </div>
-        {errorCount > 0 && (
-          <p className="form-summary" role="alert">
-            {errorCount === 1 ? '1 champ à corriger' : `${errorCount} champs à corriger`} avant l'envoi.
-          </p>
-        )}
-        <div className="buttons">
-          <button type="submit" disabled={sending}>
-            {sending ? 'Envoi en cours…' : 'Estimer le risque'}
-          </button>
-          <button type="button" className="secondary" onClick={clearForm}>
-            Effacer
-          </button>
-        </div>
-      </form>
-
-      {outcome && <Result outcome={outcome} ref={resultRef} />}
-    </div>
+      )}
+    </>
   )
 }
 
