@@ -28,12 +28,7 @@ export default function Header({ tabs, current, onHome, status }) {
       </a>
       <nav className="tabs" aria-label="Parties de l’interface">
         {tabs.map((tab) => (
-          <a
-            key={tab.id}
-            href={`#${tab.id}`}
-            className="tab"
-            aria-current={tab.id === current ? 'page' : undefined}
-          >
+          <a key={tab.id} href={`#${tab.id}`} className="tab" aria-current={tab.id === current ? 'page' : undefined}>
             {tab.label}
           </a>
         ))}

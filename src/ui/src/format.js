@@ -31,7 +31,10 @@ export function formatMetric(value) {
  */
 export function formatPercent(value, maxDigits = 2) {
   if (!percentFormats.has(maxDigits)) {
-    percentFormats.set(maxDigits, new Intl.NumberFormat('fr-FR', { style: 'percent', maximumFractionDigits: maxDigits }))
+    percentFormats.set(
+      maxDigits,
+      new Intl.NumberFormat('fr-FR', { style: 'percent', maximumFractionDigits: maxDigits }),
+    )
   }
   return percentFormats.get(maxDigits).format(value).replace(/\s*%$/u, `${NBSP}%`)
 }

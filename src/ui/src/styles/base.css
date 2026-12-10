@@ -208,7 +208,29 @@ pre,
   height: auto;
 }
 
-/* Titre d'écran, sous-titre */
+/* Titres : accueil (A1), écrans, sections et cartes */
+.display-title {
+  font-size: var(--nx-t-accueil);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.section-title {
+  font-size: var(--nx-t-sous-titre);
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.card-title {
+  font-size: var(--nx-t-carte);
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
 .screen-title {
   font-size: var(--nx-t-titre);
   font-weight: 700;

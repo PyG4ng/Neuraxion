@@ -6,11 +6,17 @@ import { exampleLabel, fieldId } from '../../schema.js'
 import { checkField, emptyValues, validateForm, valuesFromExample } from '../../validation.js'
 import FieldInput from '../FieldInput.jsx'
 import Result from '../Result.jsx'
+import { ArrowLeft } from '../icons.jsx'
+import ProfileChoice from './ProfileChoice.jsx'
 
 // Onglet Demande de prêt : le formulaire construit à partir de GET /schema, envoyé à POST /predict.
 // Rien n'est gardé dans le navigateur : ni stockage local, ni cookie, ni saisie automatique.
 export default function LoanRequest({ schema }) {
   const { fields, examples } = schema
+  // Écran affiché : choice (choisir un dossier), file (le dossier et sa décision).
+  const [screen, setScreen] = useState('choice')
+  // Vrai dès que l'utilisateur a changé d'écran : le titre du nouvel écran prend alors le focus.
+  const [moved, setMoved] = useState(false)
   const [values, setValues] = useState(() => emptyValues(fields))
   const [errors, setErrors] = useState({})
   const [sending, setSending] = useState(false)
@@ -52,11 +58,19 @@ export default function LoanRequest({ schema }) {
     setErrors((previous) => withError(previous, name, checkField(fieldNamed(name), values[name]).error))
   }
 
-  function fillExample(profile) {
-    setValues(valuesFromExample(fields, examples[profile]))
+  function openFile(profile) {
+    setValues(profile === null ? emptyValues(fields) : valuesFromExample(fields, examples[profile]))
     setErrors({})
     setOutcome(null)
     forgetPendingRequest()
+    setScreen('file')
+    setMoved(true)
+  }
+
+  function backToChoice() {
+    forgetPendingRequest()
+    setScreen('choice')
+    setMoved(true)
   }
 
   function clearForm() {
@@ -94,22 +108,16 @@ export default function LoanRequest({ schema }) {
     setSending(false)
   }
 
-  return (
-    <div className="legacy">
-      {Object.keys(examples).length > 0 && (
-        <section className="card" aria-labelledby="titre-exemples">
-          <h2 id="titre-exemples">Partir d'un exemple</h2>
-          <p className="muted">Chaque bouton remplit le formulaire avec une demande complète, fournie par l'API.</p>
-          <div className="buttons">
-            {Object.keys(examples).map((profile) => (
-              <button key={profile} type="button" className="secondary" onClick={() => fillExample(profile)}>
-                {exampleLabel(profile)}
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
+  if (screen === 'choice') {
+    return <ProfileChoice examples={examples} fieldCount={fields.length} onOpen={openFile} focus={moved} />
+  }
 
+  return (
+    <div className="legacy screen">
+      <button type="button" className="back-link" onClick={backToChoice}>
+        <ArrowLeft />
+        Changer de dossier
+      </button>
       <form className="card" onSubmit={handleSubmit} noValidate autoComplete="off" aria-labelledby="titre-demande">
         <h2 id="titre-demande">Demande de prêt</h2>
         <p className="muted">Tous les champs sont obligatoires, sauf mention « facultatif ».</p>

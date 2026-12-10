@@ -92,7 +92,13 @@ export default function App() {
 }
 
 function LoanTab({ schema, onRetry }) {
-  if (schema.status === 'loading') return <p className="card loading">Chargement du formulaire…</p>
+  if (schema.status === 'loading') {
+    return (
+      <div className="screen">
+        <p className="card loading">Chargement du formulaire…</p>
+      </div>
+    )
+  }
   if (schema.status === 'error') return <SchemaError error={schema.error} onRetry={onRetry} />
   return <LoanRequest schema={schema} />
 }
@@ -100,19 +106,21 @@ function LoanTab({ schema, onRetry }) {
 function SchemaError({ error, onRetry }) {
   const explanation = explainError(error, { during: 'schema' })
   return (
-    <section className="card request-error" role="alert">
-      <div className="request-error-text">
-        <h1 className="screen-title">Le formulaire n’a pas pu être chargé</h1>
-        <p className="error-message" data-tone="danger">
-          <strong>{explanation.title}.</strong> {explanation.message}
-        </p>
-        {explanation.advice && <p className="muted">{explanation.advice}</p>}
-        <div className="error-actions">
-          <button type="button" className="btn btn-primary" onClick={onRetry}>
-            Réessayer
-          </button>
+    <div className="screen">
+      <section className="card request-error" role="alert">
+        <div className="request-error-text">
+          <h1 className="screen-title">Le formulaire n’a pas pu être chargé</h1>
+          <p className="error-message" data-tone="danger">
+            <strong>{explanation.title}.</strong> {explanation.message}
+          </p>
+          {explanation.advice && <p className="muted">{explanation.advice}</p>}
+          <div className="error-actions">
+            <button type="button" className="btn btn-primary" onClick={onRetry}>
+              Réessayer
+            </button>
+          </div>
         </div>
-      </div>
-    </section>
+      </section>
+    </div>
   )
 }

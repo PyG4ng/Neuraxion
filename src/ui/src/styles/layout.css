@@ -253,10 +253,17 @@
   width: 100%;
   max-width: var(--nx-largeur-max);
   margin: 0 auto;
-  padding: 24px var(--nx-marge-page);
+  padding: 0 var(--nx-marge-page);
+  display: flex;
+  flex-direction: column;
+}
+
+/* Un écran : chacun règle ses marges du haut et du bas, et l'écart entre ses blocs. */
+.screen {
   display: flex;
   flex-direction: column;
   gap: 20px;
+  padding: 24px 0;
 }
 
 /* Pied de page */

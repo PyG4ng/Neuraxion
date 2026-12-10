@@ -1,5 +1,121 @@
 /* Thème Institution : onglet Demande de prêt (écrans A1 à A10 du kit de design). */
 
+/* Écran 1 : choisir un dossier (A1) */
+.choice {
+  gap: 32px;
+  padding: 32px 0 28px;
+}
+
+.choice-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 28px 48px;
+}
+
+.choice-intro {
+  flex: 1 1 500px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.choice-intro .lead {
+  margin: 0;
+  max-width: 42ch;
+  font-size: var(--nx-t-intro);
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+.choice-scene {
+  flex: 999 1 560px;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--nx-teinte-1);
+  border: 1px solid var(--nx-trait);
+  border-radius: var(--nx-rayon-carte);
+}
+
+.choice-files {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.profile-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr));
+  gap: 24px;
+}
+
+.profile-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  background: var(--nx-surface);
+  border: 1px solid var(--nx-trait);
+  border-radius: var(--nx-rayon-carte-profil);
+  box-shadow: var(--nx-ombre-carte);
+}
+
+.profile-card-blank {
+  background: #fafbfd;
+  border-style: dashed;
+  border-color: var(--nx-trait-fort);
+  box-shadow: none;
+}
+
+.profile-art {
+  height: 128px;
+  overflow: hidden;
+  border-radius: var(--nx-rayon-champ);
+  background: var(--nx-surface-douce);
+}
+
+.profile-art svg {
+  width: 100%;
+  height: 100%;
+}
+
+.profile-facts {
+  display: flex;
+  flex-direction: column;
+}
+
+.profile-facts div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 7px 0;
+  border-top: 1px solid var(--nx-trait-leger);
+}
+
+.profile-facts dt {
+  font-size: var(--nx-t-petit);
+  color: var(--nx-texte-2);
+}
+
+.profile-facts dd {
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.profile-note {
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--nx-texte-2);
+}
+
+.profile-open {
+  margin-top: auto;
+  width: 100%;
+}
+
 /* Erreur qui empêche l'écran : schéma illisible, API injoignable, aucun modèle... */
 .request-error {
   display: flex;

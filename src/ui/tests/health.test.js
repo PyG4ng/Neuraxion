@@ -118,7 +118,8 @@ test('détail du voyant : sans réponse lisible, ni base ni modèle ne sont supp
 })
 
 test('seuil du détail : écrit sans arrondi grossier ni zéro inutile', () => {
-  const at = (threshold) => statusRows(readHealth({ ...OK, model: { ...MODEL, decision_threshold: threshold } })).threshold
+  const at = (threshold) =>
+    statusRows(readHealth({ ...OK, model: { ...MODEL, decision_threshold: threshold } })).threshold
   assert.equal(at(0.62), '62\u00a0%')
   assert.equal(at(0.315), '31,5\u00a0%')
   assert.equal(at(0.6502), '65,02\u00a0%')
