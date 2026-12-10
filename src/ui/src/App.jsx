@@ -8,6 +8,7 @@ import { parseFields } from './schema.js'
 import Footer from './components/layout/Footer.jsx'
 import Header from './components/layout/Header.jsx'
 import LoanRequest from './components/loan/LoanRequest.jsx'
+import TrainingTab from './components/training/TrainingTab.jsx'
 import StatusBanner from './components/status/StatusBanner.jsx'
 import StatusLight from './components/status/StatusLight.jsx'
 import { SimulatedRibbon } from './components/status/Simulated.jsx'
@@ -15,7 +16,10 @@ import useHealth from './useHealth.js'
 
 // Onglets de la barre. L'adresse de la page en garde la trace (#demande...) : un rechargement ou le
 // bouton Précédent du navigateur retrouve l'onglet.
-const TABS = [{ id: 'demande', label: 'Demande de prêt' }]
+const TABS = [
+  { id: 'demande', label: 'Demande de prêt' },
+  { id: 'entrainement', label: 'Entraînement' },
+]
 
 function tabFromHash() {
   const id = window.location.hash.slice(1)
@@ -98,6 +102,9 @@ export default function App() {
             onServiceError={status.refresh}
             onOpenTraining={openTraining}
           />
+        </div>
+        <div hidden={tab !== 'entrainement'}>
+          <TrainingTab health={status.health} onRefreshHealth={status.refresh} />
         </div>
       </main>
       <Footer contractVersion={schema.contractVersion} />
