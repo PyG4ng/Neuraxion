@@ -5,15 +5,16 @@ import { createRequestTracker } from '../../requests.js'
 import { fieldId, layoutFields } from '../../schema.js'
 import { checkField, emptyValues, validateForm, valuesFromExample } from '../../validation.js'
 import Result from '../Result.jsx'
+import Decision from '../decision/Decision.jsx'
 import LoanFile from './LoanFile.jsx'
 import ProfileChoice from './ProfileChoice.jsx'
 
 // Onglet Demande de prêt : choisir un dossier (écran 1), le vérifier (écran 2), puis la décision
-// de POST /predict. Le formulaire est construit à partir de GET /schema.
+// de POST /predict (écran 3). Le formulaire est construit à partir de GET /schema.
 // Rien n'est gardé dans le navigateur : ni stockage local, ni cookie, ni saisie automatique.
 export default function LoanRequest({ schema }) {
   const { fields, examples } = schema
-  // Écran affiché : choice (choisir un dossier), file (le dossier et sa décision).
+  // Écran affiché : choice (choisir un dossier), file (le dossier), decision (la décision).
   const [screen, setScreen] = useState('choice')
   // Vrai dès que l'utilisateur a changé d'écran : le titre du nouvel écran prend alors le focus.
   const [moved, setMoved] = useState(false)
@@ -23,31 +24,37 @@ export default function LoanRequest({ schema }) {
   const [errors, setErrors] = useState({})
   const [optionalOpen, setOptionalOpen] = useState(false)
   const [sending, setSending] = useState(false)
-  // Réponse affichée sous le formulaire : {response}, ou {failure} (erreur expliquée par explain.js),
-  // avec focusField quand l'API a refusé des champs du formulaire.
-  const [outcome, setOutcome] = useState(null)
+  // Décision affichée à l'écran 3 (voir Prediction dans Decision.jsx).
+  const [prediction, setPrediction] = useState(null)
+  // Erreur de l'envoi, expliquée par explain.js, affichée sous le dossier.
+  const [failure, setFailure] = useState(null)
   // Champ à atteindre après l'affichage (premier champ en erreur), une fois les facultatifs dépliés.
   const [focusRequest, setFocusRequest] = useState(null)
   const [requests] = useState(createRequestTracker)
-  const resultRef = useRef(null)
+  const failureRef = useRef(null)
 
   useEffect(() => {
     if (focusRequest) document.getElementById(fieldId(focusRequest.name))?.focus()
   }, [focusRequest])
 
-  // Une réponse arrivée prend le focus : la page défile jusqu'à elle, et un lecteur d'écran la lit.
+  // Une erreur arrivée prend le focus : la page défile jusqu'à elle, et un lecteur d'écran la lit.
   useEffect(() => {
-    if (outcome && !outcome.focusField) resultRef.current?.focus()
-  }, [outcome])
+    if (failure && !failure.focusField) failureRef.current?.focus()
+  }, [failure])
 
   const fieldNamed = (name) => fields.find((field) => field.name === name)
+
+  function show(next) {
+    setScreen(next)
+    setMoved(true)
+  }
 
   function updateValue(name, text) {
     setValues((previous) => ({ ...previous, [name]: text }))
     // Un champ déjà signalé est revérifié à chaque saisie : le message part dès que c'est corrigé.
     if (errors[name]) setErrors((previous) => withError(previous, name, checkField(fieldNamed(name), text).error))
-    // La réponse affichée ne correspond plus à la saisie.
-    setOutcome(null)
+    // L'erreur affichée ne correspond plus à la saisie.
+    setFailure(null)
     forgetPendingRequest()
   }
 
@@ -68,23 +75,21 @@ export default function LoanRequest({ schema }) {
     setValues(chosen === null ? emptyValues(fields) : valuesFromExample(fields, examples[chosen]))
     setErrors({})
     setOptionalOpen(false)
-    setOutcome(null)
+    setFailure(null)
     forgetPendingRequest()
-    setScreen('file')
-    setMoved(true)
+    show('file')
   }
 
   function backToChoice() {
     forgetPendingRequest()
-    setOutcome(null)
-    setScreen('choice')
-    setMoved(true)
+    setFailure(null)
+    show('choice')
   }
 
   function clearForm() {
     setValues(emptyValues(fields))
     setErrors({})
-    setOutcome(null)
+    setFailure(null)
     forgetPendingRequest()
   }
 
@@ -102,31 +107,50 @@ export default function LoanRequest({ schema }) {
     event.preventDefault()
     const { payload, errors: found } = validateForm(fields, values)
     setErrors(found)
-    setOutcome(null)
+    setFailure(null)
     if (payload === null) {
       focusFirstError(found)
       return
     }
     const request = requests.start()
+    const sentAt = new Date()
     setSending(true)
-    let result
+    let response = null
+    let explanation = null
     try {
-      result = { response: await predict(payload) }
+      response = await predict(payload)
     } catch (error) {
-      result = { failure: explainError(error, { fields }) }
+      explanation = explainError(error, { fields })
     }
     // La saisie a changé pendant l'envoi : cette réponse ne la concerne plus.
     if (!requests.isCurrent(request)) return
+    setSending(false)
+    if (response) {
+      setPrediction({ response, payload, profile, sentAt })
+      show('decision')
+      return
+    }
     // Champs refusés par l'API (422) : leur message s'affiche sous la saisie, comme ceux du contrôle local.
-    const refused = result.failure?.fieldErrors ?? {}
+    const refused = explanation.fieldErrors
     if (Object.keys(refused).length > 0) setErrors((previous) => ({ ...previous, ...refused }))
     const first = focusFirstError(refused)
-    setOutcome(first ? { ...result, focusField: first.name } : result)
-    setSending(false)
+    setFailure({ failure: explanation, focusField: first?.name })
   }
 
   if (screen === 'choice') {
     return <ProfileChoice examples={examples} fieldCount={fields.length} onOpen={openFile} focus={moved} />
+  }
+
+  if (screen === 'decision') {
+    return (
+      <Decision
+        prediction={prediction}
+        fields={fields}
+        onEdit={() => show('file')}
+        onNew={() => show('choice')}
+        focus={moved}
+      />
+    )
   }
 
   return (
@@ -146,9 +170,9 @@ export default function LoanRequest({ schema }) {
         onBack={backToChoice}
         focus={moved}
       />
-      {outcome && (
+      {failure && (
         <div className="legacy">
-          <Result outcome={outcome} ref={resultRef} />
+          <Result outcome={failure} ref={failureRef} />
         </div>
       )}
     </>

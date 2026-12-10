@@ -7,21 +7,13 @@
 // dit si la saisie est en cause, puis ce qu'il faut faire.
 //
 // Ce module ne dépend ni de React ni de Vite : les tests l'importent tel quel.
+import { formatPercent, readDate } from './format.js'
 
 // Champ des erreurs qui portent sur tout le corps de la requête (BODY_FIELD, src/api/errors.py).
 const BODY_FIELD = 'corps'
 const INPUT_NOT_AT_FAULT = "La saisie n'est pas en cause"
 // Assez pour départager deux valeurs proches, sans afficher le bruit des calculs.
 const MAX_PERCENT_DIGITS = 4
-
-const percentFormats = new Map()
-
-function formatPercent(value, digits) {
-  if (!percentFormats.has(digits)) {
-    percentFormats.set(digits, new Intl.NumberFormat('fr-FR', { style: 'percent', maximumFractionDigits: digits }))
-  }
-  return percentFormats.get(digits).format(value)
-}
 
 /**
  * Probabilité et seuil en pourcentages, avec une décimale, ou davantage s'il le faut pour que
@@ -41,42 +33,27 @@ export function formatPercentPair(probability, threshold) {
 }
 
 /**
- * Date ISO 8601 de l'API, en clair : « 10 décembre 2026 à 00:15:42 », dans le fuseau du
- * navigateur (ou dans timeZone). null si la date manque ou est illisible.
- */
-export function formatDateTime(text, timeZone) {
-  if (typeof text !== 'string') return null
-  // Python écrit des microsecondes (.120000) ; la norme de JavaScript ne prévoit que les millisecondes.
-  const date = new Date(text.replace(/(\.\d{3})\d+/, '$1'))
-  if (Number.isNaN(date.getTime())) return null
-  return new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'medium', timeZone }).format(date)
-}
-
-/**
- * Décision de POST /predict (PredictResponse, docs/api.md), expliquée.
- * La réponse a été contrôlée par checkPrediction (http.js) : la décision suit le seuil.
+ * Décision de POST /predict (PredictResponse, docs/api.md), expliquée avec les phrases du kit de
+ * design. La réponse a été contrôlée par checkPrediction (http.js) : la décision suit le seuil.
+ * Le verdict vient de l'API, jamais recalculé ici.
  * @param {object} response
- * @param {{timeZone?: string}} [options]  fuseau de la date affichée ; celui du navigateur par défaut
  */
-export function explainDecision(response, { timeZone } = {}) {
+export function explainDecision(response) {
   const probability = response.default_probability
   const threshold = response.decision_threshold
   const approved = response.decision === 'approve'
   const texts = formatPercentPair(probability, threshold)
-  let reason
-  if (approved) reason = 'La probabilité de défaut reste sous le seuil : le prêt est accordé.'
-  else if (probability > threshold) reason = 'La probabilité de défaut dépasse le seuil : le prêt est refusé.'
-  else reason = 'La probabilité de défaut atteint le seuil : le prêt est refusé.'
+  const reason = approved
+    ? `La probabilité de défaut, ${texts.probability}, est sous le seuil de décision, ${texts.threshold}.`
+    : `La probabilité de défaut, ${texts.probability}, atteint ou dépasse le seuil de décision, ${texts.threshold}.`
   return {
     approved,
     title: approved ? 'Prêt accordé' : 'Prêt refusé',
     probability: texts.probability,
     threshold: texts.threshold,
     reason,
-    // Positions sur la jauge, en pourcentage de sa largeur.
-    gauge: { probability: toPosition(probability), threshold: toPosition(threshold) },
     inferenceId: typeof response.inference_id === 'string' && response.inference_id ? response.inference_id : null,
-    recordedAt: formatDateTime(response.created_at, timeZone),
+    createdAt: readDate(response.created_at),
   }
 }
 
@@ -203,9 +180,4 @@ function detailOf(error, fallback) {
 
 function isFieldError(item) {
   return item !== null && typeof item === 'object' && typeof item.field === 'string' && typeof item.message === 'string'
-}
-
-// Une décimale de pourcentage suffit à placer un repère sur la jauge.
-function toPosition(value) {
-  return Math.min(100, Math.max(0, Math.round(value * 1000) / 10))
 }

@@ -1,7 +1,7 @@
 // Textes de la carte de résultat (src/ui/src/explain.js) : décision expliquée, erreurs de l'API.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { explainDecision, explainError, formatDateTime, formatPercentPair } from '../src/explain.js'
+import { explainDecision, explainError, formatPercentPair } from '../src/explain.js'
 import { ApiError } from '../src/http.js'
 
 // Intl met une espace insécable fine avant « % » : les textes sont comparés avec des espaces simples.
@@ -21,28 +21,35 @@ const RESPONSE = {
   model_version: '1',
 }
 
-test('prêt accordé : probabilité sous le seuil, repères de la jauge, enregistrement', () => {
-  const decision = explainDecision(RESPONSE, { timeZone: 'Europe/Paris' })
+test('prêt accordé : la phrase du kit de design, avec la probabilité et le seuil', () => {
+  const decision = explainDecision(RESPONSE)
   assert.equal(decision.approved, true)
   assert.equal(decision.title, 'Prêt accordé')
   assert.equal(plain(decision.probability), '9,1 %')
   assert.equal(plain(decision.threshold), '38 %')
-  assert.equal(decision.reason, 'La probabilité de défaut reste sous le seuil : le prêt est accordé.')
-  assert.deepEqual(decision.gauge, { probability: 9.1, threshold: 38 })
+  assert.equal(plain(decision.reason), 'La probabilité de défaut, 9,1 %, est sous le seuil de décision, 38 %.')
   assert.equal(decision.inferenceId, RESPONSE.inference_id)
-  assert.equal(plain(decision.recordedAt), '27 novembre 2026 à 10:15:42')
+  assert.equal(decision.createdAt.toISOString(), '2026-11-27T09:15:42.120Z')
 })
 
 test('prêt refusé : probabilité au-dessus du seuil, ou égale au seuil', () => {
-  const above = explainDecision({ ...RESPONSE, default_probability: 0.606, decision: 'reject' })
+  const above = explainDecision({ ...RESPONSE, default_probability: 0.708, decision: 'reject', decision_threshold: 0.31 })
+  assert.equal(above.approved, false)
   assert.equal(above.title, 'Prêt refusé')
-  assert.equal(above.reason, 'La probabilité de défaut dépasse le seuil : le prêt est refusé.')
-  assert.equal(plain(above.probability), '60,6 %')
+  assert.equal(
+    plain(above.reason),
+    'La probabilité de défaut, 70,8 %, atteint ou dépasse le seuil de décision, 31 %.',
+  )
 
   const equal = explainDecision({ ...RESPONSE, default_probability: 0.38, decision: 'reject' })
-  assert.equal(equal.reason, 'La probabilité de défaut atteint le seuil : le prêt est refusé.')
-  assert.equal(plain(equal.probability), '38 %')
-  assert.equal(plain(equal.threshold), '38 %')
+  assert.equal(plain(equal.reason), 'La probabilité de défaut, 38 %, atteint ou dépasse le seuil de décision, 38 %.')
+})
+
+test('le verdict vient de la décision de l’API, pas d’un calcul de l’interface', () => {
+  // Réponse que checkPrediction aurait refusée : explainDecision ne la corrige pas.
+  const decision = explainDecision({ ...RESPONSE, decision: 'reject' })
+  assert.equal(decision.approved, false)
+  assert.equal(decision.title, 'Prêt refusé')
 })
 
 test('deux valeurs proches ne s’affichent jamais pareil : assez de décimales pour les départager', () => {
@@ -60,14 +67,8 @@ test('deux valeurs proches ne s’affichent jamais pareil : assez de décimales 
 test('identifiant ou date absents de la réponse : rien d’inventé', () => {
   const decision = explainDecision({ ...RESPONSE, inference_id: undefined, created_at: 'hier' })
   assert.equal(decision.inferenceId, null)
-  assert.equal(decision.recordedAt, null)
-})
-
-test('date de l’API : microsecondes de Python acceptées, date illisible ignorée', () => {
-  assert.equal(plain(formatDateTime('2026-12-10T00:15:42.120000Z', 'UTC')), '10 décembre 2026 à 00:15:42')
-  assert.equal(plain(formatDateTime('2026-12-10T00:15:42+00:00', 'UTC')), '10 décembre 2026 à 00:15:42')
-  assert.equal(formatDateTime('pas une date'), null)
-  assert.equal(formatDateTime(undefined), null)
+  assert.equal(decision.createdAt, null)
+  assert.equal(explainDecision({ ...RESPONSE, inference_id: '' }).inferenceId, null)
 })
 
 test("API injoignable : « L'API ne répond pas », et la saisie n'est pas en cause", () => {

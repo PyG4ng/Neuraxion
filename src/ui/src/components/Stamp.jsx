@@ -22,7 +22,7 @@ function MarkGlyph({ approved, color }) {
  * @param {object} props
  * @param {boolean} props.approved   décision de l'API
  * @param {string} props.person      personnage du profil (personOf, Person.jsx)
- * @param {string} props.fileName    nom du dossier, pour le texte de remplacement (« Moyen »)
+ * @param {string} props.fileName    dossier, pour le texte de remplacement (« le dossier Moyen »)
  * @param {boolean} [props.animate]
  */
 export default function Stamp({ approved, person, fileName, animate = true }) {
