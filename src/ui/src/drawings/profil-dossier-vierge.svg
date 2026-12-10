@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="280" height="128" viewBox="0 0 280 128" preserveAspectRatio="xMidYMax slice" role="img" aria-label="Dossier vierge : un formulaire vide et un stylo">
+<rect width="280" height="128" fill="#F3F6FB"></rect>
+<circle cx="140" cy="72" r="52" fill="#E8EEFC"></circle>
+<rect x="98" y="18" width="84" height="100" rx="8" fill="#FFFFFF" stroke="#C7D4F5" stroke-width="1.5"></rect>
+<path d="M106 18H174Q182 18 182 26V34H98V26Q98 18 106 18Z" fill="#1E40AF"></path>
+<g fill="#9AA8C3"><rect x="108" y="44" width="26" height="4" rx="2"></rect><rect x="108" y="70" width="34" height="4" rx="2"></rect></g>
+<g fill="#F3F6FB" stroke="#DCE3EE" stroke-width="1"><rect x="108" y="52" width="64" height="12" rx="3"></rect><rect x="108" y="78" width="64" height="12" rx="3"></rect></g>
+<rect x="108" y="98" width="34" height="11" rx="3" fill="#1E40AF"></rect>
+<g transform="rotate(35 200 80)">
+<rect x="194" y="40" width="12" height="56" rx="2" fill="#1E40AF"></rect>
+<rect x="196" y="44" width="3" height="16" rx="1.5" fill="#6B8BE8"></rect>
+<path d="M194 96L206 96L200 110Z" fill="#F1CFB2"></path>
+<path d="M198.3 106L201.7 106L200 110Z" fill="#0E1B2E"></path>
+</g>
+<circle cx="78" cy="36" r="13" fill="#1E40AF"></circle>
+<path d="M78 30v12M72 36h12" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round"></path>
+</svg>
