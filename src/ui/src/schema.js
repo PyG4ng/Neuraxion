@@ -60,6 +60,14 @@ export function layoutFields(fields) {
   return { numbers, choices, optional, order: [...numbers, ...choices, ...optional] }
 }
 
+/**
+ * Espace insécable entre un nombre et ce qui le suit : « 75 % » ou « 6 mois » ne se coupent pas
+ * en fin de ligne. Seule l'espace change, le texte reste celui du contrat.
+ */
+export function keepNumbersWithWords(text) {
+  return text.replace(/(\d) (?=\S)/g, '$1\u00a0')
+}
+
 /** Identifiant HTML du champ, pour le libellé, les messages et le focus. */
 export function fieldId(name) {
   return `champ-${name}`
@@ -78,7 +86,7 @@ function toField(name, property, required) {
   const valueType = valueTypeOf(branch.type, options)
   return {
     name,
-    label: typeof property.title === 'string' && property.title ? property.title : name,
+    label: typeof property.title === 'string' && property.title ? keepNumbersWithWords(property.title) : name,
     kind: options ? 'select' : valueType === 'string' ? 'text' : valueType,
     valueType,
     required,

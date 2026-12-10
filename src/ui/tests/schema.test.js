@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { exampleLabel, layoutFields, parseFields } from '../src/schema.js'
+import { exampleLabel, keepNumbersWithWords, layoutFields, parseFields } from '../src/schema.js'
 
 const illustrationSchema = JSON.parse(
   readFileSync(new URL('./fixtures/schema-illustration.json', import.meta.url), 'utf8'),
@@ -113,4 +113,17 @@ test('écran du dossier : une liste facultative reste avec les facultatifs', () 
     [numbers, choices, optional].map((group) => group.map((field) => field.name)),
     [['a'], ['c'], ['b']],
   )
+})
+
+test('libellés : un nombre reste collé au mot qui le suit, le reste du texte ne change pas', () => {
+  assert.equal(
+    keepNumbersWithWords('Part des cartes utilisées à plus de 75 %'),
+    'Part des cartes utilisées à plus de 75\u00a0%',
+  )
+  assert.equal(keepNumbersWithWords('Demandes sur 6 mois (hors auto)'), 'Demandes sur 6\u00a0mois (hors auto)')
+  assert.equal(keepNumbersWithWords('Montant demandé'), 'Montant demandé')
+  assert.equal(keepNumbersWithWords('Note 3 '), 'Note 3 ')
+  const v1 = JSON.parse(readFileSync(new URL('../src/mock/schema.json', import.meta.url), 'utf8'))
+  const labels = parseFields(v1.request_schema).map((field) => field.label)
+  assert.ok(labels.includes('Comptes de crédit ouverts sur les 24\u00a0derniers mois'))
 })
