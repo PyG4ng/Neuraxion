@@ -372,6 +372,15 @@ def test_role_with_the_former_grant_answers_500_until_the_grant_is_redone(
     assert response.status_code == 500
     assert response.json()["code"] == "INTERNAL_ERROR"
     assert feedback_of(database, inference_id) is None
+    # Une fois le GRANT documenté refait sur le même rôle (connexion du propriétaire), la route répond 200.
+    with database.connect() as conn:
+        conn.execute(documented_grant(role))
+    with TestClient(make_app()) as client:
+        response = client.post(
+            "/feedback", json={"inference_id": inference_id, "feedback": "agree", "comment": FREE_TEXT}
+        )
+    assert response.status_code == 200, response.text
+    assert (feedback_of(database, inference_id), comment_of(database, inference_id)) == ("agree", FREE_TEXT)
 
 
 def test_role_with_the_documented_rights_cannot_add_a_missing_column(
