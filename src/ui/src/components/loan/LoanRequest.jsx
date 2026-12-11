@@ -4,7 +4,7 @@ import { explainError } from '../../explain.js'
 import { formatTime } from '../../format.js'
 import { createRequestTracker } from '../../requests.js'
 import { exampleLabel, fieldId, layoutFields } from '../../schema.js'
-import { checkField, emptyValues, validateForm, valuesFromExample } from '../../validation.js'
+import { checkField, emptyValues, tidyNumber, ungroupNumber, validateForm, valuesFromExample } from '../../validation.js'
 import Decision from '../decision/Decision.jsx'
 import LoanFile from './LoanFile.jsx'
 import ProfileChoice from './ProfileChoice.jsx'
@@ -105,7 +105,24 @@ export default function LoanRequest({
   function checkOnLeave(name) {
     // Un champ vide n'est signalé qu'à l'envoi, pour ne pas gêner pendant la saisie.
     if ((values[name] ?? '').trim() === '') return
-    setErrors((previous) => withError(previous, name, checkField(fieldNamed(name), values[name]).error))
+    const field = fieldNamed(name)
+    setErrors((previous) => withError(previous, name, checkField(field, values[name]).error))
+    // Un nombre accepté est réécrit à la française (« 6000 » devient « 6 000 ») : la valeur ne
+    // change pas, donc une demande en cours reste valable.
+    setValues((previous) => {
+      const tidy = tidyNumber(field, previous[name])
+      return tidy === previous[name] ? previous : { ...previous, [name]: tidy }
+    })
+  }
+
+  // En entrant dans un champ numérique, ses espaces disparaissent (« 60 000 » devient « 60000 ») :
+  // on peut effacer ou ajouter un chiffre sans créer d'espace mal placée. La valeur ne change pas.
+  function ungroupOnEnter(name) {
+    const field = fieldNamed(name)
+    setValues((previous) => {
+      const plain = ungroupNumber(field, previous[name])
+      return plain === previous[name] ? previous : { ...previous, [name]: plain }
+    })
   }
 
   function openFile(chosen) {
@@ -235,6 +252,7 @@ export default function LoanRequest({
       optionalOpen={optionalOpen}
       onToggleOptional={setOptionalOpen}
       onChange={updateValue}
+      onFocus={ungroupOnEnter}
       onBlur={checkOnLeave}
       onSubmit={handleSubmit}
       onClear={clearForm}

@@ -11,9 +11,10 @@ import { FieldErrorIcon } from '../icons.jsx'
  * @param {string} props.value      texte du champ
  * @param {string} [props.error]    message à afficher sous le champ
  * @param {(name: string, text: string) => void} props.onChange
+ * @param {(name: string) => void} [props.onFocus]
  * @param {(name: string) => void} props.onBlur
  */
-export default function Field({ field, value, error, onChange, onBlur }) {
+export default function Field({ field, value, error, onChange, onFocus, onBlur }) {
   const id = fieldId(field.name)
   const hint = describeField(field)
   const describedBy = [error && `${id}-erreur`, hint && `${id}-aide`].filter(Boolean).join(' ')
@@ -33,6 +34,7 @@ export default function Field({ field, value, error, onChange, onBlur }) {
         aria-describedby={describedBy || undefined}
         aria-required={field.required || undefined}
         onChange={(event) => onChange(field.name, event.target.value)}
+        onFocus={() => onFocus?.(field.name)}
         onBlur={() => onBlur(field.name)}
       />
       {error && <FieldError id={`${id}-erreur`}>{error}</FieldError>}

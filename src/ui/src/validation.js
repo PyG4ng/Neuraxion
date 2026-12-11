@@ -14,6 +14,9 @@ const MAX_EXACT_INTEGER = 2 ** 53
 // collés (12000) ou en groupes de trois séparés par une espace (12 000), partie décimale après
 // une virgule ou un point (18,4 ou 18.4). Ni exposant, ni point entre les milliers, ni espace
 // ailleurs qu'entre deux groupes de trois chiffres : « 12 34 » est refusé, et non lu 1234.
+// Pour qu'on puisse modifier un nombre groupé sans créer une espace mal placée (effacer un 0 de
+// « 23 000 » laissait « 23 00 »), le champ perd ses espaces quand on y entre (ungroupNumber) et les
+// retrouve quand on en sort (tidyNumber).
 const NUMBER_PATTERN = /^([+-]?)(\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d*)(?:[.,](\d*))?$/
 const GROUP_SEPARATORS = /[ \u00a0\u202f]/g
 // Espace fine insécable entre les milliers, comme Intl.NumberFormat('fr-FR').
@@ -127,6 +130,38 @@ export function validateForm(fields, values) {
   return Object.keys(errors).length > 0 ? { payload: null, errors } : { payload, errors }
 }
 
+/**
+ * Texte d'un champ numérique quand on y entre : un nombre bien écrit perd ses espaces (« 60 000 »
+ * devient « 60000 »), pour qu'effacer ou ajouter un chiffre ne crée pas d'espace mal placée. Un
+ * texte qui n'est pas un nombre bien écrit, ou celui d'une liste ou d'un texte libre, est rendu
+ * inchangé : l'utilisateur voit ce qu'il a tapé, avec son erreur.
+ */
+export function ungroupNumber(field, text) {
+  if (field.kind !== 'number' && field.kind !== 'integer') return text
+  if (readNumber(text) === null) return text
+  return String(text).trim().replace(GROUP_SEPARATORS, '')
+}
+
+/**
+ * Texte d'un champ numérique réécrit à la française quand on le quitte : « 6000 » devient
+ * « 6 000 », « 12000.5 » devient « 12 000,5 ». Les chiffres sont gardés tels quels (ni arrondi,
+ * ni zéro ajouté), sauf les zéros de tête et, pour un entier, une partie décimale faite de zéros.
+ * Un texte refusé par checkField, ou celui d'une liste ou d'un texte libre, est rendu inchangé :
+ * l'utilisateur voit son erreur telle qu'il l'a tapée.
+ */
+export function tidyNumber(field, text) {
+  if (field.kind !== 'number' && field.kind !== 'integer') return text
+  // checkField ne donne une valeur qu'à un texte accepté et non vide.
+  const { value } = checkField(field, text)
+  if (value === undefined) return text
+  const { negative, digits, fraction } = readNumber(text)
+  const integer = digits.replace(/^0+(?=\d)/, '')
+  // Un entier n'arrive ici qu'avec une partie décimale faite de zéros (checkField refuse les autres).
+  const decimals = /^0*$/.test(fraction) ? '' : fraction
+  const sign = negative && value !== 0 ? '-' : ''
+  return `${sign}${groupThousands(integer)}${decimals ? `,${decimals}` : ''}`
+}
+
 /** Formulaire vide. */
 export function emptyValues(fields) {
   return Object.fromEntries(fields.map((field) => [field.name, '']))
@@ -159,6 +194,10 @@ function numberText(value) {
   const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(text)
   if (match === null) return text.replace('.', ',')
   const [, sign, digits, fraction] = match
-  const grouped = digits.replace(/\B(?=(\d{3})+(?!\d))/g, THOUSANDS_SEPARATOR)
+  const grouped = groupThousands(digits)
   return fraction ? `${sign}${grouped},${fraction}` : `${sign}${grouped}`
+}
+
+function groupThousands(digits) {
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, THOUSANDS_SEPARATOR)
 }
