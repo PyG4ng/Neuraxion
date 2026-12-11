@@ -4,7 +4,8 @@
 // Les erreurs de l'API suivent le format commun {detail, code, errors} (docs/api.md). Les écrans
 // affichent detail tel quel (messages.js) ; explainError en tire ce que detail ne dit pas : les
 // champs refusés par un 422, placés sous les champs du dossier, et le conseil affiché quand le
-// formulaire ne se charge pas. Chaque conseil dit si la saisie est en cause, puis quoi faire.
+// formulaire ne se charge pas ou quand un 422 vise un champ que le formulaire ne connaît pas.
+// Chaque conseil dit si la saisie est en cause, puis quoi faire.
 //
 // Ce module ne dépend ni de React ni de Vite : les tests l'importent tel quel.
 import { formatPercent, readDate } from './format.js'
@@ -64,10 +65,14 @@ export function explainDecision(response) {
  * @param {import('./schema.js').Field[]} [options.fields]  champs du formulaire, pour nommer les champs refusés
  * @param {'predict'|'schema'} [options.during]  envoi de la demande, ou chargement du formulaire
  * @returns {{title: string, message: string, advice: string,
- *   details: {label: string, message: string}[], fieldErrors: Object<string, string>}}
- *   details : toutes les erreurs de champ, listées sur l'écran d'erreur quand aucune ne porte
- *   sur un champ du formulaire ; fieldErrors : celles qui portent sur un champ du formulaire,
- *   affichées sous ce champ.
+ *   details: {label: string, message: string}[], fieldErrors: Object<string, string>,
+ *   formOnly: boolean}}
+ *   details : toutes les erreurs de champ, listées sur l'écran d'erreur ; fieldErrors : celles qui
+ *   portent sur un champ du formulaire, affichées sous ce champ ; formOnly : vrai quand toutes
+ *   portent sur un champ du formulaire, la saisie suffit alors et l'écran d'erreur n'est pas
+ *   montré. Si une erreur vise aussi un champ inconnu ou le corps, formOnly est faux : l'écran
+ *   d'erreur montre la liste et le conseil de recharger la page, en plus des messages sous les
+ *   champs.
  */
 export function explainError(error, { fields = [], during = 'predict' } = {}) {
   const sending = during === 'predict'
@@ -168,11 +173,12 @@ function explainRefusedFields(error, fields) {
       : 'Corrigez les champs signalés, puis renvoyez la demande.',
     details,
     fieldErrors,
+    formOnly: !outsideForm,
   })
 }
 
-function explanation({ title, message, advice = '', details = [], fieldErrors = {} }) {
-  return { title, message, advice, details, fieldErrors }
+function explanation({ title, message, advice = '', details = [], fieldErrors = {}, formOnly = false }) {
+  return { title, message, advice, details, fieldErrors, formOnly }
 }
 
 function detailOf(error, fallback) {

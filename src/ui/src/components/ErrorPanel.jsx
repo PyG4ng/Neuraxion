@@ -12,7 +12,7 @@ const ROUTE = /((?:GET|POST) \/[a-z_]+)/
  * @param {string} props.title
  * @param {string} props.message    message de l'API ou de http.js, affiché tel quel
  * @param {'danger'|'warning'} [props.tone]
- * @param {{label: string, message: string}[]} [props.details]  champs refusés hors du formulaire
+ * @param {{label: string, message: string}[]} [props.details]  champs refusés par un 422
  * @param {string} [props.advice]
  * @param {import('react').ReactNode} props.children  boutons
  * @param {boolean} [props.focus]

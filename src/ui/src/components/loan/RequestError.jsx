@@ -11,7 +11,8 @@ import { ArrowLeft } from '../icons.jsx'
 /**
  * @param {object} props
  * @param {Error} props.error
- * @param {{label: string, message: string}[]} props.details  champs refusés hors du formulaire (422)
+ * @param {{label: string, message: string}[]} props.details  champs refusés (422), dont un au moins hors du formulaire
+ * @param {string} props.advice  conseil d'un 422 (explain.js) : recharger la page si un champ est inconnu
  * @param {string} props.fileName   « Dossier Moyen », « Nouveau dossier »
  * @param {string} props.sentTime   heure d'envoi, déjà écrite
  * @param {boolean} props.sending   un nouvel envoi est en cours
@@ -24,6 +25,7 @@ import { ArrowLeft } from '../icons.jsx'
 export default function RequestError({
   error,
   details,
+  advice,
   fileName,
   sentTime,
   sending,
@@ -78,6 +80,7 @@ export default function RequestError({
           title="La demande n’a pas pu aboutir"
           message={errorMessage(error)}
           details={details}
+          advice={advice}
           focus={focus}
         >
           {retry}

@@ -207,15 +207,25 @@ export default function LoanRequest({
     if (SERVICE_ERRORS.has(error?.code)) onServiceError()
     const explanation = explainError(error, { fields })
     // Champs du formulaire refusés par l'API (422) : leur message s'affiche sous la saisie, comme
-    // ceux du contrôle local (A4).
+    // ceux du contrôle local (A4). Si le 422 vise aussi un champ que le formulaire ne connaît pas,
+    // l'écran d'erreur montre en plus la liste et le conseil de recharger la page (U2).
     const refused = explanation.fieldErrors
-    if (Object.keys(refused).length > 0) {
-      setErrors((previous) => ({ ...previous, ...refused }))
+    if (Object.keys(refused).length > 0) setErrors((previous) => ({ ...previous, ...refused }))
+    if (explanation.formOnly) {
       if (screen !== 'file') show('file', false)
       focusFirstError(refused)
       return
     }
-    setFailure({ error, details: explanation.details, payload, profile: sentProfile, sentAt })
+    // Le conseil n'est affiché que pour un 422 : pour les autres erreurs, le message de l'API ou
+    // de http.js dit déjà quoi faire.
+    setFailure({
+      error,
+      details: explanation.details,
+      advice: error?.code === 'VALIDATION_ERROR' ? explanation.advice : '',
+      payload,
+      profile: sentProfile,
+      sentAt,
+    })
     show('error')
   }
 
@@ -243,6 +253,7 @@ export default function LoanRequest({
       <RequestError
         error={failure.error}
         details={failure.details}
+        advice={failure.advice}
         fileName={failure.profile === null ? 'Nouveau dossier' : `Dossier ${exampleLabel(failure.profile)}`}
         sentTime={formatTime(failure.sentAt)}
         sending={sending}
