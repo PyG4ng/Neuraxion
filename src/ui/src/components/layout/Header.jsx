@@ -7,7 +7,7 @@ import { Logo } from '../icons.jsx'
  * @param {object} props
  * @param {{id: string, label: string}[]} props.tabs
  * @param {string} props.current        onglet affiché
- * @param {() => void} props.onHome     retour à l'écran 1 de la demande de prêt
+ * @param {() => void} props.onHome     onglet Demande de prêt, revenu à l'écran 1 (choix du dossier)
  * @param {import('react').ReactNode} [props.status]  voyant d'état
  */
 export default function Header({ tabs, current, onHome, status }) {
@@ -17,9 +17,7 @@ export default function Header({ tabs, current, onHome, status }) {
         href="#demande"
         className="brand"
         aria-label="Neuraxion, accueil"
-        onClick={() => {
-          onHome()
-        }}
+        onClick={onHome}
       >
         <Logo />
         <span className="brand-name" aria-hidden="true">

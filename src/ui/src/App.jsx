@@ -43,6 +43,8 @@ export default function App() {
   const [feedbacks, setFeedbacks] = useState({})
   // Décision à réafficher dans l'onglet Demande de prêt, demandée depuis la frise.
   const [reopen, setReopen] = useState(null)
+  // Change à chaque clic sur le logo : la demande de prêt revient au choix du dossier.
+  const [home, setHome] = useState(0)
 
   useEffect(() => {
     const onHashChange = () => setTab(tabFromHash())
@@ -87,6 +89,11 @@ export default function App() {
     setHistory((previous) => [...previous, entry])
   }
 
+  function goHome() {
+    setHome((count) => count + 1)
+    setTab('demande')
+  }
+
   function reopenDecision(prediction) {
     setReopen({ prediction })
     // L'onglet change dans le même rendu : le titre de la décision peut prendre le focus.
@@ -99,7 +106,7 @@ export default function App() {
       <Header
         tabs={TABS}
         current={tab}
-        onHome={() => setTab('demande')}
+        onHome={goHome}
         status={
           <StatusLight
             health={status.health}
@@ -128,6 +135,7 @@ export default function App() {
             feedbacks={feedbacks}
             onFeedback={(inferenceId, value) => setFeedbacks((previous) => ({ ...previous, [inferenceId]: value }))}
             reopen={reopen}
+            home={home}
           />
         </div>
         <div hidden={tab !== 'entrainement'}>

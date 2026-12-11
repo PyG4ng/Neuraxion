@@ -26,6 +26,7 @@ const SERVICE_ERRORS = new Set(['API_UNREACHABLE', 'MODEL_UNAVAILABLE', 'DATABAS
  * @param {Record<string, 'agree'|'disagree'>} props.feedbacks  avis, par identifiant d'inférence
  * @param {(inferenceId: string, feedback: 'agree'|'disagree') => void} props.onFeedback
  * @param {{prediction: object}|null} props.reopen  décision à réafficher, demandée depuis la frise
+ * @param {number} props.home  change à chaque clic sur le logo : retour au choix du dossier
  */
 export default function LoanRequest({
   schema,
@@ -35,6 +36,7 @@ export default function LoanRequest({
   feedbacks,
   onFeedback,
   reopen,
+  home,
 }) {
   const { fields, examples } = schema
   // Écran affiché : choice (choisir un dossier), file (le dossier), decision (la décision),
@@ -80,6 +82,16 @@ export default function LoanRequest({
     show('decision')
     // Seulement quand une nouvelle demande arrive de la frise.
   }, [reopen])
+
+  // Clic sur le logo : retour à l'écran 1, comme « Nouvelle demande ». Une demande encore en cours
+  // est oubliée. Un clic déjà là au montage de l'onglet (formulaire rechargé) a déjà été traité.
+  const handledHome = useRef(home)
+  useEffect(() => {
+    if (home === handledHome.current) return
+    handledHome.current = home
+    backToChoice()
+    // Seulement quand le logo est cliqué.
+  }, [home])
 
   const fieldNamed = (name) => fields.find((field) => field.name === name)
 
