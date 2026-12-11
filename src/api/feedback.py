@@ -2,8 +2,10 @@
 
 Le client indique s'il est d'accord (agree) ou non (disagree) avec la décision d'une
 inférence réussie, désignée par l'inference_id que POST /predict lui a renvoyé. Le choix est
-enregistré dans la colonne feedback de la table inferences ; un nouvel appel remplace le
-précédent. Aucun texte libre n'est accepté (422).
+enregistré dans la colonne feedback de la table inferences, avec un commentaire facultatif
+(colonne feedback_comment, 500 caractères au plus) ; un nouvel appel remplace l'avis et le
+commentaire précédents. Le champ feedback n'accepte que agree ou disagree (422). Le commentaire
+n'est jamais journalisé : c'est un texte libre, qui peut contenir des données personnelles.
 
 Le feedback n'est jamais utilisé pour l'entraînement (décision d'équipe H14) : l'issue réelle
 d'un prêt n'est connue qu'après 36 mois.
@@ -49,10 +51,11 @@ FEEDBACK_LOCK_TIMEOUT = "2s"
 router = APIRouter(tags=["inférence"])
 
 
-def store_feedback(inference_id: UUID, value: FeedbackValue) -> bool:
-    """Enregistre le feedback ; renvoie False si aucune inférence réussie ne porte cet id.
+def store_feedback(inference_id: UUID, value: FeedbackValue, comment: str | None = None) -> bool:
+    """Enregistre le feedback et son commentaire ; renvoie False si aucune inférence réussie ne
+    porte cet id.
 
-    Si la table ou la colonne feedback manque (base créée avant F1 et absente au démarrage,
+    Si la table ou une colonne du feedback manque (base créée avant F1 et absente au démarrage,
     table supprimée depuis), le schéma est complété puis l'écriture est retentée une fois.
     Compléter le schéma demande d'être propriétaire de la table : avec les seuls droits de la
     route, create_schema() lève InsufficientPrivilege (réponse 500). L'attente d'une ligne
@@ -62,17 +65,17 @@ def store_feedback(inference_id: UUID, value: FeedbackValue) -> bool:
     """
     with connect() as connection:
         try:
-            return _write(connection, inference_id, value)
+            return _write(connection, inference_id, value, comment)
         except (psycopg.errors.UndefinedTable, psycopg.errors.UndefinedColumn):
             connection.rollback()
             create_schema(connection)
-            return _write(connection, inference_id, value)
+            return _write(connection, inference_id, value, comment)
 
 
-def _write(connection: psycopg.Connection, inference_id: UUID, value: FeedbackValue) -> bool:
+def _write(connection: psycopg.Connection, inference_id: UUID, value: FeedbackValue, comment: str | None) -> bool:
     # SET LOCAL vaut pour la transaction ouverte par cette instruction, jusqu'au commit.
     connection.execute(f"SET LOCAL lock_timeout = '{FEEDBACK_LOCK_TIMEOUT}'")
-    return save_feedback(inference_id, value, connection)
+    return save_feedback(inference_id, value, connection, comment=comment)
 
 
 @router.post(
@@ -85,20 +88,20 @@ def _write(connection: psycopg.Connection, inference_id: UUID, value: FeedbackVa
         },
         422: {
             "model": ErrorResponse,
-            "description": "Valeur de feedback non permise, ou identifiant mal formé.",
+            "description": "Valeur de feedback non permise, commentaire trop long ou invalide, ou identifiant mal formé.",
         },
         500: {
             "model": ErrorResponse,
-            "description": "Colonne feedback absente et rôle sans droit pour la créer, ou erreur imprévue.",
+            "description": "Colonne du feedback absente et rôle sans droit pour la créer, ou erreur imprévue.",
         },
         503: {"model": ErrorResponse, "description": "Base de données indisponible ou ligne verrouillée."},
     },
     summary="Indiquer si l'on est d'accord avec la décision d'une inférence",
 )
 def feedback(payload: FeedbackRequest) -> FeedbackResponse:
-    """Complète la ligne de l'inférence dans PostgreSQL avec agree ou disagree."""
+    """Complète la ligne de l'inférence dans PostgreSQL avec agree ou disagree et le commentaire."""
     try:
-        found = store_feedback(payload.inference_id, payload.feedback)
+        found = store_feedback(payload.inference_id, payload.feedback, payload.comment)
     except DATABASE_DOWN as error:
         # Sans ligne retrouvée, l'identifiant est celui du client : il n'est pas journalisé.
         logger.error(
@@ -109,6 +112,7 @@ def feedback(payload: FeedbackRequest) -> FeedbackResponse:
     if not found:
         logger.info("Feedback refusé : aucune inférence réussie ne porte l'identifiant reçu.")
         raise ApiError(404, ErrorCode.NOT_FOUND, NOT_FOUND_DETAIL)
-    # La valeur choisie n'est pas journalisée, comme la décision dans POST /predict.
+    # Ni la valeur choisie ni le commentaire ne sont journalisés, comme la décision dans
+    # POST /predict ; le log ne dit même pas si un commentaire a été donné.
     logger.info("Feedback enregistré pour l'inférence %s.", payload.inference_id)
-    return FeedbackResponse(inference_id=payload.inference_id, feedback=payload.feedback)
+    return FeedbackResponse(inference_id=payload.inference_id, feedback=payload.feedback, comment=payload.comment)

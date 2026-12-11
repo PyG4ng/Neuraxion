@@ -15,7 +15,7 @@ import yaml
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from src.api import feedback, main
+from src.api import feedback, main, schemas
 from src.api.errors import install_error_handlers
 from src.db import inferences, init_db
 
@@ -31,8 +31,8 @@ class FakeStore:
     def __init__(self, found=True, error=None):
         self.found, self.error, self.calls = found, error, []
 
-    def __call__(self, inference_id, value):
-        self.calls.append((inference_id, value))
+    def __call__(self, inference_id, value, comment=None):
+        self.calls.append((inference_id, value, comment))
         if self.error is not None:
             raise self.error
         return self.found
@@ -66,8 +66,8 @@ def test_feedback_is_recorded_and_echoed(client, store, caplog, value):
     with caplog.at_level(logging.INFO, logger="neuraxion"):
         response = client.post("/feedback", json={"inference_id": INFERENCE_ID, "feedback": value})
     assert response.status_code == 200, response.text
-    assert response.json() == {"inference_id": INFERENCE_ID, "feedback": value}
-    assert store.calls == [(UUID(INFERENCE_ID), value)]
+    assert response.json() == {"inference_id": INFERENCE_ID, "feedback": value, "comment": None}
+    assert store.calls == [(UUID(INFERENCE_ID), value, None)]
     # Le succès est journalisé sans la valeur choisie, comme la décision de POST /predict.
     assert f"Feedback enregistré pour l'inférence {INFERENCE_ID}" in caplog.text
     assert "agree" not in caplog.text
@@ -77,6 +77,112 @@ def test_uppercase_uuid_is_accepted_and_answered_in_canonical_form(client, store
     response = client.post("/feedback", json={"inference_id": INFERENCE_ID.upper(), "feedback": "agree"})
     assert response.status_code == 200
     assert response.json()["inference_id"] == INFERENCE_ID
+
+
+# --- commentaire facultatif -----------------------------------------------------------------
+
+
+def post_comment(client, comment, feedback_value="disagree"):
+    return client.post("/feedback", json={"inference_id": INFERENCE_ID, "feedback": feedback_value, "comment": comment})
+
+
+def test_comment_is_recorded_and_echoed_but_never_logged(client, store, caplog):
+    with caplog.at_level(logging.DEBUG):
+        response = post_comment(client, FREE_TEXT)
+    assert response.status_code == 200, response.text
+    assert response.json() == {"inference_id": INFERENCE_ID, "feedback": "disagree", "comment": FREE_TEXT}
+    assert store.calls == [(UUID(INFERENCE_ID), "disagree", FREE_TEXT)]
+    assert "secret-7f3a" not in caplog.text
+    assert f"Feedback enregistré pour l'inférence {INFERENCE_ID}." in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("sent", "stored"),
+    [
+        ("  revenu sous-estimé \n", "revenu sous-estimé"),
+        ("ligne 1\nligne 2", "ligne 1\nligne 2"),
+        ("", None),
+        ("   \n\t ", None),
+        ("\u00a0\u2003", None),  # espaces Unicode retirés aussi
+        (None, None),
+    ],
+)
+def test_comment_is_stripped_and_an_empty_one_is_null(client, store, sent, stored):
+    response = post_comment(client, sent)
+    assert response.status_code == 200, response.text
+    assert response.json()["comment"] == stored
+    assert store.calls == [(UUID(INFERENCE_ID), "disagree", stored)]
+
+
+def test_comment_of_exactly_the_maximum_length_is_accepted(client, store):
+    comment = "é" * schemas.FEEDBACK_COMMENT_MAX  # caractères, pas octets
+    response = post_comment(client, comment)
+    assert response.status_code == 200, response.text
+    assert store.calls == [(UUID(INFERENCE_ID), "disagree", comment)]
+
+
+@pytest.mark.parametrize("last", ["x", " "])
+def test_comment_too_long_is_refused_without_echoing_it(client, store, caplog, last):
+    # 501 caractères reçus. La borne porte sur le texte reçu, espaces compris (dernier caractère
+    # " ") : c'est aussi celle de la zone de texte de l'interface.
+    comment = "secret-7f3a " + "x" * (schemas.FEEDBACK_COMMENT_MAX - 12) + last
+    assert len(comment) == schemas.FEEDBACK_COMMENT_MAX + 1
+    with caplog.at_level(logging.DEBUG):
+        response = post_comment(client, comment)
+    assert response.status_code == 422
+    assert response.json()["errors"] == [{"field": "comment", "message": "doit contenir au plus 500 caractères"}]
+    assert "secret-7f3a" not in response.text
+    assert "secret-7f3a" not in caplog.text
+    assert "comment (string_too_long)" in caplog.text
+    assert store.calls == []
+
+
+def test_comment_with_a_nul_character_is_refused_without_echoing_it(client, store, caplog):
+    with caplog.at_level(logging.DEBUG):
+        response = post_comment(client, "secret-7f3a\u0000suite")
+    assert response.status_code == 422
+    assert response.json()["errors"] == [
+        {"field": "comment", "message": "doit être une chaîne de caractères valide"}
+    ]
+    assert "secret-7f3a" not in response.text
+    assert "secret-7f3a" not in caplog.text
+    assert store.calls == []
+
+
+@pytest.mark.parametrize("comment", [123, 1.5, True, ["secret-7f3a"], {"texte": "secret-7f3a"}])
+def test_comment_that_is_not_text_is_refused(client, store, comment):
+    response = post_comment(client, comment)
+    assert response.status_code == 422
+    assert response.json()["errors"] == [{"field": "comment", "message": "doit être une chaîne de caractères"}]
+    assert "secret-7f3a" not in response.text
+    assert store.calls == []
+
+
+def test_a_bad_value_and_a_bad_comment_are_both_listed(client, store):
+    response = post_comment(client, "x" * 501, feedback_value="peut-être")
+    assert response.status_code == 422
+    assert sorted(error["field"] for error in response.json()["errors"]) == ["comment", "feedback"]
+    assert store.calls == []
+
+
+@pytest.mark.parametrize("found", [False, True])
+def test_comment_is_not_logged_on_404_or_503_either(client, store, caplog, found):
+    store.found = found
+    if found:
+        store.error = psycopg.OperationalError("panne")
+    with caplog.at_level(logging.DEBUG):
+        response = post_comment(client, FREE_TEXT)
+    assert response.status_code == (503 if found else 404)
+    assert "secret-7f3a" not in response.text
+    assert "secret-7f3a" not in caplog.text
+
+
+def test_openapi_publishes_the_comment_bound(client):
+    components = client.get("/openapi.json").json()["components"]["schemas"]
+    request = components["FeedbackRequest"]
+    assert request["required"] == ["inference_id", "feedback"]
+    assert {"type": "string", "maxLength": 500} in request["properties"]["comment"]["anyOf"]
+    assert "comment" in components["FeedbackResponse"]["properties"]
 
 
 # --- 404 ----------------------------------------------------------------------------------
@@ -163,11 +269,11 @@ def test_free_text_in_an_extra_field_is_refused(client, store):
         json={
             "inference_id": INFERENCE_ID,
             "feedback": "disagree",
-            "comment": FREE_TEXT,
+            "commentaire": FREE_TEXT,
         },
     )
     assert response.status_code == 422
-    assert response.json()["errors"] == [{"field": "comment", "message": "champ inconnu"}]
+    assert response.json()["errors"] == [{"field": "commentaire", "message": "champ inconnu"}]
     assert FREE_TEXT not in response.text
     assert store.calls == []
 
@@ -275,10 +381,11 @@ class FakeConnection:
 @pytest.fixture
 def fake_db(monkeypatch):
     """Faux connect(), save_feedback() et create_schema() pour store_feedback."""
-    state = types.SimpleNamespace(connection=FakeConnection(), outcomes=[], saves=[], schemas=[])
+    state = types.SimpleNamespace(connection=FakeConnection(), outcomes=[], saves=[], comments=[], schemas=[])
 
-    def save(inference_id, value, conn):
+    def save(inference_id, value, conn, comment=None):
         state.saves.append((inference_id, value, conn))
+        state.comments.append(comment)
         outcome = state.outcomes.pop(0)
         if isinstance(outcome, Exception):
             raise outcome
@@ -293,7 +400,9 @@ def fake_db(monkeypatch):
 @pytest.mark.parametrize("missing", [psycopg.errors.UndefinedColumn, psycopg.errors.UndefinedTable])
 def test_missing_column_or_table_is_created_then_written_once_more(fake_db, missing):
     fake_db.outcomes = [missing("absente"), True]
-    assert feedback.store_feedback(UUID(INFERENCE_ID), "disagree") is True
+    assert feedback.store_feedback(UUID(INFERENCE_ID), "disagree", FREE_TEXT) is True
+    # Le commentaire est réécrit au second essai aussi : il n'est pas perdu par la complétion du schéma.
+    assert fake_db.comments == [FREE_TEXT, FREE_TEXT]
     assert [(inference_id, value) for inference_id, value, _ in fake_db.saves] == [(UUID(INFERENCE_ID), "disagree")] * 2
     assert fake_db.connection.rollbacks == 1
     assert fake_db.schemas == [fake_db.connection]
@@ -355,12 +464,21 @@ def test_save_feedback_updates_only_a_successful_inference(rowcount, expected):
     conn = RecordingConnection(rowcount)
     assert inferences.save_feedback(UUID(INFERENCE_ID), "agree", conn) is expected
     ((query, parameters),) = conn.executed
-    assert parameters == {"id": UUID(INFERENCE_ID), "feedback": "agree"}
+    # Sans commentaire, la colonne est remise à NULL : un nouvel avis remplace aussi le commentaire.
+    assert parameters == {"id": UUID(INFERENCE_ID), "feedback": "agree", "comment": None}
     # Requête exacte : ni OR, ni RETURNING (qui demanderait SELECT sur feedback, hors des droits documentés).
     assert (
         " ".join(query.split())
-        == "UPDATE inferences SET feedback = %(feedback)s WHERE id = %(id)s AND status = 'success'"
+        == "UPDATE inferences SET feedback = %(feedback)s, feedback_comment = %(comment)s "
+        "WHERE id = %(id)s AND status = 'success'"
     )
+
+
+def test_save_feedback_writes_the_comment_with_the_value():
+    conn = RecordingConnection(1)
+    assert inferences.save_feedback(UUID(INFERENCE_ID), "disagree", conn, comment=FREE_TEXT) is True
+    ((_, parameters),) = conn.executed
+    assert parameters == {"id": UUID(INFERENCE_ID), "feedback": "disagree", "comment": FREE_TEXT}
 
 
 @pytest.mark.parametrize(("rowcount", "expected"), [(1, True), (0, False)])
@@ -379,7 +497,9 @@ def test_save_feedback_opens_its_own_connection_without_one(monkeypatch, rowcoun
     monkeypatch.setattr(inferences, "connect", lambda: Context())
     assert inferences.save_feedback(UUID(INFERENCE_ID), "disagree") is expected
     assert opened == [conn]
-    assert conn.executed == [(inferences.UPDATE_FEEDBACK, {"id": UUID(INFERENCE_ID), "feedback": "disagree"})]
+    assert conn.executed == [
+        (inferences.UPDATE_FEEDBACK, {"id": UUID(INFERENCE_ID), "feedback": "disagree", "comment": None})
+    ]
 
 
 @pytest.mark.parametrize("value", ["", "Agree", "texte libre", None])
@@ -399,16 +519,20 @@ def test_openapi_announces_404_422_503_and_no_longer_501(client):
     assert "501" not in responses
 
 
-def test_schema_script_adds_the_column_idempotently_after_creating_the_table():
+def test_schema_script_adds_the_columns_idempotently_after_creating_the_table():
     script = init_db.SCHEMA_PATH.read_text(encoding="utf-8")
     alter = re.search(
-        r"ALTER TABLE inferences ADD COLUMN IF NOT EXISTS feedback text\s+CONSTRAINT",
+        r"ALTER TABLE inferences\s+ADD COLUMN IF NOT EXISTS feedback text\s+CONSTRAINT[^;]*,"
+        r"\s+ADD COLUMN IF NOT EXISTS feedback_comment text\s+CONSTRAINT[^;]*;",
         script,
     )
     assert alter is not None
     assert script.index("CREATE TABLE IF NOT EXISTS inferences") < alter.start()
     assert "CHECK (feedback IN ('agree', 'disagree'))" in script
-    # Un seul ALTER TABLE, et pas d'ADD CONSTRAINT séparé (qui échouerait au second passage).
+    assert "CHECK (char_length(feedback_comment) <= 500 AND btrim(feedback_comment) <> '')" in script
+    assert schemas.FEEDBACK_COMMENT_MAX == 500
+    # Un seul ALTER TABLE (un seul verrou exclusif par passage), et pas d'ADD CONSTRAINT séparé
+    # (qui échouerait au second passage).
     assert len(re.findall(r"^ALTER TABLE[^;]*;", script, re.MULTILINE)) == 1
     assert "ADD CONSTRAINT" not in script
     # L'attente du verrou exclusif de l'ALTER TABLE est bornée par create_schema(), pas par le script.
@@ -446,7 +570,7 @@ def test_doc_gives_the_lock_timeouts_of_the_code():
 
 
 def test_doc_grant_gives_exactly_the_rights_the_query_needs():
-    assert documented_grant("r") == "GRANT SELECT (id, status), UPDATE (feedback) ON inferences TO r"
+    assert documented_grant("r") == "GRANT SELECT (id, status), UPDATE (feedback, feedback_comment) ON inferences TO r"
 
 
 def test_route_is_wired_in_the_application(tmp_path):

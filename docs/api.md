@@ -12,7 +12,7 @@ Chaque exemple JSON précédé d'un commentaire `exemple` est vérifié par `tes
 | `POST /train` | entraîner, puis promouvoir si le seuil est atteint et les variables sont celles du contrat | A3 | 200 (modèle promu ou refusé) |
 | `GET /health` | état de l'API, de la base et du modèle | A1 | 200 |
 | `GET /schema` | contrat de données pour le formulaire | A1 | 200 |
-| `POST /feedback` | accord ou désaccord avec une décision (facultatif) | F1 | 200 |
+| `POST /feedback` | accord ou désaccord avec une décision, commentaire facultatif (facultatif) | F1 | 200 |
 
 Une route posée par le contrat mais pas encore écrite répondrait 501 au format d'erreur commun, en nommant la tâche qui doit la remplir. Aucune ne l'est aujourd'hui : depuis la livraison de R2 (#14), `POST /train` ne répond plus 501 que dans les cas décrits sous « Raccord avec R2 ». Toutes les erreurs, y compris les erreurs de validation (422), les routes inconnues (404) et les erreurs imprévues (500), ont le format commun ci-dessous (`src/api/errors.py`).
 
@@ -379,36 +379,47 @@ Réponse 200 avec le contrat v1 (une propriété par ligne) :
 
 ## POST /feedback (facultatif)
 
-Un choix fermé, sans texte libre, rattaché à une inférence existante. Le feedback ne sert pas à l'entraînement : l'issue réelle d'un prêt n'est connue qu'après 36 mois.
+Un choix fermé, rattaché à une inférence existante, avec un commentaire facultatif de 500 caractères au plus. Le feedback ne sert pas à l'entraînement : l'issue réelle d'un prêt n'est connue qu'après 36 mois.
 
 <!-- exemple: FeedbackRequest -->
 ```json
-{"inference_id": "6f1c2a7e-3b4d-4c8a-9e21-5d7f0a1b2c3d", "feedback": "disagree"}
+{"inference_id": "6f1c2a7e-3b4d-4c8a-9e21-5d7f0a1b2c3d", "feedback": "disagree", "comment": "Revenus stables depuis dix ans : le refus paraît sévère."}
+```
+
+Sans commentaire, `comment` peut être omis ou valoir `null` :
+
+<!-- exemple: FeedbackRequest -->
+```json
+{"inference_id": "6f1c2a7e-3b4d-4c8a-9e21-5d7f0a1b2c3d", "feedback": "agree"}
 ```
 
 <!-- exemple: FeedbackResponse -->
 ```json
-{"inference_id": "6f1c2a7e-3b4d-4c8a-9e21-5d7f0a1b2c3d", "feedback": "disagree"}
+{"inference_id": "6f1c2a7e-3b4d-4c8a-9e21-5d7f0a1b2c3d", "feedback": "disagree", "comment": "Revenus stables depuis dix ans : le refus paraît sévère."}
 ```
 
-Erreurs : 404 si l'inférence n'existe pas ou a été enregistrée en erreur, 422 pour une autre valeur que `agree` ou `disagree`, 503 si la base ne répond pas, 500 si la colonne manque et que le rôle ne peut pas la créer.
+La réponse contient toujours `comment` : le commentaire enregistré, ou `null`.
+
+Erreurs : 404 si l'inférence n'existe pas ou a été enregistrée en erreur, 422 pour une autre valeur que `agree` ou `disagree` ou pour un commentaire refusé, 503 si la base ne répond pas, 500 si une colonne du feedback manque et que le rôle ne peut pas la créer.
 
 Comportement (F1, `src/api/feedback.py`) :
 
 - `inference_id` est celui d'une réponse 200 de `POST /predict`. Une inférence enregistrée en erreur n'a pas de décision : elle répond 404 comme une inférence inconnue (`NOT_FOUND`) ;
-- le choix est écrit dans la colonne `feedback` de la ligne ; un nouvel appel le remplace ;
+- le choix est écrit dans la colonne `feedback` de la ligne, le commentaire dans `feedback_comment` ; un nouvel appel remplace les deux : un avis envoyé sans commentaire efface le commentaire précédent ;
+- `comment` est facultatif : une chaîne de 500 caractères au plus, espaces compris (la borne de la zone de texte de l'interface), ou `null`. Les espaces de début et de fin sont retirés ; un commentaire vide ou fait seulement d'espaces est enregistré comme `null`. Une valeur qui n'est pas une chaîne, une chaîne trop longue ou qui contient le caractère NUL (que PostgreSQL ne sait pas stocker) est refusée (422, champ `comment`), sans être recopiée ;
+- le commentaire est un texte libre, qui peut contenir des données personnelles : il n'est jamais journalisé, ni après un 200, ni après un refus. L'interface demande de n'y écrire ni nom, ni coordonnées, ni information personnelle ;
 - `feedback` n'accepte que `agree` ou `disagree`, en minuscules : tout autre texte, une autre casse, une valeur vide ou d'un autre type est refusé (422 `VALIDATION_ERROR`, champ `feedback`), de même qu'un champ en plus (`champ inconnu`). Un `inference_id` qui n'est pas un UUID est refusé (422, champ `inference_id`). Une valeur refusée n'est recopiée ni dans la réponse ni dans les logs ; la valeur acceptée est renvoyée dans la réponse 200, mais pas journalisée. Après un 200, les logs gardent l'identifiant de l'inférence, que l'API a généré et que `POST /predict` journalise déjà ; après un 404 ou un 503, l'identifiant reçu n'est pas journalisé, puisque aucune ligne ne prouve qu'il vient de l'API ;
 - base injoignable ou non configurée : 503 `DATABASE_UNAVAILABLE`. Si la connexion tombe pendant la validation de la transaction, le choix peut être enregistré malgré ce 503 : le message dit donc que l'enregistrement n'a pas pu être confirmé. Renvoyer le même choix redonne le même résultat, tant qu'aucun autre avis n'a été envoyé entre-temps : chaque appel remplace le précédent ;
 - ligne verrouillée par une autre transaction : la route attend au plus 2 s (`lock_timeout`), puis répond 503 `DATABASE_UNAVAILABLE` sans rien enregistrer. Sur le chemin qui complète le schéma, c'est le délai de `create_schema()` qui s'applique (5 s par verrou attendu) ;
-- si la table ou la colonne manque encore (base absente au démarrage), la route exécute `create_schema()` puis réessaie une fois. Compléter le schéma demande d'être propriétaire de la table : avec les seuls droits ci-dessous, la route répond alors 500 `INTERNAL_ERROR`, et il faut lancer `uv run python -m src.db.init_db` avec le rôle propriétaire, puis refaire le `GRANT` ci-dessous (un droit sur une colonne disparaît avec elle) ;
+- si la table ou une colonne du feedback manque encore (base absente au démarrage), la route exécute `create_schema()` puis réessaie une fois. Compléter le schéma demande d'être propriétaire de la table : avec les seuls droits ci-dessous, la route répond alors 500 `INTERNAL_ERROR`, et il faut lancer `uv run python -m src.db.init_db` avec le rôle propriétaire, puis refaire le `GRANT` ci-dessous (un droit sur une colonne disparaît avec elle) ;
 - le feedback n'est jamais utilisé pour l'entraînement (décision d'équipe H14) : il sert seulement à suivre l'avis des utilisateurs sur les décisions.
 
-Droits PostgreSQL du rôle de l'API pour cette route : `SELECT` sur `id` et `status`, `UPDATE` sur `feedback`, par exemple `GRANT SELECT (id, status), UPDATE (feedback) ON inferences TO <rôle>`. La colonne doit déjà exister (créée par le rôle propriétaire de la table). Si la table n'est pas dans le schéma `public`, le rôle a aussi besoin de `USAGE` sur son schéma.
+Droits PostgreSQL du rôle de l'API pour cette route : `SELECT` sur `id` et `status`, `UPDATE` sur `feedback` et `feedback_comment`, par exemple `GRANT SELECT (id, status), UPDATE (feedback, feedback_comment) ON inferences TO <rôle>`. Les colonnes doivent déjà exister (créées par le rôle propriétaire de la table). Un rôle qui avait reçu l'ancien `GRANT`, sans `feedback_comment`, reçoit une erreur 500 tant que ce `GRANT` n'est pas refait. Si la table n'est pas dans le schéma `public`, le rôle a aussi besoin de `USAGE` sur son schéma.
 
 Pour suivre les avis :
 
 ```sql
-SELECT decision, feedback, count(*)
+SELECT decision, feedback, count(*), count(feedback_comment) AS commentaires
 FROM inferences
 WHERE status = 'success'
 GROUP BY decision, feedback;
@@ -422,7 +433,7 @@ Créée par `src/db/schema.sql`, que le backend exécute à chaque démarrage (`
 uv run python -m src.db.init_db
 ```
 
-La commande lit les variables `POSTGRES_*`, affiche `Table inferences prête (src/db/schema.sql).` et sort avec le code 0, ou affiche `Schéma non créé : ...` et sort avec le code 1, sans le message de psycopg. Le script est idempotent : une table qui existe déjà garde ses lignes, et seuls les index et la colonne `feedback` manquants sont créés.
+La commande lit les variables `POSTGRES_*`, affiche `Table inferences prête (src/db/schema.sql).` et sort avec le code 0, ou affiche `Schéma non créé : ...` et sort avec le code 1, sans le message de psycopg. Le script est idempotent : une table qui existe déjà garde ses lignes, et seuls les index et les colonnes `feedback` et `feedback_comment` manquants sont créés.
 
 | Colonne | Type | Rôle |
 |---|---|---|
@@ -438,6 +449,7 @@ La commande lit les variables `POSTGRES_*`, affiche `Table inferences prête (sr
 | `error_message` | text | cause maîtrisée de l'échec, non vide si `status = 'error'`, vide sinon ; jamais un message d'exception brut qui recopierait la demande |
 | `latency_ms` | integer | durée du traitement en millisecondes |
 | `feedback` | text | `agree` ou `disagree`, posé par `POST /feedback` (F1) ; vide tant qu'aucun avis n'est donné |
+| `feedback_comment` | text | commentaire facultatif de l'avis, 500 caractères au plus, jamais vide ni fait seulement d'espaces ; vide sans commentaire |
 
 Règles :
 
@@ -449,8 +461,8 @@ Règles :
 - la décision enregistrée suit le seuil : `reject` si `prediction >= decision_threshold`, sinon `approve` (contrainte `CHECK`) ;
 - une ligne `error` garde les valeurs déjà connues (version du modèle, par exemple) et laisse vides les autres ;
 - ni adresse IP ni navigateur ne sont enregistrés, et les logs ne contiennent pas les données de la demande ;
-- la colonne `feedback` (F1) est ajoutée à la fin de `src/db/schema.sql` par `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`, avec sa contrainte `CHECK (feedback IN ('agree', 'disagree'))` : une table créée avant F1 est complétée au démarrage suivant, sans perdre ses lignes. Cet `ALTER TABLE` prend un verrou exclusif bref à chaque passage. `create_schema()` borne à 5 s l'attente de chaque verrou (`lock_timeout`, posé avant le verrou consultatif) : une transaction restée ouverte sur la table, ou une autre création bloquée, retarde le démarrage de 5 s par verrou attendu (environ 10 s pour une instance qui démarre pendant qu'une autre attend déjà : verrou consultatif, puis table), puis la création échoue (`LockNotAvailable`, journalisée) et le démarrage continue. `CREATE INDEX IF NOT EXISTS` verrouille aussi la table à chaque passage, sous le même délai. Pendant cette attente, les écritures des autres instances patientent aussi ;
-- `POST /feedback` n'écrit un feedback que sur une ligne `success` (condition de sa requête `UPDATE`) ; la contrainte `CHECK` porte seulement sur la valeur, une écriture SQL directe sur une ligne `error` reste donc possible.
+- les colonnes `feedback` (F1) et `feedback_comment` sont ajoutées à la fin de `src/db/schema.sql` par un seul `ALTER TABLE` à deux `ADD COLUMN IF NOT EXISTS`, avec leurs contraintes `CHECK (feedback IN ('agree', 'disagree'))` et `CHECK (char_length(feedback_comment) <= 500 AND btrim(feedback_comment) <> '')` : une table créée avant elles est complétée au démarrage suivant, sans perdre ses lignes. Cet `ALTER TABLE` prend un verrou exclusif bref à chaque passage. `create_schema()` borne à 5 s l'attente de chaque verrou (`lock_timeout`, posé avant le verrou consultatif) : une transaction restée ouverte sur la table, ou une autre création bloquée, retarde le démarrage de 5 s par verrou attendu (environ 10 s pour une instance qui démarre pendant qu'une autre attend déjà : verrou consultatif, puis table), puis la création échoue (`LockNotAvailable`, journalisée) et le démarrage continue. `CREATE INDEX IF NOT EXISTS` verrouille aussi la table à chaque passage, sous le même délai. Pendant cette attente, les écritures des autres instances patientent aussi ;
+- `POST /feedback` n'écrit un feedback que sur une ligne `success` (condition de sa requête `UPDATE`) ; les contraintes `CHECK` portent seulement sur les valeurs, une écriture SQL directe sur une ligne `error`, ou d'un commentaire sans avis, reste donc possible.
 
 Pour retrouver une inférence et la version du modèle :
 
@@ -468,13 +480,13 @@ Deux dossiers :
 - `tests/api` : l'API sans base ni MLflow (fausses connexions, faux `@champion`, fausse `train_and_promote`). Les variables `POSTGRES_*` y sont retirées pendant chaque test ;
 - `tests/db` : l'application complète contre un vrai PostgreSQL, configuré par les variables `POSTGRES_*` (`src/db/connection.py`).
 
-Sans configuration PostgreSQL (ni `POSTGRES_USER`, ni `POSTGRES_PASSWORD`, ni `POSTGRES_DB` dans l'environnement), les 39 tests de `tests/db` sont sautés. Si ces variables sont posées et la base arrêtée, ils échouent (voir les règles plus bas) :
+Sans configuration PostgreSQL (ni `POSTGRES_USER`, ni `POSTGRES_PASSWORD`, ni `POSTGRES_DB` dans l'environnement), les 48 tests de `tests/db` sont sautés. Si ces variables sont posées et la base arrêtée, ils échouent (voir les règles plus bas) :
 
 ```bash
 uv run pytest tests/api tests/db
 ```
 
-Résultat attendu : 605 tests réussis et 39 sautés, avec un avertissement final qui rappelle que les tests PostgreSQL n'ont pas tourné.
+Résultat attendu : 660 tests réussis et 48 sautés, avec un avertissement final qui rappelle que les tests PostgreSQL n'ont pas tourné.
 
 Avec le PostgreSQL de Compose (depuis la racine du dépôt, `.env.production` rempli) :
 
@@ -491,7 +503,7 @@ $env:POSTGRES_HOST = "127.0.0.1"; $env:POSTGRES_PORT = "5433"
 uv run --env-file .env.production pytest tests/api tests/db
 ```
 
-Résultat attendu : 644 tests réussis, aucun sauté. Les trois tests d'attente de verrou de `test_feedback_postgres.py` durent environ 5 s, 5 s et 2 s (délais de `lock_timeout`).
+Résultat attendu : 708 tests réussis, aucun sauté. Les trois tests d'attente de verrou de `test_feedback_postgres.py` durent environ 5 s, 5 s et 2 s (délais de `lock_timeout`).
 
 Pour séparer tout à fait les tests de l'historique, on peut aussi les lancer sur une base dédiée du même serveur, créée une fois : `docker compose exec postgres createdb -U neuraxion neuraxion_test` (l'utilisateur est celui de `.env.production`), puis ajouter `POSTGRES_DB=neuraxion_test` devant la commande ci-dessus (sous PowerShell, `$env:POSTGRES_DB = "neuraxion_test"` sur la ligne d'avant). `uv run --env-file` lit l'utilisateur, le mot de passe et la base dans `.env.production` ; les variables déjà posées dans le terminal passent avant celles du fichier, si bien que `POSTGRES_HOST=postgres` et `POSTGRES_PORT=5432`, valables entre conteneurs, sont remplacés par l'adresse vue depuis la machine. Écrire `127.0.0.1` plutôt que `localhost` : sous Windows, `localhost` essaie d'abord `::1`, où Compose ne publie pas le port, et chaque connexion perd alors 2 s (`GET /health` répond `degraded`).
 
@@ -511,7 +523,7 @@ Vérifications du §13, de l'issue #22 et de F1 (#38) :
 | §13 n° 3 : `POST /predict` avec une entrée valide et une entrée invalide | `test_predict.py` (`test_prediction_returns_a_decision_and_records_one_row_with_the_version`, `test_unknown_fields_are_refused_and_not_recorded`, `test_validation_errors_are_not_recorded`) | `test_api_postgres.py::test_valid_then_invalid_request_and_the_documented_query` ; `test_delivered_contract_and_examples_are_recorded` : contrat et exemples livrés par P1, les trois profils et une demande sans un champ facultatif enregistrés avec toutes les variables (`null` pour l'absente), un entier envoyé en texte refusé sans ligne |
 | §13 n° 4 et critère I : une prédiction réussie est enregistrée avec la version du modèle | `test_predict.py` (même test, sur une fausse connexion ; `test_model_name_defaults_to_the_environment_then_credit_default` pour le nom) | `test_predict_postgres.py::test_prediction_creates_a_row_with_the_version` et `test_the_row_records_the_name_of_the_served_model` ; `test_api_postgres.py` : requête SQL de la section « Table inferences », version après une promotion, lignes gardées après un redémarrage |
 | `POST /train` sans clé et avec une mauvaise clé | `test_train.py` (`test_without_header_answers_401_in_the_common_format`, `test_a_wrong_key_answers_403`) | `test_api_postgres.py::test_train_without_key_or_with_a_wrong_key_changes_nothing` : 401 ou 403, ni entraînement, ni rechargement, ni ligne en base ; `test_train_stays_closed_when_the_server_key_is_not_configured` : 403 si `TRAIN_API_KEY` est absente, vide ou faite d'espaces |
-| `POST /feedback` (F1) : choix fermé enregistré sur une inférence existante | `test_feedback.py` (succès, 404, 422 pour un texte libre, 503, réessai après complétion du schéma, requête et `GRANT` documentés) | `test_feedback_postgres.py` : colonne ajoutée de façon idempotente, choix remplacé, 404 pour une inférence inconnue ou en erreur, contrainte `CHECK`, droits documentés, attentes de verrou bornées |
+| `POST /feedback` (F1) : choix fermé enregistré sur une inférence existante, avec un commentaire facultatif | `test_feedback.py` (succès, commentaire nettoyé et jamais journalisé, 404, 422 pour un texte libre à la place du choix ou un commentaire refusé, 503, réessai après complétion du schéma, requête et `GRANT` documentés) | `test_feedback_postgres.py` : colonnes ajoutées de façon idempotente, choix et commentaire remplacés, 404 pour une inférence inconnue ou en erreur, contraintes `CHECK`, droits documentés, attentes de verrou bornées |
 
 ## Points à confirmer à la revue des contrats (C6)
 
