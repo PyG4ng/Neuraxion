@@ -3,12 +3,14 @@
 // des prêts : seuil de promotion et seuil de décision ne se confondent pas.
 import promotedSvg from '../../drawings/saut-modele-promu.svg?raw'
 import rejectedSvg from '../../drawings/saut-modele-refuse.svg?raw'
+import { SIMULATED } from '../../api.js'
 import { trainingVerdict } from '../../training.js'
 import Drawing from '../Drawing.jsx'
 import CopyButton, { CopyStatus } from '../decision/CopyButton.jsx'
 import useCopy from '../decision/useCopy.js'
 import { VerdictIcon } from '../icons.jsx'
 import ScreenTitle from '../loan/ScreenTitle.jsx'
+import { SimulatedPill } from '../status/Simulated.jsx'
 
 /**
  * @param {object} props
@@ -25,10 +27,13 @@ export default function TrainingResult({ response, before, after, onAgain, focus
     <section className="card training-result" aria-label="Verdict de l’entraînement" data-promoted={verdict.promoted}>
       <Drawing svg={verdict.promoted ? promotedSvg : rejectedSvg} className="training-result-art" />
       <div className="training-result-text">
-        <ScreenTitle className="verdict training-verdict" focus={focus}>
-          <VerdictIcon kind={verdict.promoted ? 'promoted' : 'model-rejected'} size={50} />
-          {verdict.title}
-        </ScreenTitle>
+        <div className="verdict-line">
+          <ScreenTitle className="verdict training-verdict" focus={focus}>
+            <VerdictIcon kind={verdict.promoted ? 'promoted' : 'model-rejected'} size={50} />
+            {verdict.title}
+          </ScreenTitle>
+          {SIMULATED && <SimulatedPill />}
+        </div>
         <p className="training-sentence">{verdict.sentence}</p>
         <div className="training-figures">
           <dl className="figures">
