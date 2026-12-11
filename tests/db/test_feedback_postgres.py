@@ -171,7 +171,7 @@ def test_a_stored_feedback_survives_later_schema_creations(database):
     assert comment_of(database, inference_id) == FREE_TEXT
 
 
-@pytest.mark.parametrize("comment", ["x" * 501, "", "   "])
+@pytest.mark.parametrize("comment", ["x" * 501, "", "   ", "\t\n", " \r\n "])
 def test_database_refuses_a_comment_too_long_or_blank(database, comment):
     init_db.create_schema()
     inference_id = success_row(database)

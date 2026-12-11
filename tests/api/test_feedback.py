@@ -529,7 +529,7 @@ def test_schema_script_adds_the_columns_idempotently_after_creating_the_table():
     assert alter is not None
     assert script.index("CREATE TABLE IF NOT EXISTS inferences") < alter.start()
     assert "CHECK (feedback IN ('agree', 'disagree'))" in script
-    assert "CHECK (char_length(feedback_comment) <= 500 AND btrim(feedback_comment) <> '')" in script
+    assert "CHECK (char_length(feedback_comment) <= 500 AND btrim(feedback_comment, E' \\t\\n\\r') <> '')" in script
     assert schemas.FEEDBACK_COMMENT_MAX == 500
     # Un seul ALTER TABLE (un seul verrou exclusif par passage), et pas d'ADD CONSTRAINT séparé
     # (qui échouerait au second passage).

@@ -5,7 +5,8 @@ inférence réussie, désignée par l'inference_id que POST /predict lui a renvo
 enregistré dans la colonne feedback de la table inferences, avec un commentaire facultatif
 (colonne feedback_comment, 500 caractères au plus) ; un nouvel appel remplace l'avis et le
 commentaire précédents. Le champ feedback n'accepte que agree ou disagree (422). Le commentaire
-n'est jamais journalisé : c'est un texte libre, qui peut contenir des données personnelles.
+n'est jamais écrit dans les journaux de l'API : c'est un texte libre, qui peut contenir des
+données personnelles.
 
 Le feedback n'est jamais utilisé pour l'entraînement (décision d'équipe H14) : l'issue réelle
 d'un prêt n'est connue qu'après 36 mois.

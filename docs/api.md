@@ -406,8 +406,8 @@ Comportement (F1, `src/api/feedback.py`) :
 
 - `inference_id` est celui d'une réponse 200 de `POST /predict`. Une inférence enregistrée en erreur n'a pas de décision : elle répond 404 comme une inférence inconnue (`NOT_FOUND`) ;
 - le choix est écrit dans la colonne `feedback` de la ligne, le commentaire dans `feedback_comment` ; un nouvel appel remplace les deux : un avis envoyé sans commentaire efface le commentaire précédent ;
-- `comment` est facultatif : une chaîne de 500 caractères au plus, espaces compris (la borne de la zone de texte de l'interface), ou `null`. Les espaces de début et de fin sont retirés ; un commentaire vide ou fait seulement d'espaces est enregistré comme `null`. Une valeur qui n'est pas une chaîne, une chaîne trop longue ou qui contient le caractère NUL (que PostgreSQL ne sait pas stocker) est refusée (422, champ `comment`), sans être recopiée ;
-- le commentaire est un texte libre, qui peut contenir des données personnelles : il n'est jamais journalisé, ni après un 200, ni après un refus. L'interface demande de n'y écrire ni nom, ni coordonnées, ni information personnelle ;
+- `comment` est facultatif : une chaîne de 500 caractères au plus, espaces compris, ou `null`. Les caractères sont comptés en points de code Unicode ; la zone de texte de l'interface compte en unités UTF-16 (un emoji en vaut deux) et reste donc en deçà de cette borne. Les espaces de début et de fin sont retirés ; un commentaire vide ou fait seulement d'espaces est enregistré comme `null`. Une valeur qui n'est pas une chaîne, une chaîne trop longue ou qui contient le caractère NUL (que PostgreSQL ne sait pas stocker) est refusée (422, champ `comment`), sans être recopiée ;
+- le commentaire est un texte libre, qui peut contenir des données personnelles : l'API ne l'écrit jamais dans ses journaux, ni après un 200, ni après un refus. PostgreSQL ne l'écrit pas non plus dans les siens avec la configuration du Compose (réglages par défaut : `log_statement = 'none'`, et les paramètres d'une requête en erreur ne sont pas journalisés) ; activer `log_statement` ou `log_parameter_max_length_on_error` l'y ferait apparaître. L'interface demande de n'y écrire ni nom, ni coordonnées, ni information personnelle ;
 - `feedback` n'accepte que `agree` ou `disagree`, en minuscules : tout autre texte, une autre casse, une valeur vide ou d'un autre type est refusé (422 `VALIDATION_ERROR`, champ `feedback`), de même qu'un champ en plus (`champ inconnu`). Un `inference_id` qui n'est pas un UUID est refusé (422, champ `inference_id`). Une valeur refusée n'est recopiée ni dans la réponse ni dans les logs ; la valeur acceptée est renvoyée dans la réponse 200, mais pas journalisée. Après un 200, les logs gardent l'identifiant de l'inférence, que l'API a généré et que `POST /predict` journalise déjà ; après un 404 ou un 503, l'identifiant reçu n'est pas journalisé, puisque aucune ligne ne prouve qu'il vient de l'API ;
 - base injoignable ou non configurée : 503 `DATABASE_UNAVAILABLE`. Si la connexion tombe pendant la validation de la transaction, le choix peut être enregistré malgré ce 503 : le message dit donc que l'enregistrement n'a pas pu être confirmé. Renvoyer le même choix redonne le même résultat, tant qu'aucun autre avis n'a été envoyé entre-temps : chaque appel remplace le précédent ;
 - ligne verrouillée par une autre transaction : la route attend au plus 2 s (`lock_timeout`), puis répond 503 `DATABASE_UNAVAILABLE` sans rien enregistrer. Sur le chemin qui complète le schéma, c'est le délai de `create_schema()` qui s'applique (5 s par verrou attendu) ;
@@ -449,7 +449,7 @@ La commande lit les variables `POSTGRES_*`, affiche `Table inferences prête (sr
 | `error_message` | text | cause maîtrisée de l'échec, non vide si `status = 'error'`, vide sinon ; jamais un message d'exception brut qui recopierait la demande |
 | `latency_ms` | integer | durée du traitement en millisecondes |
 | `feedback` | text | `agree` ou `disagree`, posé par `POST /feedback` (F1) ; vide tant qu'aucun avis n'est donné |
-| `feedback_comment` | text | commentaire facultatif de l'avis, 500 caractères au plus, jamais vide ni fait seulement d'espaces ; vide sans commentaire |
+| `feedback_comment` | text | commentaire facultatif de l'avis, 500 caractères au plus, jamais vide ni fait seulement d'espaces, de tabulations ou de sauts de ligne ; vide sans commentaire |
 
 Règles :
 
@@ -461,7 +461,7 @@ Règles :
 - la décision enregistrée suit le seuil : `reject` si `prediction >= decision_threshold`, sinon `approve` (contrainte `CHECK`) ;
 - une ligne `error` garde les valeurs déjà connues (version du modèle, par exemple) et laisse vides les autres ;
 - ni adresse IP ni navigateur ne sont enregistrés, et les logs ne contiennent pas les données de la demande ;
-- les colonnes `feedback` (F1) et `feedback_comment` sont ajoutées à la fin de `src/db/schema.sql` par un seul `ALTER TABLE` à deux `ADD COLUMN IF NOT EXISTS`, avec leurs contraintes `CHECK (feedback IN ('agree', 'disagree'))` et `CHECK (char_length(feedback_comment) <= 500 AND btrim(feedback_comment) <> '')` : une table créée avant elles est complétée au démarrage suivant, sans perdre ses lignes. Cet `ALTER TABLE` prend un verrou exclusif bref à chaque passage. `create_schema()` borne à 5 s l'attente de chaque verrou (`lock_timeout`, posé avant le verrou consultatif) : une transaction restée ouverte sur la table, ou une autre création bloquée, retarde le démarrage de 5 s par verrou attendu (environ 10 s pour une instance qui démarre pendant qu'une autre attend déjà : verrou consultatif, puis table), puis la création échoue (`LockNotAvailable`, journalisée) et le démarrage continue. `CREATE INDEX IF NOT EXISTS` verrouille aussi la table à chaque passage, sous le même délai. Pendant cette attente, les écritures des autres instances patientent aussi ;
+- les colonnes `feedback` (F1) et `feedback_comment` sont ajoutées à la fin de `src/db/schema.sql` par un seul `ALTER TABLE` à deux `ADD COLUMN IF NOT EXISTS`, avec leurs contraintes `CHECK (feedback IN ('agree', 'disagree'))` et `CHECK (char_length(feedback_comment) <= 500 AND btrim(feedback_comment, E' \t\n\r') <> '')` : une table créée avant elles est complétée au démarrage suivant, sans perdre ses lignes. Cet `ALTER TABLE` prend un verrou exclusif bref à chaque passage. Seul le passage qui ajoute une colonne relit la table pour vérifier sa contrainte `CHECK`, sous ce verrou : quelques millisecondes pour les inférences d'une démonstration, plus longtemps sur une très grosse table, qu'il vaut alors mieux compléter hors des heures d'usage avec `uv run python -m src.db.init_db`. `create_schema()` borne à 5 s l'attente de chaque verrou (`lock_timeout`, posé avant le verrou consultatif) : une transaction restée ouverte sur la table, ou une autre création bloquée, retarde le démarrage de 5 s par verrou attendu (environ 10 s pour une instance qui démarre pendant qu'une autre attend déjà : verrou consultatif, puis table), puis la création échoue (`LockNotAvailable`, journalisée) et le démarrage continue. `CREATE INDEX IF NOT EXISTS` verrouille aussi la table à chaque passage, sous le même délai. Pendant cette attente, les écritures des autres instances patientent aussi ;
 - `POST /feedback` n'écrit un feedback que sur une ligne `success` (condition de sa requête `UPDATE`) ; les contraintes `CHECK` portent seulement sur les valeurs, une écriture SQL directe sur une ligne `error`, ou d'un commentaire sans avis, reste donc possible.
 
 Pour retrouver une inférence et la version du modèle :
@@ -480,13 +480,13 @@ Deux dossiers :
 - `tests/api` : l'API sans base ni MLflow (fausses connexions, faux `@champion`, fausse `train_and_promote`). Les variables `POSTGRES_*` y sont retirées pendant chaque test ;
 - `tests/db` : l'application complète contre un vrai PostgreSQL, configuré par les variables `POSTGRES_*` (`src/db/connection.py`).
 
-Sans configuration PostgreSQL (ni `POSTGRES_USER`, ni `POSTGRES_PASSWORD`, ni `POSTGRES_DB` dans l'environnement), les 48 tests de `tests/db` sont sautés. Si ces variables sont posées et la base arrêtée, ils échouent (voir les règles plus bas) :
+Sans configuration PostgreSQL (ni `POSTGRES_USER`, ni `POSTGRES_PASSWORD`, ni `POSTGRES_DB` dans l'environnement), les 50 tests de `tests/db` sont sautés. Si ces variables sont posées et la base arrêtée, ils échouent (voir les règles plus bas) :
 
 ```bash
 uv run pytest tests/api tests/db
 ```
 
-Résultat attendu : 660 tests réussis et 48 sautés, avec un avertissement final qui rappelle que les tests PostgreSQL n'ont pas tourné.
+Résultat attendu : 660 tests réussis et 50 sautés, avec un avertissement final qui rappelle que les tests PostgreSQL n'ont pas tourné.
 
 Avec le PostgreSQL de Compose (depuis la racine du dépôt, `.env.production` rempli) :
 
@@ -503,7 +503,7 @@ $env:POSTGRES_HOST = "127.0.0.1"; $env:POSTGRES_PORT = "5433"
 uv run --env-file .env.production pytest tests/api tests/db
 ```
 
-Résultat attendu : 708 tests réussis, aucun sauté. Les trois tests d'attente de verrou de `test_feedback_postgres.py` durent environ 5 s, 5 s et 2 s (délais de `lock_timeout`).
+Résultat attendu : 710 tests réussis, aucun sauté. Les trois tests d'attente de verrou de `test_feedback_postgres.py` durent environ 5 s, 5 s et 2 s (délais de `lock_timeout`).
 
 Pour séparer tout à fait les tests de l'historique, on peut aussi les lancer sur une base dédiée du même serveur, créée une fois : `docker compose exec postgres createdb -U neuraxion neuraxion_test` (l'utilisateur est celui de `.env.production`), puis ajouter `POSTGRES_DB=neuraxion_test` devant la commande ci-dessus (sous PowerShell, `$env:POSTGRES_DB = "neuraxion_test"` sur la ligne d'avant). `uv run --env-file` lit l'utilisateur, le mot de passe et la base dans `.env.production` ; les variables déjà posées dans le terminal passent avant celles du fichier, si bien que `POSTGRES_HOST=postgres` et `POSTGRES_PORT=5432`, valables entre conteneurs, sont remplacés par l'adresse vue depuis la machine. Écrire `127.0.0.1` plutôt que `localhost` : sous Windows, `localhost` essaie d'abord `::1`, où Compose ne publie pas le port, et chaque connexion perd alors 2 s (`GET /health` répond `degraded`).
 

@@ -43,7 +43,8 @@ CREATE INDEX IF NOT EXISTS inferences_created_at_idx ON inferences (created_at);
 CREATE INDEX IF NOT EXISTS inferences_model_version_idx ON inferences (model_name, model_version);
 
 -- Tâche F1 : accord (agree) ou désaccord (disagree) avec la décision, NULL tant que rien n'est dit,
--- et commentaire facultatif de 500 caractères au plus, jamais vide ni fait seulement d'espaces.
+-- et commentaire facultatif de 500 caractères au plus, jamais vide ni fait seulement de blancs
+-- (espaces, tabulations, sauts de ligne ; l'API retire aussi les espaces Unicode).
 -- IF NOT EXISTS rend chaque ajout idempotent : si la colonne existe, sa contrainte n'est pas
 -- recréée non plus. Les deux ajouts forment une seule instruction, donc un seul verrou exclusif
 -- bref à chaque passage, même si les colonnes existent : create_schema() borne son attente
@@ -54,4 +55,4 @@ ALTER TABLE inferences
         CONSTRAINT inferences_feedback_values CHECK (feedback IN ('agree', 'disagree')),
     ADD COLUMN IF NOT EXISTS feedback_comment text
         CONSTRAINT inferences_feedback_comment_length
-        CHECK (char_length(feedback_comment) <= 500 AND btrim(feedback_comment) <> '');
+        CHECK (char_length(feedback_comment) <= 500 AND btrim(feedback_comment, E' \t\n\r') <> '');
