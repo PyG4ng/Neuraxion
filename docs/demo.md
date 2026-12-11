@@ -38,15 +38,15 @@ La version 1 est le premier modèle, entraîné au démarrage avec le prérégla
 2. Dans la carte « Moyen », sous « Dossiers d'exemple », cliquer sur « Ouvrir le dossier » : le dossier s'ouvre, déjà rempli.
 3. Cliquer sur « Estimer le risque ».
 
-L'interface pose le tampon « Accordé » sur le dossier et affiche :
+Un rideau « Analyse du dossier » passe, le risque estimé monte le long de la jauge, puis l'interface affiche :
 
 > **Prêt accordé**
 >
-> La probabilité de défaut, 9,1 %, est sous le seuil de décision, 38 %.
+> Le risque estimé, 9,10 %, est sous la limite acceptée, 38 %.
 
-L'onglet « Le modèle », sous la décision, donne le modèle (credit-default, version 1) et l'identifiant de la ligne créée en base, avec la requête SQL qui la retrouve.
+Les écrans de la demande parlent de « risque estimé » et de « limite acceptée » : ce sont la probabilité de défaut et le seuil de décision renvoyés par l'API. Sous la décision, l'encadré « Détail technique : le modèle qui a décidé » donne le modèle (credit-default, version 1) et l'identifiant de la ligne créée en base, avec la requête SQL qui la retrouve.
 
-Pour montrer aussi un refus, cliquer sur « Nouvelle demande », ouvrir le dossier « Risqué », puis cliquer sur « Estimer le risque » : « Prêt refusé », avec une probabilité de défaut de 60,6 %.
+Pour montrer aussi un refus, cliquer sur « Nouvelle demande », ouvrir le dossier « Risqué », puis cliquer sur « Estimer le risque » : « Prêt refusé », avec un risque estimé de 60,60 %.
 
 ## 3. La ligne créée dans PostgreSQL
 
@@ -98,9 +98,9 @@ La réponse arrive à la fin de l'entraînement, après 35 à 45 secondes :
 {"status":"promoted","run_id":"063ecce8f7ba47f1ac1e645d0b8ceb45","metric_name":"roc_auc","metric_value":0.6690058855619985,"promotion_threshold":0.6502,"promoted":true,"model_version":"2","decision_threshold":0.38}
 ```
 
-Le modèle est promu : sa ROC-AUC (0,669) atteint le seuil de promotion (0,6502). L'API le recharge aussitôt, sans redémarrer : `/health` donne la version 2, une nouvelle prédiction dans l'interface affiche « version 2 » dans l'onglet « Le modèle », et dans MLflow l'alias `@champion` est passé sur la version 2.
+Le modèle est promu : sa ROC-AUC (0,669) atteint le seuil de promotion (0,6502). L'API le recharge aussitôt, sans redémarrer : `/health` donne la version 2, une nouvelle prédiction dans l'interface affiche « version 2 » dans l'encadré « Détail technique », et dans MLflow l'alias `@champion` est passé sur la version 2.
 
-Le même entraînement peut aussi partir de l'onglet « Entraînement » de l'interface : choisir `default`, taper la clé, puis cliquer sur « Lancer l'entraînement ». Le verdict s'affiche à la fin, et l'onglet « Historique » garde la trace des prédictions et des entraînements de la séance, jusqu'au rechargement de la page.
+Le même entraînement peut aussi partir de l'espace « Modèle » de l'interface : choisir `default`, taper la clé, puis cliquer sur « Lancer l'entraînement ». Le verdict s'affiche à la fin, et la partie « Suivi » garde la trace des prédictions et des entraînements de la séance, jusqu'au rechargement de la page.
 
 ## 6. Un entraînement refusé
 
@@ -134,6 +134,12 @@ curl -i -X POST http://localhost:8000/train -H "X-API-Key: mauvaise-cle"
 ```
 
 La première requête, sans clé, reçoit 401 ; la seconde, avec une mauvaise clé, 403. Un second entraînement lancé pendant qu'un autre tourne reçoit aussitôt 409 (`TRAINING_IN_PROGRESS`), et `/predict` comme `/health` continuent de répondre pendant l'entraînement.
+
+## La visite guidée de l'interface
+
+Le bouton « Visite guidée », en haut à droite de l'interface, ouvre une page faite pour la présentation : ce que fait Neuraxion, un schéma animé du trajet d'une demande et d'un entraînement, puis ce scénario étape par étape. « Lancer la démonstration » joue chaque étape dans le vrai écran du produit ; une barre de présentation suit alors en bas de page, et la touche Page suivante (celle d'une télécommande de présentation) joue l'étape suivante. Les étapes 3 et 4 se montrent hors de l'interface : la page copie la commande `psql` et ouvre MLflow.
+
+Sans Docker, `npm run build:demo` (dans `src/ui`) produit `dist/demo/neuraxion-demo.html` : un seul fichier, qui s'ouvre d'un double-clic et tourne en mode simulé. Un bandeau y rappelle que toutes les réponses sont fictives.
 
 ## Recommencer
 
