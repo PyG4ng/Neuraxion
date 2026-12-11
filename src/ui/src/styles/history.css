@@ -43,8 +43,11 @@
   padding: 18px 24px 22px;
 }
 
+/* Une colonne de 220px au plus par point, depuis la gauche, plus une colonne qui prend le reste :
+   le dernier bandeau s'y prolonge. 220px laissent lire « Modèle en service : version 10 » en entier ;
+   quand la place manque (dès six points sur un écran de 1440px), les colonnes rétrécissent. */
 .timeline-scroll {
-  --column: minmax(0, 1fr);
+  --column: minmax(0, 220px);
 }
 
 /* Au-delà de huit points : colonnes de largeur fixe et défilement de côté. */
@@ -60,7 +63,7 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  grid-template-columns: repeat(var(--points), var(--column));
+  grid-template-columns: repeat(var(--points), var(--column)) minmax(0, 1fr);
   gap: 0 var(--gap);
 }
 
@@ -97,24 +100,26 @@
   margin-top: 14px;
 }
 
-/* La ligne va du centre du premier point au centre du dernier. */
-.timeline-line {
-  --half: calc((100% - (var(--points) - 1) * var(--gap)) / (2 * var(--points)));
-  position: absolute;
-  left: var(--half);
-  right: var(--half);
-  top: 53px;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--nx-trait-fort);
-}
-
 .timeline-point {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
   min-width: 0;
+}
+
+/* La ligne relie le centre de chaque point au centre du suivant : elle ne dépend que de la largeur
+   des colonnes, et un point seul n'en a pas. */
+.timeline-point:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 53px;
+  width: calc(100% + var(--gap));
+  height: 3px;
+  border-radius: 2px;
+  background: var(--nx-trait-fort);
 }
 
 .timeline-time {

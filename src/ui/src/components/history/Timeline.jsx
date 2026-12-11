@@ -1,5 +1,7 @@
 // Frise de la séance (C2) : bandeaux de la version en service, puis les points dans l'ordre,
-// régulièrement espacés (pas à l'échelle du temps). Au-delà de huit points, elle défile de côté.
+// régulièrement espacés (pas à l'échelle du temps). Chaque point garde la même largeur et la frise
+// part de la gauche : un seul point reste un point de frise, pas un cadre sur toute la largeur.
+// Le dernier bandeau va jusqu'au bord droit. Au-delà de huit points, la frise défile de côté.
 import { useEffect, useId, useRef } from 'react'
 import { formatTime } from '../../format.js'
 import { VISIBLE_POINTS, bandLabel, pointSummary, versionBands } from '../../history.js'
@@ -27,14 +29,13 @@ export default function Timeline({ active, entries, feedbackOf, chosenId, onChoo
               key={band.from}
               className="timeline-band"
               data-last={index === bands.length - 1}
-              style={{ gridColumn: `${band.from + 1} / ${band.to + 2}` }}
+              style={{ gridColumn: `${band.from + 1} / ${index === bands.length - 1 ? -1 : band.to + 2}` }}
             >
               <span className="timeline-band-text">{bandLabel(band.version)}</span>
             </div>
           ))}
         </div>
         <div className="timeline-track">
-          <span className="timeline-line" aria-hidden="true" />
           <ol className="timeline-points">
             {entries.map((entry) => {
               const point = pointSummary(entry, feedbackOf(entry))
