@@ -438,3 +438,15 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+.feedback-comment-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+}
+
+.feedback-comment-state {
+  font-size: var(--nx-t-aide);
+  color: var(--nx-alerte);
+}

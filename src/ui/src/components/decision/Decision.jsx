@@ -40,8 +40,8 @@ const TABS = [
  * @param {import('../../schema.js').Field[]} props.fields
  * @param {() => void} props.onEdit   retour au dossier, avec les mêmes valeurs
  * @param {() => void} props.onNew    retour au choix d'un dossier
- * @param {'agree'|'disagree'|undefined} props.feedback  avis déjà enregistré pour cette décision
- * @param {(inferenceId: string, feedback: 'agree'|'disagree') => void} props.onFeedback
+ * @param {{feedback: 'agree'|'disagree', comment: string|null}|undefined} props.feedback  avis déjà enregistré pour cette décision
+ * @param {(inferenceId: string, saved: {feedback: 'agree'|'disagree', comment: string|null}) => void} props.onFeedback
  * @param {boolean} props.focus
  */
 export default function Decision({ prediction, fields, onEdit, onNew, feedback, onFeedback, focus }) {

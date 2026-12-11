@@ -31,7 +31,7 @@ Les flux numérotés du schéma :
 - ⓪ initialisation : `git clone`, puis `docker compose up --build`. Le backend charge les données, crée le schéma et entraîne un modèle si aucun `@champion` n'existe ;
 - ① à ④ entraînement : `POST /train`, protégé par une clé, lance le pipeline. Le run est enregistré dans MLflow ; si sa ROC-AUC atteint le seuil de promotion (0,6502), le modèle devient une nouvelle version sous `@champion`, sinon le refus est tracé et le modèle servi ne change pas ;
 - ⑤ et ⑥ inférence : le formulaire appelle `POST /predict`, le modèle `@champion` répond, et l'API enregistre l'entrée, le résultat et la version du modèle dans PostgreSQL ;
-- ⑦ feedback : `POST /feedback` complète une inférence enregistrée. Dans l'interface, il part de l'onglet « Votre avis », sous la décision.
+- ⑦ feedback : `POST /feedback` complète une inférence enregistrée. Dans l'interface, il part de l'onglet « Votre avis », sous la décision, avec un commentaire facultatif.
 
 Le contrat de l'API (routes, erreurs, table `inferences`) est décrit dans [docs/api.md](docs/api.md). Une documentation interactive est servie sur <http://localhost:8000/docs> quand l'application tourne.
 

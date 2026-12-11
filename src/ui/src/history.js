@@ -4,6 +4,7 @@
 //
 // Ce module ne dépend ni de React ni de Vite : les tests l'importent tel quel.
 import { explainDecision } from './explain.js'
+import { FEEDBACK_WORDS } from './feedback.js'
 import { formatMetric, readDate } from './format.js'
 import { exampleLabel } from './schema.js'
 import { trainingVerdict } from './training.js'
@@ -11,7 +12,6 @@ import { trainingVerdict } from './training.js'
 /** Au-delà de ce nombre de points, la frise défile de côté. */
 export const VISIBLE_POINTS = 8
 
-const FEEDBACK_WORDS = { agree: 'd’accord', disagree: 'pas d’accord' }
 
 /**
  * @typedef {object} PredictionEntry
@@ -74,7 +74,7 @@ export function bandLabel(version) {
 /**
  * Ce que montre un point de la frise : marqueur, titre, ligne, avis.
  * @param {PredictionEntry|TrainingEntry} entry
- * @param {'agree'|'disagree'|undefined} [feedback]
+ * @param {{feedback: 'agree'|'disagree', comment: string|null}} [feedback]  avis enregistré
  */
 export function pointSummary(entry, feedback) {
   if (entry.kind === 'prediction') {
@@ -83,7 +83,7 @@ export function pointSummary(entry, feedback) {
       marker: decision.approved ? 'approved' : 'rejected',
       title: fileTitle(entry.prediction.profile),
       line: `${decision.approved ? 'accordé' : 'refusé'} · ${decision.probability}`,
-      feedback: feedback ? `avis\u00a0: ${FEEDBACK_WORDS[feedback]}` : null,
+      feedback: feedback ? `avis\u00a0: ${FEEDBACK_WORDS[feedback.feedback]}` : null,
     }
   }
   const promoted = entry.response.status === 'promoted'
@@ -99,7 +99,7 @@ export function pointSummary(entry, feedback) {
  * Détail d'un point choisi, sous la frise.
  * @param {PredictionEntry|TrainingEntry} entry
  * @param {string} time  heure du point, déjà écrite
- * @param {'agree'|'disagree'|undefined} [feedback]
+ * @param {{feedback: 'agree'|'disagree', comment: string|null}} [feedback]  avis enregistré
  */
 export function pointDetail(entry, time, feedback) {
   if (entry.kind === 'prediction') {
@@ -113,7 +113,9 @@ export function pointDetail(entry, time, feedback) {
         `Modèle ${response.model_name}, version ${response.model_version}.`,
       code: decision.inferenceId,
       codeLabel: null,
-      feedback: `Avis\u00a0: ${feedback ? FEEDBACK_WORDS[feedback] : 'aucun'}`,
+      feedback: feedback
+        ? `Avis\u00a0: ${FEEDBACK_WORDS[feedback.feedback]}${feedback.comment ? ', avec un commentaire' : ''}`
+        : 'Avis\u00a0: aucun',
     }
   }
   const verdict = trainingVerdict(entry.response, entry.before, entry.after)

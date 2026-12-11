@@ -39,7 +39,8 @@ export default function App() {
   // Historique de la séance : prédictions et entraînements, dans l'ordre d'arrivée.
   const [history, setHistory] = useState([])
   const lastEntryId = useRef(0)
-  // Avis enregistrés, par identifiant d'inférence : l'écran de décision et la frise les montrent.
+  // Avis enregistrés ({feedback, comment}), par identifiant d'inférence : l'écran de décision et la
+  // frise les montrent, et la zone de commentaire reprend le commentaire enregistré.
   const [feedbacks, setFeedbacks] = useState({})
   // Décision à réafficher dans l'onglet Demande de prêt, demandée depuis la frise.
   const [reopen, setReopen] = useState(null)

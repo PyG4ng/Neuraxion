@@ -1,6 +1,7 @@
 // Appels HTTP à l'API. Tout passe par /api, que Vite relaie vers API_URL (vite.config.js).
 // Les erreurs suivent le format commun de l'API : {detail, code, errors} (docs/api.md).
 // Ce module ne dépend pas de Vite : les tests l'importent tel quel, avec un faux fetch.
+import { commentToSend, feedbackBody } from './feedback.js'
 
 /** Erreur renvoyée par l'API, ou API injoignable (code API_UNREACHABLE, statut 0). */
 export class ApiError extends Error {
@@ -80,14 +81,18 @@ export async function fetchTraining(preset, key) {
   return checkTraining(body)
 }
 
-/** POST /feedback : accord (agree) ou désaccord (disagree) avec la décision d'une inférence. */
-export async function fetchFeedback(inferenceId, feedback) {
+/**
+ * POST /feedback : accord (agree) ou désaccord (disagree) avec la décision d'une inférence, et
+ * commentaire facultatif. L'API remplace l'avis et le commentaire : sans commentaire, le
+ * commentaire précédent est effacé (voir feedback.js).
+ */
+export async function fetchFeedback(inferenceId, feedback, comment = null) {
   const body = await request('/feedback', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ inference_id: inferenceId, feedback }),
+    body: JSON.stringify(feedbackBody(inferenceId, feedback, comment)),
   })
-  return checkFeedback(body, inferenceId, feedback)
+  return checkFeedback(body, inferenceId, feedback, comment)
 }
 
 /**
@@ -120,15 +125,21 @@ export function checkTraining(body) {
   return body
 }
 
-/** Refuse une réponse 200 de POST /feedback qui ne reprend pas l'inférence et l'avis envoyés. */
-export function checkFeedback(body, inferenceId, feedback) {
+/**
+ * Refuse une réponse 200 de POST /feedback qui ne reprend pas l'inférence et l'avis envoyés.
+ * Le commentaire enregistré peut différer du texte envoyé (l'API retire aussi des espaces que
+ * String.trim garde) : il doit seulement être un texte ou null, et null si aucun n'est parti.
+ */
+export function checkFeedback(body, inferenceId, feedback, comment = null) {
+  const sent = commentToSend(comment)
   const usable =
     body !== null &&
     typeof body === 'object' &&
     FEEDBACKS.includes(body.feedback) &&
     body.feedback === feedback &&
     typeof body.inference_id === 'string' &&
-    body.inference_id.toLowerCase() === String(inferenceId).toLowerCase()
+    body.inference_id.toLowerCase() === String(inferenceId).toLowerCase() &&
+    (sent === null ? body.comment === undefined || body.comment === null : body.comment === null || isText(body.comment))
   if (!usable) {
     throw new ApiError({
       status: 200,

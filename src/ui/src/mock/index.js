@@ -7,6 +7,7 @@
 // L'état de cette fausse API (modèle servi, inférences, entraînement en cours) ne vit que dans la
 // page : il repart du modèle version 3 à chaque rechargement.
 import { ApiError } from '../http.js'
+import { simulatedFeedback } from './feedback.js'
 import schemaResponse from './schema.json'
 import { SIMULATED_MODEL, simulatedPrediction } from './predict.js'
 import { SIMULATED_DURATION_MS, simulatedTraining } from './train.js'
@@ -14,10 +15,8 @@ import { SIMULATED_DURATION_MS, simulatedTraining } from './train.js'
 // Petit délai, pour voir l'état « chargement » comme avec une vraie API.
 const DELAY_MS = 400
 
-// Messages de l'API (src/api/train.py et src/api/feedback.py), repris tels quels.
+// Message de l'API (src/api/train.py), repris tel quel.
 const IN_PROGRESS_DETAIL = 'Un entraînement est déjà en cours. Réessayez quand il sera terminé.'
-const NOT_FOUND_DETAIL =
-  "Aucune inférence réussie ne porte cet identifiant. Utilisez l'inference_id renvoyé par une réponse 200 de POST /predict."
 
 let served = { ...SIMULATED_MODEL }
 let training = false
@@ -65,8 +64,8 @@ export async function train(preset) {
   }
 }
 
-export async function sendFeedback(inferenceId, feedback) {
+/** @param {{inference_id: string, feedback: string, comment?: string}} body  corps de POST /feedback */
+export async function sendFeedback(body) {
   await wait(DELAY_MS)
-  if (!inferences.has(inferenceId)) throw new ApiError({ status: 404, code: 'NOT_FOUND', detail: NOT_FOUND_DETAIL })
-  return { inference_id: inferenceId, feedback }
+  return simulatedFeedback(body, inferences)
 }

@@ -23,8 +23,9 @@ const SERVICE_ERRORS = new Set(['API_UNREACHABLE', 'MODEL_UNAVAILABLE', 'DATABAS
  * @param {() => void} props.onServiceError  relit l'état du système (voyant)
  * @param {() => void} props.onOpenTraining
  * @param {(prediction: object) => void} props.onPrediction  décision reçue, pour l'historique
- * @param {Record<string, 'agree'|'disagree'>} props.feedbacks  avis, par identifiant d'inférence
- * @param {(inferenceId: string, feedback: 'agree'|'disagree') => void} props.onFeedback
+ * @param {Record<string, {feedback: 'agree'|'disagree', comment: string|null}>} props.feedbacks  avis et commentaire,
+ *   par identifiant d'inférence
+ * @param {(inferenceId: string, saved: {feedback: 'agree'|'disagree', comment: string|null}) => void} props.onFeedback
  * @param {{prediction: object}|null} props.reopen  décision à réafficher, demandée depuis la frise
  * @param {number} props.home  change à chaque clic sur le logo : retour au choix du dossier
  */

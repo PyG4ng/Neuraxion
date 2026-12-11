@@ -11,7 +11,8 @@ import Timeline from './Timeline.jsx'
  * @param {object} props
  * @param {boolean} props.active  onglet affiché (la frise ne défile pas tant qu'elle est cachée)
  * @param {(import('../../history.js').PredictionEntry|import('../../history.js').TrainingEntry)[]} props.entries
- * @param {Record<string, 'agree'|'disagree'>} props.feedbacks  avis, par identifiant d'inférence
+ * @param {Record<string, {feedback: 'agree'|'disagree', comment: string|null}>} props.feedbacks  avis et commentaire,
+ *   par identifiant d'inférence
  * @param {() => void} props.onClear
  * @param {(prediction: object) => void} props.onReopen  réaffiche une décision dans l'onglet Demande de prêt
  */

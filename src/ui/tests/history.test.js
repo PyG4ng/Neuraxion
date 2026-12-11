@@ -70,7 +70,9 @@ test('bandeaux : une version qui revient ouvre un nouveau bandeau', () => {
 
 test('points : les textes de l’écran C2', () => {
   assert.deepEqual(
-    session.map((entry, index) => pointSummary(entry, index === 1 ? 'agree' : undefined)),
+    session.map((entry, index) =>
+      pointSummary(entry, index === 1 ? { feedback: 'agree', comment: 'Dossier solide.' } : undefined),
+    ),
     [
       { marker: 'approved', title: 'Prudent', line: 'accordé · 8,8\u00a0%', feedback: null },
       { marker: 'approved', title: 'Moyen', line: 'accordé · 18,9\u00a0%', feedback: 'avis\u00a0: d’accord' },
@@ -99,7 +101,11 @@ test('détail d’une prédiction : le texte de l’écran C2', () => {
     codeLabel: null,
     feedback: 'Avis\u00a0: aucun',
   })
-  assert.equal(pointDetail(session[1], '10:15:42', 'disagree').feedback, 'Avis\u00a0: pas d’accord')
+  const disagree = { feedback: 'disagree', comment: null }
+  assert.equal(pointDetail(session[1], '10:15:42', disagree).feedback, 'Avis\u00a0: pas d’accord')
+  // Le commentaire n'est pas recopié dans la frise : elle dit seulement qu'il y en a un.
+  const commented = { feedback: 'disagree', comment: 'Revenus stables depuis dix ans.' }
+  assert.equal(pointDetail(session[1], '10:15:42', commented).feedback, 'Avis\u00a0: pas d’accord, avec un commentaire')
 })
 
 test('détail d’un entraînement : préréglage, verdict, ROC-AUC, seuil de promotion et run', () => {
