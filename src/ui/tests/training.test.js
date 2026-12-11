@@ -84,6 +84,13 @@ test('verdict sans modèle connu avant ou après : rien n’est inventé', () =>
   assert.equal(trainingVerdict({ ...REJECTED, metric_name: 'pr_auc' }, V3, V3).metricLabel, 'pr_auc')
 })
 
+test('modèle refusé : le modèle lu après la réponse fait foi, sinon celui lu au lancement', () => {
+  // État inconnu au lancement, GET /health relu ensuite.
+  assert.equal(trainingVerdict(REJECTED, null, V3).sentence, 'Le modèle en service reste credit-default, version 3.')
+  // GET /health injoignable après la réponse.
+  assert.equal(trainingVerdict(REJECTED, V3, null).sentence, 'Le modèle en service reste credit-default, version 3.')
+})
+
 test('clé : vide ou faite d’espaces, elle ne part pas', () => {
   for (const key of ['', '   ', '\t', undefined, null, 42]) {
     assert.equal(checkTrainingKey(key), 'champ obligatoire manquant', String(key))
