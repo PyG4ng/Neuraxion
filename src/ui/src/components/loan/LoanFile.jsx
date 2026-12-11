@@ -122,22 +122,24 @@ export default function LoanFile({
         </>
       )}
 
-      <div className="action-bar">
-        <button type="submit" className="btn btn-primary btn-lg" disabled={sending} aria-busy={sending || undefined}>
-          {sending ? 'Envoi en cours…' : 'Estimer le risque'}
-          <ArrowRight />
-        </button>
-        <button type="button" className="btn btn-link" onClick={onClear}>
-          Effacer
-        </button>
-        {errorCount > 0 ? (
-          <span role="alert" className="action-summary action-summary-error">
-            <FieldErrorIcon size={18} />
-            {plural(errorCount, 'champ')} à corriger avant l’envoi.
-          </span>
-        ) : (
-          <span className="action-summary">{fieldCounts(numbers.length + choices.length, optional.length)}</span>
-        )}
+      <div className="action-dock">
+        <div className="action-bar">
+          <button type="submit" className="btn btn-primary btn-lg" disabled={sending} aria-busy={sending || undefined}>
+            {sending ? 'Envoi en cours…' : 'Estimer le risque'}
+            <ArrowRight />
+          </button>
+          <button type="button" className="btn btn-link" onClick={onClear}>
+            Effacer
+          </button>
+          {errorCount > 0 ? (
+            <span role="alert" className="action-summary action-summary-error">
+              <FieldErrorIcon size={18} />
+              {plural(errorCount, 'champ')} à corriger avant l’envoi.
+            </span>
+          ) : (
+            <span className="action-summary">{fieldCounts(numbers.length + choices.length, optional.length)}</span>
+          )}
+        </div>
       </div>
     </form>
   )

@@ -180,7 +180,8 @@
 /* Écran 2 : le dossier (A2 à A4) */
 .file-screen {
   gap: 12px;
-  padding: 14px 0;
+  /* En bas, la marge vient du socle de la barre d'action. */
+  padding: 14px 0 0;
 }
 
 .file-head {
@@ -415,11 +416,21 @@
   color: var(--nx-texte-2);
 }
 
-/* Barre d'action, collée en bas de l'écran quand la page défile */
-.action-bar {
+/* Barre d'action, collée en bas de l'écran quand la page défile. Son socle couvre ce qui défile
+   dessous, avec un fondu au-dessus (E3). Le socle remonte de l'écart entre les blocs : à sa place
+   normale, le fondu ne touche que le fond de la page. Les clics passent à travers le fondu. */
+.action-dock {
   position: sticky;
-  bottom: 12px;
+  bottom: 0;
   z-index: 2;
+  margin-top: -12px;
+  padding: 12px 0 14px;
+  background: linear-gradient(rgba(245, 247, 250, 0), var(--nx-fond) 12px);
+  pointer-events: none;
+}
+
+.action-bar {
+  pointer-events: auto;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
