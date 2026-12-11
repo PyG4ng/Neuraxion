@@ -1,19 +1,16 @@
-// Identifiant et requête SQL de l'onglet Le modèle (src/ui/src/inference.js).
+// Identifiant d'une inférence (src/ui/src/inference.js).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { inferenceQuery, isInferenceId } from '../src/inference.js'
+import { isInferenceId } from '../src/inference.js'
 
 const ID = 'b3e9d0c4-7a21-4f6e-8d53-2c9a1e0f4b77'
 
-test('la requête du kit de design, avec l’identifiant renvoyé par POST /predict', () => {
-  assert.equal(
-    inferenceQuery(ID),
-    "SELECT id, created_at, prediction, decision, model_version FROM inferences WHERE id = 'b3e9d0c4-7a21-4f6e-8d53-2c9a1e0f4b77';",
-  )
+test('l’identifiant renvoyé par POST /predict est reconnu, en minuscules ou en majuscules', () => {
+  assert.equal(isInferenceId(ID), true)
   assert.equal(isInferenceId(ID.toUpperCase()), true)
 })
 
-test('un identifiant qui n’a pas la forme d’un UUID ne donne aucune requête', () => {
+test('un texte qui n’a pas la forme d’un UUID n’est pas un identifiant', () => {
   const broken = [
     undefined,
     null,
@@ -27,7 +24,6 @@ test('un identifiant qui n’a pas la forme d’un UUID ne donne aucune requête
     'g3e9d0c4-7a21-4f6e-8d53-2c9a1e0f4b77',
   ]
   for (const value of broken) {
-    assert.equal(inferenceQuery(value), null, String(value))
     assert.equal(isInferenceId(value), false, String(value))
   }
 })

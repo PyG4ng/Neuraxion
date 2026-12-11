@@ -7,7 +7,7 @@ import { useId, useState } from 'react'
 import { sendFeedback } from '../../api.js'
 import { COMMENT_MAX, commentChanged, commentError, feedbackStatus } from '../../feedback.js'
 import { formatDayTime, formatFieldValue, readDate } from '../../format.js'
-import { inferenceQuery, isInferenceId } from '../../inference.js'
+import { isInferenceId } from '../../inference.js'
 import { errorMessage } from '../../messages.js'
 import { exampleLabel } from '../../schema.js'
 import { CopyButton, CopyStatus, useCopy } from '../common.jsx'
@@ -16,8 +16,8 @@ import { FieldError } from '../loan/fields.jsx'
 
 
 /**
- * La version du modèle qui a pris la décision, et la ligne créée dans la table inferences, avec
- * de quoi la montrer dans psql.
+ * La version du modèle qui a pris la décision, et l'identifiant de la décision : celui de sa ligne
+ * dans la table inferences. La commande psql qui montre ces lignes est dans la visite guidée.
  * @param {object} props
  * @param {object} props.response       réponse de POST /predict
  * @param {string} props.thresholdText  seuil écrit comme sur la décision (« 31 % »)
@@ -25,7 +25,6 @@ import { FieldError } from '../loan/fields.jsx'
 export function ModelPanel({ response, thresholdText }) {
   const id = useId()
   const inferenceId = isInferenceId(response.inference_id) ? response.inference_id : null
-  const query = inferenceQuery(inferenceId)
   const createdAt = readDate(response.created_at)
   const { copied, message, copy } = useCopy()
   return (
@@ -51,25 +50,17 @@ export function ModelPanel({ response, thresholdText }) {
           <dd>{createdAt ? formatDayTime(createdAt) : 'Non renvoyée par l’API'}</dd>
         </div>
       </dl>
-      <h3 className="label">Ligne créée en base, table inferences</h3>
+      <h3 className="label">Identifiant de la décision, enregistrée en base</h3>
       {inferenceId ? (
         <>
           <p id={`${id}-uuid`} className="code-box">
             {inferenceId}
           </p>
-          <pre id={`${id}-sql`} className="code-box">
-            {query}
-          </pre>
           <div className="panel-actions">
             <CopyButton
               label="Copier l’identifiant"
               copied={copied === 'id'}
               onClick={() => copy('id', inferenceId, `${id}-uuid`)}
-            />
-            <CopyButton
-              label="Copier la requête SQL"
-              copied={copied === 'sql'}
-              onClick={() => copy('sql', query, `${id}-sql`)}
             />
           </div>
           <CopyStatus message={message} />
@@ -193,7 +184,7 @@ export function FeedbackPanel({ inferenceId, saved, onSaved }) {
       )}
       {!usable && (
         <p className="error-message" role="alert">
-          L’API n’a pas renvoyé d’identifiant d’inférence lisible&nbsp;: l’avis ne peut pas être envoyé.
+          L’API n’a pas renvoyé d’identifiant de décision lisible&nbsp;: l’avis ne peut pas être envoyé.
         </p>
       )}
       <p className="field-hint">
@@ -225,7 +216,7 @@ export function FilePanel({ fields, payload, profile }) {
       <button type="button" className="fold" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
         <span>Le dossier envoyé</span>
         <span className="fold-note">
-          {profile === null ? 'sans exemple de départ' : `exemple de départ : ${exampleLabel(profile)}`}
+          {profile === null ? 'sans exemple de départ' : `exemple de départ\u00a0: ${exampleLabel(profile)}`}
         </span>
         <Chevron open={open} />
       </button>

@@ -44,7 +44,7 @@ Un rideau « Analyse du dossier » passe, le risque estimé monte le long de la 
 >
 > Le risque estimé, 9,10 %, est sous la limite acceptée, 38 %.
 
-Les écrans de la demande parlent de « risque estimé » et de « limite acceptée » : ce sont la probabilité de défaut et le seuil de décision renvoyés par l'API. Sous la décision, l'encadré « Détail technique : le modèle qui a décidé » donne le modèle (credit-default, version 1) et l'identifiant de la ligne créée en base, avec la requête SQL qui la retrouve.
+Les écrans de la demande parlent de « risque estimé » et de « limite acceptée » : ce sont la probabilité de défaut et le seuil de décision renvoyés par l'API. Sous la décision, l'encadré « Détail technique : le modèle qui a décidé » donne le modèle (credit-default, version 1) et l'identifiant de la décision, celui de sa ligne en base.
 
 Pour montrer aussi un refus, cliquer sur « Nouvelle demande », ouvrir le dossier « Risqué », puis cliquer sur « Estimer le risque » : « Prêt refusé », avec un risque estimé de 60,60 %.
 
