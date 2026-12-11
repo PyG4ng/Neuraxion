@@ -1,4 +1,5 @@
-"""Enregistrement des inférences dans la table inferences (tâche A2) et de leur feedback (F1).
+"""Enregistrement des inférences dans la table inferences (tâche A2) et de leur feedback (F1),
+commentaire facultatif compris.
 
 Chaque inférence validée est enregistrée, réussie (status = 'success') ou en erreur
 (status = 'error'), avec sa durée. Une requête refusée par la validation (422) ne l'est pas.
@@ -32,9 +33,11 @@ INSERT INTO inferences (
 """
 
 # Seule une inférence réussie porte une décision à laquelle on peut être d'accord ou non.
-# Droits nécessaires : SELECT sur id et status, UPDATE sur feedback (pas de RETURNING).
+# Le commentaire est réécrit avec l'avis : un avis envoyé sans commentaire efface le précédent.
+# Droits nécessaires : SELECT sur id et status, UPDATE sur feedback et feedback_comment (pas de
+# RETURNING).
 UPDATE_FEEDBACK = """
-UPDATE inferences SET feedback = %(feedback)s
+UPDATE inferences SET feedback = %(feedback)s, feedback_comment = %(comment)s
 WHERE id = %(id)s AND status = 'success'
 """
 
@@ -108,12 +111,19 @@ def save_inference(record: InferenceRecord, connection: psycopg.Connection | Non
     return record.id
 
 
-def save_feedback(inference_id: UUID, feedback: str, connection: psycopg.Connection | None = None) -> bool:
+def save_feedback(
+    inference_id: UUID,
+    feedback: str,
+    connection: psycopg.Connection | None = None,
+    comment: str | None = None,
+) -> bool:
     """Enregistre agree ou disagree sur une inférence réussie ; remplace un feedback précédent.
 
     Paramètres
         inference_id : identifiant renvoyé par POST /predict.
         feedback : agree ou disagree.
+        comment : commentaire déjà validé par l'API (sans espaces autour, non vide), ou None.
+            Il remplace le commentaire précédent, None compris.
         connection : connexion ouverte à réutiliser (la transaction reste à valider par
             l'appelant) ; sans elle, une connexion est ouverte, validée puis refermée.
 
@@ -123,12 +133,13 @@ def save_feedback(inference_id: UUID, feedback: str, connection: psycopg.Connect
 
     Lève
         ValueError pour une autre valeur que agree ou disagree, DatabaseNotConfigured si les
-        variables POSTGRES_* manquent, psycopg.Error si PostgreSQL ne répond pas, si la colonne
-        feedback manque (UndefinedColumn) ou si le rôle n'a pas les droits.
+        variables POSTGRES_* manquent, psycopg.Error si PostgreSQL ne répond pas, si une colonne
+        feedback ou feedback_comment manque (UndefinedColumn), si le rôle n'a pas les droits ou
+        si le commentaire ne respecte pas la contrainte CHECK.
     """
     if feedback not in FEEDBACK_VALUES:
         raise ValueError("feedback vaut agree ou disagree.")
-    parameters = {"id": inference_id, "feedback": feedback}
+    parameters = {"id": inference_id, "feedback": feedback, "comment": comment}
     if connection is None:
         with connect() as own_connection:
             return own_connection.execute(UPDATE_FEEDBACK, parameters).rowcount == 1

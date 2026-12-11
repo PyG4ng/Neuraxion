@@ -32,6 +32,8 @@ from pydantic_core import PydanticCustomError
 Decision = Literal["approve", "reject"]
 Preset = Literal["default", "rapide", "faible"]
 FeedbackValue = Literal["agree", "disagree"]
+# Taille maximale du commentaire de POST /feedback, comme la zone de texte de l'interface.
+FEEDBACK_COMMENT_MAX = 500
 
 FEATURE_TYPES = ("numeric", "integer", "categorical")
 FEATURE_NAME_PATTERN = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
@@ -250,24 +252,52 @@ class SchemaResponse(_Contract):
     )
 
 
+def _feedback_comment(value: str) -> str | None:
+    """Validateur du commentaire de POST /feedback : sans espaces autour, None s'il est vide.
+
+    Le caractère NUL, que PostgreSQL ne sait pas stocker, est refusé (string_unicode) sans que
+    l'erreur cite le texte reçu. La longueur est bornée avant, par max_length (string_too_long).
+    """
+    if "\x00" in value:
+        raise PydanticCustomError("string_unicode", "doit être une chaîne de caractères valide")
+    return value.strip() or None
+
+
+FeedbackComment = Annotated[
+    str, Field(strict=True, max_length=FEEDBACK_COMMENT_MAX), AfterValidator(_feedback_comment)
+]
+
+FEEDBACK_EXAMPLE = {
+    "inference_id": "6f1c2a7e-3b4d-4c8a-9e21-5d7f0a1b2c3d",
+    "feedback": "disagree",
+    "comment": "Revenus stables depuis dix ans : le refus paraît sévère.",
+}
+
+
 class FeedbackRequest(_Contract):
-    """Corps de POST /feedback (facultatif, tâche F1) : un choix fermé, sans texte libre."""
+    """Corps de POST /feedback (facultatif, tâche F1) : un choix fermé, avec un commentaire facultatif."""
 
     inference_id: UUID
     feedback: FeedbackValue
-
-    model_config = ConfigDict(
-        json_schema_extra={
-            "examples": [{"inference_id": "6f1c2a7e-3b4d-4c8a-9e21-5d7f0a1b2c3d", "feedback": "disagree"}]
-        }
+    comment: FeedbackComment | None = Field(
+        default=None,
+        description=(
+            f"Commentaire facultatif, {FEEDBACK_COMMENT_MAX} caractères au plus. Les espaces de début "
+            "et de fin sont retirés ; vide, fait d'espaces ou absent, il vaut null. Jamais journalisé."
+        ),
     )
+
+    model_config = ConfigDict(json_schema_extra={"examples": [FEEDBACK_EXAMPLE]})
 
 
 class FeedbackResponse(_Contract):
-    """Réponse de POST /feedback : l'inférence complétée."""
+    """Réponse de POST /feedback : l'inférence complétée, commentaire enregistré compris."""
 
     inference_id: UUID
     feedback: FeedbackValue
+    comment: str | None = Field(description="Commentaire enregistré (sans espaces autour), ou null.")
+
+    model_config = ConfigDict(json_schema_extra={"examples": [FEEDBACK_EXAMPLE]})
 
 
 def build_request_model(contract: dict[str, Any], name: str = "PredictRequest") -> type[BaseModel]:
