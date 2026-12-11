@@ -35,18 +35,18 @@ La version 1 est le premier modèle, entraîné au démarrage avec le prérégla
 ## 2. Une prédiction depuis l'interface
 
 1. Ouvrir <http://localhost:8080>.
-2. Dans « Partir d'un exemple », cliquer sur « Moyen » : le formulaire se remplit.
+2. Dans la carte « Moyen », sous « Dossiers d'exemple », cliquer sur « Ouvrir le dossier » : le dossier s'ouvre, déjà rempli.
 3. Cliquer sur « Estimer le risque ».
 
-L'interface affiche :
+L'interface pose le tampon « Accordé » sur le dossier et affiche :
 
 > **Prêt accordé**
 >
-> Probabilité de défaut : **9,1 %**, pour un seuil de décision de 38 %.
->
-> Modèle credit-default, version 1.
+> La probabilité de défaut, 9,1 %, est sous le seuil de décision, 38 %.
 
-Pour montrer aussi un refus, cliquer sur « Risqué » puis « Estimer le risque » : « Prêt refusé », avec une probabilité de défaut de 60,6 %.
+L'onglet « Le modèle », sous la décision, donne le modèle (credit-default, version 1) et l'identifiant de la ligne créée en base, avec la requête SQL qui la retrouve.
+
+Pour montrer aussi un refus, cliquer sur « Nouvelle demande », ouvrir le dossier « Risqué », puis cliquer sur « Estimer le risque » : « Prêt refusé », avec une probabilité de défaut de 60,6 %.
 
 ## 3. La ligne créée dans PostgreSQL
 
@@ -98,7 +98,9 @@ La réponse arrive à la fin de l'entraînement, après 35 à 45 secondes :
 {"status":"promoted","run_id":"063ecce8f7ba47f1ac1e645d0b8ceb45","metric_name":"roc_auc","metric_value":0.6690058855619985,"promotion_threshold":0.6502,"promoted":true,"model_version":"2","decision_threshold":0.38}
 ```
 
-Le modèle est promu : sa ROC-AUC (0,669) atteint le seuil de promotion (0,6502). L'API le recharge aussitôt, sans redémarrer : `/health` donne la version 2, une nouvelle prédiction dans l'interface affiche « version 2 », et dans MLflow l'alias `@champion` est passé sur la version 2.
+Le modèle est promu : sa ROC-AUC (0,669) atteint le seuil de promotion (0,6502). L'API le recharge aussitôt, sans redémarrer : `/health` donne la version 2, une nouvelle prédiction dans l'interface affiche « version 2 » dans l'onglet « Le modèle », et dans MLflow l'alias `@champion` est passé sur la version 2.
+
+Le même entraînement peut aussi partir de l'onglet « Entraînement » de l'interface : choisir `default`, taper la clé, puis cliquer sur « Lancer l'entraînement ». Le verdict s'affiche à la fin, et l'onglet « Historique » garde la trace des prédictions et des entraînements de la séance, jusqu'au rechargement de la page.
 
 ## 6. Un entraînement refusé
 

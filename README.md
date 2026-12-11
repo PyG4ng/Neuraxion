@@ -20,7 +20,7 @@ L'interface s'ouvre ensuite sur <http://localhost:8080>. Le premier démarrage p
 
 | Service | Rôle |
 |---|---|
-| `ui` | interface React : formulaire de demande de prêt et résultat. Elle appelle l'API par `/api`. |
+| `ui` | interface React : demande de prêt et décision, avis sur la décision, entraînement et historique de la séance. Elle appelle l'API par `/api`. |
 | `backend` | API FastAPI et pipeline scikit-learn. Au démarrage, il charge les données, crée le schéma de la base et entraîne un premier modèle s'il n'y en a pas encore. |
 | `mlflow` | suivi des runs et Model Registry. Il n'entraîne pas : l'alias `@champion` désigne le modèle servi par l'API. |
 | `postgres` | inférences enregistrées, table d'entraînement et métadonnées de MLflow. |
@@ -31,7 +31,7 @@ Les flux numérotés du schéma :
 - ⓪ initialisation : `git clone`, puis `docker compose up --build`. Le backend charge les données, crée le schéma et entraîne un modèle si aucun `@champion` n'existe ;
 - ① à ④ entraînement : `POST /train`, protégé par une clé, lance le pipeline. Le run est enregistré dans MLflow ; si sa ROC-AUC atteint le seuil de promotion (0,6502), le modèle devient une nouvelle version sous `@champion`, sinon le refus est tracé et le modèle servi ne change pas ;
 - ⑤ et ⑥ inférence : le formulaire appelle `POST /predict`, le modèle `@champion` répond, et l'API enregistre l'entrée, le résultat et la version du modèle dans PostgreSQL ;
-- ⑦ feedback : `POST /feedback` complète une inférence enregistrée. La route existe dans l'API ; sa saisie dans l'interface n'est pas encore en place.
+- ⑦ feedback : `POST /feedback` complète une inférence enregistrée. Dans l'interface, il part de l'onglet « Votre avis », sous la décision.
 
 Le contrat de l'API (routes, erreurs, table `inferences`) est décrit dans [docs/api.md](docs/api.md). Une documentation interactive est servie sur <http://localhost:8000/docs> quand l'application tourne.
 
