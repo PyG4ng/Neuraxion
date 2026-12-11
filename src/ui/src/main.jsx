@@ -10,6 +10,7 @@ import './styles/loan.css'
 import './styles/decision.css'
 import './styles/training.css'
 import './styles/history.css'
+import './styles/compact.css'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

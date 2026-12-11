@@ -1,0 +1,101 @@
+/* Version compacte (écrans E1 à E3 du kit, vérifiés à 1366 × 650) : quand la fenêtre est basse,
+   les mêmes composants avec des marges et des tailles réduites. Ce fichier est chargé en dernier. */
+
+@media (max-height: 720px) {
+  /* E2 : choisir un dossier */
+  .choice {
+    gap: 16px;
+    padding: 12px 0;
+  }
+
+  .choice-hero {
+    gap: 16px 48px;
+  }
+
+  .choice .display-title {
+    font-size: 40px;
+  }
+
+  .choice-scene {
+    flex: 0 1 500px;
+    margin-left: auto;
+  }
+
+  .profile-grid {
+    gap: 20px;
+  }
+
+  .profile-art {
+    height: 92px;
+  }
+
+  /* E3 : le dossier. La barre d'action reste collée en bas, sur son socle. */
+  .file-screen {
+    gap: 10px;
+  }
+
+  .action-dock {
+    margin-top: -10px;
+    padding-top: 10px;
+    background: linear-gradient(rgba(245, 247, 250, 0), var(--nx-fond) 10px);
+  }
+
+  /* E1 : la décision */
+  .decision-screen {
+    gap: 10px;
+    padding: 12px 0;
+  }
+
+  .decision-new {
+    height: var(--nx-hauteur-bouton-petit);
+    padding: 0 14px;
+    font-size: 14px;
+  }
+
+  .decision {
+    padding: 14px 24px;
+  }
+
+  .decision-stamp,
+  .decision-gauge {
+    flex-basis: 230px;
+  }
+
+  .decision-verdict {
+    gap: 10px;
+  }
+
+  .verdict {
+    font-size: 34px;
+  }
+
+  .verdict svg {
+    width: 40px;
+    height: 40px;
+  }
+
+  .verdict-reason {
+    font-size: 15px;
+  }
+
+  .figures dd {
+    font-size: 21px;
+  }
+
+  .decision-tab {
+    position: relative;
+    height: 40px;
+  }
+
+  .decision-panel {
+    padding: 12px 22px 14px;
+  }
+
+  /* Boutons dessinés sous 44 px : la cible garde 44 px. */
+  .decision-new::after,
+  .decision-tab::after {
+    content: '';
+    position: absolute;
+    inset: -4px 0;
+  }
+}
