@@ -50,12 +50,24 @@ test('les trois exemples donnent des réponses différentes : prudent et moyen a
   assert.equal(decision('risque'), 'reject')
 })
 
-test('le mode simulé publie le contrat v1 : la réponse de GET /schema donnée en exemple par docs/api.md', () => {
-  const block = /<!-- exemple: SchemaResponse -->\s*```json\n([\s\S]*?)\n```/.exec(apiDoc)
+// Bloc JSON de l'exemple SchemaResponse. \r? : sous Windows, Git peut extraire docs/api.md avec des
+// fins de ligne CRLF (core.autocrlf=true).
+function schemaExample(doc) {
+  const block = /<!-- exemple: SchemaResponse -->\s*```json\r?\n([\s\S]*?)\r?\n```/.exec(doc)
   assert.ok(block, 'docs/api.md contient un exemple SchemaResponse')
-  assert.deepEqual(mockSchema, JSON.parse(block[1]))
+  return JSON.parse(block[1])
+}
+
+test('le mode simulé publie le contrat v1 : la réponse de GET /schema donnée en exemple par docs/api.md', () => {
+  assert.deepEqual(mockSchema, schemaExample(apiDoc))
   assert.equal(mockSchema.contract_version, 'v1')
   assert.equal(Object.keys(mockSchema.request_schema.properties).length, 15)
+})
+
+test('l’exemple de docs/api.md se lit aussi avec des fins de ligne CRLF (extraction sous Windows)', () => {
+  const crlf = apiDoc.replace(/\r?\n/g, '\r\n')
+  assert.ok(crlf.includes('\r\n'))
+  assert.deepEqual(schemaExample(crlf), schemaExample(apiDoc))
 })
 
 test('les probabilités simulées des trois exemples sont celles du kit de design : 8,8 %, 18,9 % et 70,8 %', () => {
