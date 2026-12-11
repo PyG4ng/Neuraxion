@@ -33,6 +33,8 @@ export function formatPercentPair(probability, threshold) {
   ) {
     digits += 1
   }
+  // Encore pareilles à la précision maximale : les deux s'affichent arrondies, sans rien inventer.
+  // La phrase de la décision et l'écart (marginToThreshold, scale.js) disent de quel côté on est.
   return {
     probability: formatPercent(probability, digits, PROBABILITY_DIGITS),
     threshold: formatPercent(threshold, digits),

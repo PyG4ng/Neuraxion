@@ -142,6 +142,17 @@
   overflow: visible;
 }
 
+/* Écran étroit : le graphique garde une taille lisible et défile de gauche à droite. */
+@media (max-width: 720px) {
+  .session-chart {
+    overflow-x: auto;
+  }
+
+  .session-chart svg {
+    min-width: 820px;
+  }
+}
+
 .chart-grid {
   stroke: var(--line);
   stroke-width: 1;

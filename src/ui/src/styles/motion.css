@@ -45,10 +45,6 @@ body {
   animation: none;
 }
 
-.reveal[data-landed] .verdict-title {
-  animation: none;
-}
-
 .reveal[data-landed] .verdict-title .split-letter {
   animation: letter-pop 0.8s var(--spring) backwards;
   animation-delay: calc(100ms + var(--n) * 38ms);
@@ -62,8 +58,7 @@ body {
 }
 
 /* Le surlignage d'un mot se trace de gauche à droite, après l'arrivée du titre. */
-.screen em,
-.hl {
+.screen em {
   background-repeat: no-repeat;
   background-size: 100% 100%;
   animation: highlight 0.9s var(--ease) 0.55s backwards;

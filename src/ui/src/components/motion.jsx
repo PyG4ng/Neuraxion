@@ -90,9 +90,15 @@ export function Count({ value, active = true, format = String, running = (shown)
   return shown === value ? format(value) : running(shown)
 }
 
+/** Vrai si un effet qui suit le pointeur peut jouer : à la souris, et si les animations sont permises. */
+export function followsPointer(event) {
+  return event.pointerType === 'mouse' && !prefersReducedMotion()
+}
+
 /** Gestionnaires d'un bouton aimanté : il se déplace un peu vers le pointeur qui l'approche. */
 export const magnetic = {
   onPointerMove(event) {
+    if (!followsPointer(event)) return
     const element = event.currentTarget
     const box = element.getBoundingClientRect()
     element.style.setProperty('--tx', `${(event.clientX - box.left - box.width / 2) * 0.28}px`)

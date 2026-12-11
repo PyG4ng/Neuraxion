@@ -33,6 +33,8 @@ const MLFLOW_URL = import.meta.env.VITE_MLFLOW_URL || 'http://localhost:5050'
 
 function pageFromHash() {
   const id = window.location.hash.slice(1)
+  // Les chapitres de la visite ont leur propre ancre (#visite-schema...) : elle reste dans la visite.
+  if (id.startsWith(`${TOUR}-`)) return TOUR
   return PAGES.includes(id) ? id : TABS[0].id
 }
 
@@ -168,8 +170,8 @@ export default function App() {
     setRunning(step.id)
     try {
       if (step.kind === 'health') {
-        await status.refresh()
-        visit(step.id)
+        // L'étape « L'application est prête » n'est cochée que si GET /health le dit.
+        if ((await status.refresh()).state === 'ok') visit(step.id)
       } else if (step.kind === 'predict') {
         openTab('demande')
         await loan.current?.play(step.profile)
@@ -269,7 +271,8 @@ export default function App() {
               next={next}
               running={running}
               health={status.health}
-              fieldCount={schema.status === 'ready' ? schema.fields.length : 0}
+              fieldCount={schema.status === 'ready' ? schema.fields.length : null}
+              schemaStatus={schema.status}
               simulated={SIMULATED}
               onActivate={activate}
               copyMessage={command.message}

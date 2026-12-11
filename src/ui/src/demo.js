@@ -48,7 +48,7 @@ export function demoSteps(profiles) {
       id: `demande-${profile}`,
       kind: 'predict',
       profile,
-      title: `Une demande : dossier ${name}`,
+      title: `Une demande\u00a0: dossier ${name}`,
       say: 'Le dossier s’ouvre déjà rempli, part à POST /predict, et la décision du modèle s’affiche.',
       action: 'Jouer',
     })
@@ -74,10 +74,10 @@ export function demoSteps(profiles) {
       id: `entrainement-${preset}`,
       kind: 'train',
       preset,
-      title: `Un entraînement : préréglage ${preset}`,
+      title: `Un entraînement\u00a0: préréglage ${preset}`,
       say:
         preset === 'faible'
-          ? 'Deux variables seulement : ce préréglage est fait pour montrer un refus. Le modèle en service ne doit pas changer.'
+          ? 'Deux variables seulement\u00a0: ce préréglage est fait pour montrer un refus. Le modèle en service ne doit pas changer.'
           : 'Le nouveau modèle ne remplace celui en service que si sa ROC-AUC atteint le seuil de promotion.',
       action: 'Préparer',
     })
@@ -129,10 +129,10 @@ export function nextStep(steps, progress) {
 
 function predictionResult(entry) {
   const decision = explainDecision(entry.prediction.response)
-  return `${decision.title} : ${decision.probability} pour un seuil de ${decision.threshold}.`
+  return `${decision.title}\u00a0: ${decision.probability} pour un seuil de ${decision.threshold}.`
 }
 
 function trainingResult(entry) {
   const verdict = trainingVerdict(entry.response, entry.before, entry.after)
-  return `${verdict.title} : ${verdict.metric} pour un seuil de promotion de ${verdict.promotionThreshold}.`
+  return `${verdict.title}\u00a0: ${verdict.metric} pour un seuil de promotion de ${verdict.promotionThreshold}.`
 }

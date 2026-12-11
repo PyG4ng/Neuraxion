@@ -113,10 +113,6 @@ h2:focus {
   color: var(--ink-2);
 }
 
-.mono {
-  font-family: var(--font-mono);
-}
-
 .screen-title {
   font-family: var(--font-display);
   font-weight: 800;

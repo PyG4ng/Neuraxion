@@ -221,6 +221,7 @@ function PointDetail({ entry, feedback, onReopen }) {
 
   return (
     <section className="card panel point-detail rise" aria-label="Détail du point choisi" data-good={good}>
+      {!isPrediction && <span className="label">Détail technique</span>}
       <h2 className="point-detail-title">{detail.title}</h2>
       <p>{detail.text}</p>
       {detail.code && (

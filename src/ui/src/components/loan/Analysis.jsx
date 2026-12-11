@@ -32,6 +32,16 @@ export default function Analysis({ phase, origin, payload, fields }) {
     return () => clearInterval(timer)
   }, [sent.length])
 
+  // Tant que le rideau couvre la page, rien derrière lui ne répond au clavier.
+  useEffect(() => {
+    if (phase !== 'in') return undefined
+    const page = document.getElementById('root')
+    page.inert = true
+    return () => {
+      page.inert = false
+    }
+  }, [phase])
+
   const field = sent[index]
   return createPortal(
     <div className="analysis" data-phase={phase} style={{ '--ox': `${origin.x}px`, '--oy': `${origin.y}px` }}>

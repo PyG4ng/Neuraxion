@@ -16,6 +16,9 @@ export class ApiError extends Error {
 }
 
 const UNREACHABLE = "L'API ne répond pas. Vérifiez qu'elle est lancée, puis réessayez."
+// Au-delà, un appel est abandonné et l'API est dite injoignable. POST /train n'a pas de limite :
+// un entraînement dure plusieurs minutes (docs/api.md).
+const TIMEOUT_MS = 30_000
 const DECISIONS = ['approve', 'reject']
 const FEEDBACKS = ['agree', 'disagree']
 // Même règle que l'API (MODEL_VERSION_PATTERN, src/api/schemas.py) : un entier positif en texte.
@@ -74,6 +77,7 @@ export async function fetchHealth() {
  */
 export async function fetchTraining(preset, key) {
   const body = await request('/train', {
+    timeout: null,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-API-Key': key },
     body: JSON.stringify({ preset }),
@@ -150,14 +154,17 @@ export function checkFeedback(body, inferenceId, feedback, comment = null) {
   return body
 }
 
-async function request(path, options = {}) {
+async function request(path, { timeout = TIMEOUT_MS, ...options } = {}) {
+  const signal = timeout === null ? undefined : AbortSignal.timeout(timeout)
   let response
   try {
-    response = await fetch(`/api${path}`, options)
+    response = await fetch(`/api${path}`, signal ? { ...options, signal } : options)
   } catch {
     throw new ApiError({ status: 0, code: 'API_UNREACHABLE', detail: UNREACHABLE })
   }
   const body = await response.json().catch(() => null)
+  // Le délai peut tomber pendant la lecture du corps : l'API n'a pas fini de répondre.
+  if (signal?.aborted) throw new ApiError({ status: 0, code: 'API_UNREACHABLE', detail: UNREACHABLE })
   if (response.ok && body !== null) return body
 
   if (isCommonError(body)) {

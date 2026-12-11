@@ -129,9 +129,9 @@
   opacity: 0;
 }
 
-.reveal[data-landed] .verdict-title {
-  transform-origin: left bottom;
-  animation: pop 0.75s var(--spring) 0.12s backwards;
+/* Un bouton qu'on ne voit pas encore ne se prend pas au clavier. */
+.reveal:not([data-landed]) .verdict-bottom {
+  visibility: hidden;
 }
 
 .reveal[data-landed] :is(.verdict-reason, .simulated-mark) {
@@ -140,13 +140,6 @@
 
 .reveal[data-landed] .verdict-bottom {
   animation: rise 0.6s var(--ease) 0.5s backwards;
-}
-
-@keyframes pop {
-  from {
-    opacity: 0;
-    transform: scale(0.6) translateY(30px);
-  }
 }
 
 /* Jauge */
@@ -296,11 +289,6 @@
   box-shadow: 0 18px 30px -14px rgba(14, 21, 18, 0.7);
 }
 
-.verdict .btn-light {
-  border-color: rgba(14, 21, 18, 0.35);
-  background: transparent;
-  color: var(--ink);
-}
 
 /* Sous la décision */
 .decision-panels {

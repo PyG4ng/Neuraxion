@@ -53,6 +53,7 @@ test('bandeaux de version : 3 puis 4, comme sur l’écran C2', () => {
   ])
   assert.equal(bandLabel('4'), 'Modèle en service\u00a0: version 4')
   assert.equal(bandLabel(null), 'Modèle en service\u00a0: aucun')
+  assert.equal(bandLabel(undefined), 'Modèle en service\u00a0: inconnu')
   assert.deepEqual(versionBands([]), [])
 })
 
@@ -132,11 +133,12 @@ test('version d’un entraînement : celle relue dans GET /health après la rép
   assert.equal(entry(REJECTED, V4, null).version, null)
 })
 
-test('version d’un entraînement : sans relecture de GET /health, celle de l’API si promu, sinon celle d’avant', () => {
+test('version d’un entraînement : sans relecture de GET /health, elle est inconnue, jamais supposée', () => {
   const entry = (response, before) => trainingEntry(9, { preset: 'faible', response, before, after: undefined, finishedAt: at })
-  assert.equal(entry(PROMOTED, V3).version, '4')
-  assert.equal(entry(REJECTED, V4).version, '4')
-  assert.equal(entry(REJECTED, null).version, null)
+  // Une promotion n'est pas toujours servie : la version promue n'est pas donnée pour la version en service.
+  assert.equal(entry(PROMOTED, V3).version, undefined)
+  assert.equal(entry(REJECTED, V4).version, undefined)
+  assert.equal(entry(REJECTED, null).version, undefined)
 })
 
 test('détail d’un entraînement promu mais pas rechargé : la frise le dit aussi', () => {

@@ -111,7 +111,7 @@ export default function Decision({ prediction, fields, onEdit, onNew, feedback, 
           </div>
         </div>
         <Rule
-          label={`Jauge de 0 à 100 % : risque estimé ${decision.probability}, limite acceptée ${decision.threshold}.`}
+          label={`Jauge de 0 à 100\u00a0%\u00a0: risque estimé ${decision.probability}, limite acceptée ${decision.threshold}.`}
           ticks={TICKS}
           threshold={{ at: scalePosition(threshold), label: `Limite ${decision.threshold}` }}
           markerAt={scalePosition(progress * probability)}

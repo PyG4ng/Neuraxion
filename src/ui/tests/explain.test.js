@@ -65,6 +65,10 @@ test('deux valeurs proches ne s’affichent jamais pareil : assez de décimales 
   assert.deepEqual(pair(0.30996, 0.31), ['30,996 %', '31 %'])
   assert.deepEqual(pair(0.30961, 0.30962), ['30,961 %', '30,962 %'])
   assert.deepEqual(pair(0.31, 0.31), ['31,00 %', '31 %'])
+  // Trop proches pour quatre décimales : arrondies telles quelles, jamais déplacées ni hors de 0 à 100 %.
+  assert.deepEqual(pair(0.3099999, 0.31), ['31,00 %', '31 %'])
+  assert.deepEqual(pair(0, 0.0000001), ['0,00 %', '0 %'])
+  assert.deepEqual(pair(1, 0.9999999), ['100,00 %', '100 %'])
 })
 
 test('identifiant ou date absents de la réponse : rien d’inventé', () => {

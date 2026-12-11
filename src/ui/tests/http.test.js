@@ -144,6 +144,28 @@ test('GET /health : l’état est demandé à /api/health, sans corps', async (t
   assert.equal(calls[0].options.method, undefined)
 })
 
+test('un appel sans réponse est abandonné, sauf POST /train qui dure plusieurs minutes', async (t) => {
+  const calls = fakeFetch(t, () => Response.json(PROMOTED))
+  await fetchHealth()
+  await fetchTraining('rapide', 'cle-secrete')
+  assert.ok(calls[0].options.signal instanceof AbortSignal)
+  assert.equal(calls[1].options.signal, undefined)
+  assert.equal(calls[1].options.timeout, undefined)
+})
+
+test('un appel abandonné faute de réponse donne « L’API ne répond pas »', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => {
+    throw new DOMException('The operation timed out.', 'TimeoutError')
+  })
+  await assert.rejects(fetchHealth(), { code: 'API_UNREACHABLE', status: 0 })
+})
+
+test('délai dépassé pendant la lecture du corps d’une 200 : « L’API ne répond pas », pas « Réponse inattendue »', async (t) => {
+  t.mock.method(AbortSignal, 'timeout', () => AbortSignal.abort())
+  t.mock.method(globalThis, 'fetch', async () => new Response('{"status": "ok", "data', { status: 200 }))
+  await assert.rejects(fetchHealth(), { code: 'API_UNREACHABLE', status: 0 })
+})
+
 test('POST /train : le préréglage part en JSON, la clé dans l’en-tête X-API-Key', async (t) => {
   const calls = fakeFetch(t, () => Response.json(PROMOTED))
   assert.deepEqual(await fetchTraining('rapide', 'cle-secrete'), PROMOTED)

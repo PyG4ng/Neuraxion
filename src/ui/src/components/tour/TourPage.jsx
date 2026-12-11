@@ -21,7 +21,8 @@ export const COMMAND_ID = 'visite-commande-psql'
  * @param {import('../../demo.js').DemoStep|null} props.next  première étape pas encore faite
  * @param {string|null} props.running   étape en train de se jouer
  * @param {import('../../health.js').Health} props.health
- * @param {number} props.fieldCount     nombre de variables d'un dossier (GET /schema)
+ * @param {number|null} props.fieldCount  nombre de variables d'un dossier (GET /schema), null s'il n'est pas lu
+ * @param {'loading'|'ready'|'error'} props.schemaStatus  sans GET /schema, la démonstration n'a pas d'étapes
  * @param {boolean} props.simulated     mode simulé : ni base ni MLflow à montrer
  * @param {(step: import('../../demo.js').DemoStep) => void} props.onActivate  joue une étape
  * @param {string} props.copyMessage    message de la dernière copie de la commande
@@ -33,6 +34,7 @@ export default function TourPage({
   running,
   health,
   fieldCount,
+  schemaStatus,
   simulated,
   onActivate,
   copyMessage,
@@ -65,6 +67,12 @@ export default function TourPage({
               <PlayIcon size={16} />
               {done === 0 ? 'Lancer la démonstration' : 'Reprendre la démonstration'}
             </button>
+          ) : schemaStatus !== 'ready' ? (
+            <span className="muted">
+              {schemaStatus === 'loading'
+                ? 'Chargement de la démonstration…'
+                : 'La démonstration n’a pas pu être chargée\u00a0: ouvrez Demande de prêt pour réessayer.'}
+            </span>
           ) : (
             <span className="tour-finished">
               <CheckIcon size={18} />
@@ -88,7 +96,7 @@ export default function TourPage({
             <h3>Une question</h3>
             <p>
               Ce prêt sera-t-il remboursé&nbsp;? Neuraxion estime la probabilité de défaut d’un prêt LendingClub de
-              36&nbsp;mois, à partir des {plural(fieldCount, 'variable')} du dossier.
+              36&nbsp;mois, à partir des {fieldCount === null ? 'variables' : plural(fieldCount, 'variable')} du dossier.
             </p>
           </article>
           <article className="card tour-card">
@@ -117,9 +125,11 @@ export default function TourPage({
 
       <section id="visite-demo" className="tour-section" aria-labelledby="titre-demo">
         <ChapterHead number="3" id="titre-demo" title="La démonstration">
-          <span className="tour-progress">
-            {done} sur {plural(steps.length, 'étape')}
-          </span>
+          {steps.length > 0 && (
+            <span className="tour-progress">
+              {done} sur {plural(steps.length, 'étape')}
+            </span>
+          )}
         </ChapterHead>
         <ol className="tour-steps">
           {steps.map((step, index) => {
@@ -243,7 +253,7 @@ const FLOWS = {
         path: 'apiToUi',
         nodes: ['api', 'ui'],
         code: 'approve / reject',
-        text: 'La décision revient à l’écran : accordé sous le seuil, refusé à partir du seuil.',
+        text: 'La décision revient à l’écran\u00a0: accordé sous le seuil, refusé à partir du seuil.',
       },
     ],
   },

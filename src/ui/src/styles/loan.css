@@ -320,7 +320,7 @@
     transform 0.4s var(--spring);
 }
 
-.file-card:hover .file-card-number {
+.file-card:is(:hover, :focus-visible) .file-card-number {
   background: var(--lime);
   transform: rotate(-8deg) scale(1.08);
 }
@@ -355,11 +355,11 @@
   transition: color 0.3s;
 }
 
-.file-card:hover .file-card-fact {
+.file-card:is(:hover, :focus-visible) .file-card-fact {
   color: var(--on-ink-2);
 }
 
-.file-card:hover .file-card-fact b {
+.file-card:is(:hover, :focus-visible) .file-card-fact b {
   color: var(--on-ink);
 }
 

@@ -22,9 +22,9 @@ import { trainingVerdict } from './training.js'
  * @property {'training'} kind
  * @property {number} id
  * @property {Date} at   heure de la réponse
- * @property {string|null} version  version en service après l'entraînement : celle relue dans
- *   GET /health après la réponse ; si elle n'a pas pu être relue, celle que l'API donne pour un
- *   modèle promu, sinon celle lue avant le lancement (un modèle refusé ne change rien)
+ * @property {string|null|undefined} version  version en service après l'entraînement, relue dans
+ *   GET /health après la réponse : null s'il n'y en a aucune, undefined si elle n'a pas pu être
+ *   relue (une promotion n'est pas toujours servie, voir trainingVerdict)
  * @property {string} preset
  * @property {object} response  réponse 200 de POST /train
  * @property {object|null} before
@@ -48,9 +48,7 @@ export function predictionEntry(id, prediction) {
  * (after vaut undefined si GET /health n'a pas répondu, voir servedModel dans health.js).
  */
 export function trainingEntry(id, { preset, response, before, after, finishedAt }) {
-  let version
-  if (after !== undefined) version = after?.version ?? null
-  else version = response.status === 'promoted' ? response.model_version : (before?.version ?? null)
+  const version = after === undefined ? undefined : (after?.version ?? null)
   return { kind: 'training', id, at: finishedAt, version, preset, response, before, after }
 }
 
@@ -71,6 +69,7 @@ export function versionBands(entries) {
 
 /** Texte d'un bandeau de version. */
 export function bandLabel(version) {
+  if (version === undefined) return 'Modèle en service\u00a0: inconnu'
   return version === null ? 'Modèle en service\u00a0: aucun' : `Modèle en service\u00a0: version ${version}`
 }
 

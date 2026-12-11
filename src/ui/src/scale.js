@@ -40,12 +40,15 @@ export function marginToThreshold(probability, threshold) {
   const gap = Math.abs(threshold - probability) * 100
   let digits = MARGIN_DIGITS
   while (digits < MAX_MARGIN_DIGITS && Number(gap.toFixed(digits)) === 0) digits += 1
+  const side = below ? 'sous la limite' : 'au-dessus de la limite'
+  // Écart trop petit pour s'écrire : il n'est jamais affiché comme nul.
+  if (Number(gap.toFixed(digits)) === 0) return { below, text: `moins de 0,0001${NBSP}point ${side}` }
   const amount = new Intl.NumberFormat('fr-FR', {
     minimumFractionDigits: MARGIN_DIGITS,
     maximumFractionDigits: digits,
   }).format(gap)
   const unit = Number(gap.toFixed(digits)) < 2 ? 'point' : 'points'
-  return { below, text: `${amount}${NBSP}${unit} ${below ? 'sous la limite' : 'au-dessus de la limite'}` }
+  return { below, text: `${amount}${NBSP}${unit} ${side}` }
 }
 
 /** Fin de course douce : la valeur ralentit en approchant de sa place. progress de 0 à 1. */

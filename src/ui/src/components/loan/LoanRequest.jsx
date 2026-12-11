@@ -113,8 +113,13 @@ export default function LoanRequest({
 
   useImperativeHandle(ref, () => ({
     async play(chosen) {
+      // Une demande déjà partie garde son écran : la visite ne la remplace pas.
+      if (sending) return
       openFile(chosen)
+      // Si l'utilisateur touche au dossier pendant la pause, la visite n'envoie rien à sa place.
+      const opened = requests.start()
       await new Promise((resolve) => setTimeout(resolve, DEMO_PAUSE_MS))
+      if (!requests.isCurrent(opened)) return
       const { payload } = validateForm(fields, valuesFromExample(fields, examples[chosen]))
       if (payload !== null) await send(payload, chosen)
     },
@@ -209,6 +214,8 @@ export default function LoanRequest({
 
   function handleSubmit(event) {
     event.preventDefault()
+    // Ctrl + Entrée répété pendant l'envoi : une seule demande part.
+    if (sending) return
     const { payload, errors: found } = validateForm(fields, values)
     setErrors(found)
     if (payload === null) {

@@ -6,7 +6,7 @@ import { formatFieldValue, formatPercent, plural } from '../../format.js'
 import { exampleLabel, layoutFields } from '../../schema.js'
 import { ScreenTitle } from '../common.jsx'
 import { ArrowRight } from '../icons.jsx'
-import { Marquee, SplitText, magnetic } from '../motion.jsx'
+import { Marquee, SplitText, followsPointer, magnetic } from '../motion.jsx'
 
 // Mots du bandeau qui défile sous l'accueil : ce que fait le produit, dans les mots de tout le
 // monde, sans aucune mesure.
@@ -22,6 +22,7 @@ const BAND = [
 // La carte penche vers le pointeur, et un reflet le suit (voir .file-card dans loan.css).
 const tilt = {
   onPointerMove(event) {
+    if (!followsPointer(event)) return
     const card = event.currentTarget
     const box = card.getBoundingClientRect()
     const x = (event.clientX - box.left) / box.width
@@ -41,6 +42,7 @@ const tilt = {
 // La jauge de l'accueil suit le pointeur sur toute la largeur du bandeau.
 const parallax = {
   onPointerMove(event) {
+    if (!followsPointer(event)) return
     const hero = event.currentTarget
     const box = hero.getBoundingClientRect()
     hero.style.setProperty('--px', ((event.clientX - box.left) / box.width - 0.5).toFixed(3))
@@ -181,7 +183,7 @@ function HeroGauge({ health, fieldCount }) {
       <dl className="hero-chips">
         <div className="hero-chip" data-place="top">
           <dt>Service</dt>
-          <dd>{model ? 'Prêt à répondre' : health.state === 'checking' ? 'Vérification…' : 'Indisponible'}</dd>
+          <dd>{health.state === 'ok' ? 'Prêt à répondre' : health.state === 'checking' ? 'Vérification…' : 'Indisponible'}</dd>
         </div>
         {model && (
           <div className="hero-chip" data-place="right">

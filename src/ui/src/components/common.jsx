@@ -54,7 +54,7 @@ export function useCopy() {
   let message = ''
   if (result?.ok) message = 'Copié dans le presse-papiers.'
   if (result && !result.ok) {
-    message = 'Copie refusée par le navigateur : le texte est sélectionné, copiez-le au clavier.'
+    message = 'Copie refusée par le navigateur\u00a0: le texte est sélectionné, copiez-le au clavier.'
   }
   return { copied: result?.ok ? result.key : null, message, copy }
 }

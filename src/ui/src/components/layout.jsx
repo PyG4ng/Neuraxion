@@ -129,6 +129,8 @@ export function StatusLight({ health, checkedAt, checking, onRefresh }) {
         type="button"
         className="status-light"
         data-state={health.state}
+        // Le mot de l'état disparaît sur un écran étroit : le nom du bouton le garde.
+        aria-label={`État du système\u00a0: ${HEALTH_LABELS[health.state]}`}
         aria-expanded={open}
         aria-controls={popoverId}
         onClick={() => setOpen((value) => !value)}
@@ -136,10 +138,7 @@ export function StatusLight({ health, checkedAt, checking, onRefresh }) {
         <span className="status-dot">
           <StatusIcon state={health.state} size={12} />
         </span>
-        <span>
-          <span className="visually-hidden">État du système : </span>
-          {HEALTH_LABELS[health.state]}
-        </span>
+        <span>{HEALTH_LABELS[health.state]}</span>
         <Chevron open={open} size={14} />
       </button>
       <section id={popoverId} className="card status-popover" aria-labelledby={titleId} hidden={!open}>
@@ -153,7 +152,7 @@ export function StatusLight({ health, checkedAt, checking, onRefresh }) {
               <span>{row.text}</span>
             </li>
           ))}
-          {threshold && <li className="status-threshold">Seuil de décision&nbsp;: {threshold}</li>}
+          {threshold && <li className="status-threshold">Limite de risque acceptée&nbsp;: {threshold}</li>}
         </ul>
         <div className="status-foot">
           <span className="field-hint" aria-live="polite">
@@ -231,7 +230,7 @@ export function SimulatedRibbon() {
  */
 export function Footer({ contractVersion }) {
   const parts = [
-    contractVersion ? `Contrat de données : version ${contractVersion}` : null,
+    contractVersion ? `Contrat de données\u00a0: version ${contractVersion}` : null,
     'Données publiques de LendingClub, prêts de 36 mois accordés de juin 2007 à décembre 2015',
     'Projet étudiant, pas un service bancaire',
   ].filter(Boolean)

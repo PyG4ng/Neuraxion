@@ -56,7 +56,7 @@ test('les étapes suivent docs/demo.md : état, Moyen, Risqué, base, MLflow, de
       'historique',
     ],
   )
-  assert.equal(steps[1].title, 'Une demande : dossier Moyen')
+  assert.equal(steps[1].title, 'Une demande\u00a0: dossier Moyen')
   assert.equal(steps[2].profile, 'risque')
   assert.equal(steps[5].preset, 'default')
 })
@@ -90,7 +90,7 @@ test('une étape de prédiction n’est cochée que par sa réponse, et montre c
   const progress = demoProgress(steps, history, new Set(['etat']))
   assert.deepEqual(progress['demande-moyen'], {
     done: true,
-    result: `Prêt accordé : 9,10${NBSP}% pour un seuil de 38${NBSP}%.`,
+    result: `Prêt accordé\u00a0: 9,10${NBSP}% pour un seuil de 38${NBSP}%.`,
   })
   assert.equal(progress['demande-risque'].done, false)
   assert.equal(nextStep(steps, progress).id, 'demande-risque')
@@ -101,7 +101,7 @@ test('un dossier rejoué montre sa dernière réponse', () => {
   const history = [predictionEntry(1, 'risque', 0.2, 0.38), predictionEntry(2, 'risque', 0.606, 0.38)]
   assert.equal(
     demoProgress(steps, history, new Set())['demande-risque'].result,
-    `Prêt refusé : 60,60${NBSP}% pour un seuil de 38${NBSP}%.`,
+    `Prêt refusé\u00a0: 60,60${NBSP}% pour un seuil de 38${NBSP}%.`,
   )
 })
 
@@ -109,8 +109,8 @@ test('un entraînement est coché par son verdict, promu ou refusé', () => {
   const steps = demoSteps(['moyen', 'risque'])
   const history = [trainingEntry(1, 'default', 'promoted', 0.669), trainingEntry(2, 'faible', 'rejected', 0.587)]
   const progress = demoProgress(steps, history, new Set())
-  assert.equal(progress['entrainement-default'].result, 'Modèle promu : 0,6690 pour un seuil de promotion de 0,6502.')
-  assert.equal(progress['entrainement-faible'].result, 'Modèle refusé : 0,5870 pour un seuil de promotion de 0,6502.')
+  assert.equal(progress['entrainement-default'].result, 'Modèle promu\u00a0: 0,6690 pour un seuil de promotion de 0,6502.')
+  assert.equal(progress['entrainement-faible'].result, 'Modèle refusé\u00a0: 0,5870 pour un seuil de promotion de 0,6502.')
 })
 
 test('les étapes montrées hors de l’interface sont cochées quand elles ont été jouées', () => {

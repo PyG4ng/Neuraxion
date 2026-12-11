@@ -49,6 +49,9 @@ test('au seuil exactement, la demande est du côté du refus', () => {
 test('un écart minuscule ne s’écrit jamais « 0 point »', () => {
   assert.equal(marginToThreshold(0.3096, 0.31).text, `0,04${NBSP}point sous la limite`)
   assert.equal(marginToThreshold(0.31001, 0.31).text, `0,001${NBSP}point au-dessus de la limite`)
+  // Trop petit pour quatre décimales : ni « 0,00 point », ni « exactement à la limite ».
+  assert.deepEqual(marginToThreshold(0.3099999, 0.31), { below: true, text: `moins de 0,0001${NBSP}point sous la limite` })
+  assert.equal(marginToThreshold(0.3100001, 0.31).text, `moins de 0,0001${NBSP}point au-dessus de la limite`)
 })
 
 test('la course ralentit en approchant de l’arrivée et reste entre 0 et 1', () => {

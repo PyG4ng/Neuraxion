@@ -398,6 +398,11 @@
   color: var(--accent);
 }
 
+/* Sur le fond vert pâle de l'étape en cours, le vert du code n'est plus assez lisible. */
+.schema-stage[data-active] .schema-stage-text code {
+  color: var(--ink);
+}
+
 .schema-stage[data-active] button {
   background: var(--accent-soft);
   transform: translateX(6px);

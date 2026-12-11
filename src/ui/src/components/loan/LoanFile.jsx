@@ -11,7 +11,7 @@ import { ArrowLeft, ArrowRight, Chevron, WarningIcon } from '../icons.jsx'
 import { magnetic } from '../motion.jsx'
 import { ChoiceGroup, Field } from './fields.jsx'
 
-export const OPTIONAL_FIELDS_ID = 'champs-facultatifs'
+const OPTIONAL_FIELDS_ID = 'champs-facultatifs'
 
 // Périmètre de l'anneau d'avancement (rayon 52).
 const RING = 2 * Math.PI * 52

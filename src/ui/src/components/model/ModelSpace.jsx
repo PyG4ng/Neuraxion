@@ -54,6 +54,11 @@ export default function ModelSpace({ ref, health, checking, onRefreshHealth, onT
     onMood(phase === 'waiting' ? 'training' : phase === 'result' ? verdict : 'idle')
   }, [phase, verdict])
 
+  // La clé ne reste pas dans un champ caché : elle est effacée quand on quitte l'espace Modèle.
+  useEffect(() => {
+    if (!active) setTrainingKey('')
+  }, [active])
+
   useImperativeHandle(ref, () => ({
     prepare(chosen) {
       // Un entraînement en cours garde son écran : le préréglage servira au suivant.
@@ -380,7 +385,7 @@ function TrainingResult({ response, before, after, onAgain, onVerdict, focus }) 
           </div>
         </div>
         <Rule
-          label={`Jauge de 0,5 à 1 : ${verdict.metricLabel} ${verdict.metric}, seuil de promotion ${verdict.promotionThreshold}.`}
+          label={`Jauge de 0,5 à 1\u00a0: ${verdict.metricLabel} ${verdict.metric}, seuil de promotion ${verdict.promotionThreshold}.`}
           ticks={AUC_TICKS}
           threshold={{
             at: scalePosition(response.promotion_threshold, AUC_MIN, AUC_MAX),
