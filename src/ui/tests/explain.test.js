@@ -33,13 +33,15 @@ test('prêt accordé : la phrase du kit de design, avec la probabilité et le se
 })
 
 test('prêt refusé : probabilité au-dessus du seuil, ou égale au seuil', () => {
-  const above = explainDecision({ ...RESPONSE, default_probability: 0.708, decision: 'reject', decision_threshold: 0.31 })
+  const above = explainDecision({
+    ...RESPONSE,
+    default_probability: 0.708,
+    decision: 'reject',
+    decision_threshold: 0.31,
+  })
   assert.equal(above.approved, false)
   assert.equal(above.title, 'Prêt refusé')
-  assert.equal(
-    plain(above.reason),
-    'La probabilité de défaut, 70,8 %, atteint ou dépasse le seuil de décision, 31 %.',
-  )
+  assert.equal(plain(above.reason), 'La probabilité de défaut, 70,8 %, atteint ou dépasse le seuil de décision, 31 %.')
 
   const equal = explainDecision({ ...RESPONSE, default_probability: 0.38, decision: 'reject' })
   assert.equal(plain(equal.reason), 'La probabilité de défaut, 38 %, atteint ou dépasse le seuil de décision, 38 %.')

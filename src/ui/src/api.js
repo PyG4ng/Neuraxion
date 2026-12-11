@@ -1,6 +1,14 @@
 // Appels à l'API, ou au mode simulé quand l'interface est lancée par npm run dev:mock.
 // Les appels HTTP eux-mêmes sont dans http.js.
-import { checkFeedback, checkTraining, fetchFeedback, fetchHealth, fetchPrediction, fetchSchema, fetchTraining } from './http.js'
+import {
+  checkFeedback,
+  checkTraining,
+  fetchFeedback,
+  fetchHealth,
+  fetchPrediction,
+  fetchSchema,
+  fetchTraining,
+} from './http.js'
 
 export { ApiError } from './http.js'
 

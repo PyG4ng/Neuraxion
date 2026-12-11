@@ -49,7 +49,15 @@ export default function Gauge({ probability, threshold, probabilityText, thresho
         100&#160;%
       </text>
       <g className={animate ? 'gauge-needle' : undefined} style={{ '--needle-from': `${g.startAngle}deg` }}>
-        <line x1="160" y1="160" x2={g.needle.x} y2={g.needle.y} stroke={COLORS.ink} strokeWidth="5" strokeLinecap="round" />
+        <line
+          x1="160"
+          y1="160"
+          x2={g.needle.x}
+          y2={g.needle.y}
+          stroke={COLORS.ink}
+          strokeWidth="5"
+          strokeLinecap="round"
+        />
         <circle
           cx={g.dot.x}
           cy={g.dot.y}

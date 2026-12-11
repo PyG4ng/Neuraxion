@@ -10,7 +10,14 @@ function MarkGlyph({ approved, color }) {
     <>
       <circle cx="146" cy="160" r="11" fill="none" stroke={color} strokeWidth="3" />
       {approved ? (
-        <path d="M140.5 160.5l4 4 7.5-8.5" fill="none" stroke={color} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+        <path
+          d="M140.5 160.5l4 4 7.5-8.5"
+          fill="none"
+          stroke={color}
+          strokeWidth="3"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
       ) : (
         <path d="M141 155l10 10M151 155l-10 10" stroke={color} strokeWidth="3" strokeLinecap="round" />
       )}
@@ -73,9 +80,27 @@ export default function Stamp({ approved, person, fileName, animate = true }) {
       </g>
       <g transform="rotate(-10 200 160)">
         <g className={animate ? 'stamp-mark' : undefined}>
-          <rect x="128" y="136" width="146" height="48" rx="8" fill="#FFFFFF" fillOpacity="0.6" stroke={color} strokeWidth="4" />
+          <rect
+            x="128"
+            y="136"
+            width="146"
+            height="48"
+            rx="8"
+            fill="#FFFFFF"
+            fillOpacity="0.6"
+            stroke={color}
+            strokeWidth="4"
+          />
           <MarkGlyph approved={approved} color={color} />
-          <text x="163" y="167.5" fontFamily={DRAWING_FONT} fontWeight="800" fontSize="20" letterSpacing="2" fill={color}>
+          <text
+            x="163"
+            y="167.5"
+            fontFamily={DRAWING_FONT}
+            fontWeight="800"
+            fontSize="20"
+            letterSpacing="2"
+            fill={color}
+          >
             {word}
           </text>
         </g>
@@ -111,7 +136,17 @@ export function SmallStamp({ approved, fileName }) {
         <rect x="44" y="70" width="52" height="4" rx="2" />
       </g>
       <g transform="rotate(-10 80 58)">
-        <rect x="38" y="44" width="84" height="28" rx="5" fill="#FFFFFF" fillOpacity="0.7" stroke={color} strokeWidth="3" />
+        <rect
+          x="38"
+          y="44"
+          width="84"
+          height="28"
+          rx="5"
+          fill="#FFFFFF"
+          fillOpacity="0.7"
+          stroke={color}
+          strokeWidth="3"
+        />
         <text
           x="80"
           y="63"
