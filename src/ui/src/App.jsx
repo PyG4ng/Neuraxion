@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { SIMULATED, getSchema } from './api.js'
 import { explainError } from './explain.js'
+import { predictionEntry, trainingEntry } from './history.js'
 import { errorMessage } from './messages.js'
 import closedSvg from './drawings/guichet-ferme.svg?raw'
 import ErrorPanel from './components/ErrorPanel.jsx'
 import { parseFields } from './schema.js'
 import Footer from './components/layout/Footer.jsx'
 import Header from './components/layout/Header.jsx'
+import HistoryTab from './components/history/HistoryTab.jsx'
 import LoanRequest from './components/loan/LoanRequest.jsx'
 import TrainingTab from './components/training/TrainingTab.jsx'
 import StatusBanner from './components/status/StatusBanner.jsx'
@@ -19,6 +21,7 @@ import useHealth from './useHealth.js'
 const TABS = [
   { id: 'demande', label: 'Demande de prêt' },
   { id: 'entrainement', label: 'Entraînement' },
+  { id: 'historique', label: 'Historique' },
 ]
 
 function tabFromHash() {
@@ -33,6 +36,13 @@ export default function App() {
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [schema, setSchema] = useState({ status: 'loading' })
   const status = useHealth()
+  // Historique de la séance : prédictions et entraînements, dans l'ordre d'arrivée.
+  const [history, setHistory] = useState([])
+  const lastEntryId = useRef(0)
+  // Avis enregistrés, par identifiant d'inférence : l'écran de décision et la frise les montrent.
+  const [feedbacks, setFeedbacks] = useState({})
+  // Décision à réafficher dans l'onglet Demande de prêt, demandée depuis la frise.
+  const [reopen, setReopen] = useState(null)
 
   useEffect(() => {
     const onHashChange = () => setTab(tabFromHash())
@@ -71,6 +81,19 @@ export default function App() {
     window.location.hash = 'entrainement'
   }
 
+  function addToHistory(makeEntry) {
+    lastEntryId.current += 1
+    const entry = makeEntry(lastEntryId.current)
+    setHistory((previous) => [...previous, entry])
+  }
+
+  function reopenDecision(prediction) {
+    setReopen({ prediction })
+    // L'onglet change dans le même rendu : le titre de la décision peut prendre le focus.
+    setTab('demande')
+    window.location.hash = 'demande'
+  }
+
   return (
     <div className="app">
       <Header
@@ -101,10 +124,27 @@ export default function App() {
             onRetry={reloadSchema}
             onServiceError={status.refresh}
             onOpenTraining={openTraining}
+            onPrediction={(prediction) => addToHistory((id) => predictionEntry(id, prediction))}
+            feedbacks={feedbacks}
+            onFeedback={(inferenceId, value) => setFeedbacks((previous) => ({ ...previous, [inferenceId]: value }))}
+            reopen={reopen}
           />
         </div>
         <div hidden={tab !== 'entrainement'}>
-          <TrainingTab health={status.health} onRefreshHealth={status.refresh} />
+          <TrainingTab
+            health={status.health}
+            onRefreshHealth={status.refresh}
+            onTrained={(run) => addToHistory((id) => trainingEntry(id, run))}
+          />
+        </div>
+        <div hidden={tab !== 'historique'}>
+          <HistoryTab
+            active={tab === 'historique'}
+            entries={history}
+            feedbacks={feedbacks}
+            onClear={() => setHistory([])}
+            onReopen={reopenDecision}
+          />
         </div>
       </main>
       <Footer contractVersion={schema.contractVersion} />
@@ -112,7 +152,7 @@ export default function App() {
   )
 }
 
-function LoanTab({ schema, onRetry, onServiceError, onOpenTraining }) {
+function LoanTab({ schema, onRetry, ...requestProps }) {
   if (schema.status === 'loading') {
     return (
       <div className="screen">
@@ -121,7 +161,7 @@ function LoanTab({ schema, onRetry, onServiceError, onOpenTraining }) {
     )
   }
   if (schema.status === 'error') return <SchemaError error={schema.error} onRetry={onRetry} />
-  return <LoanRequest schema={schema} onServiceError={onServiceError} onOpenTraining={onOpenTraining} />
+  return <LoanRequest schema={schema} {...requestProps} />
 }
 
 // GET /schema a échoué : sans schéma, pas de formulaire. Le message est celui de l'API ou de

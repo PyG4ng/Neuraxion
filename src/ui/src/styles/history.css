@@ -1,0 +1,252 @@
+/* Onglet Historique (C1, C2) : frise de la séance et détail du point choisi. */
+
+.history-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.history-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px;
+}
+
+.history-title {
+  font-size: 34px;
+}
+
+.history-clear {
+  margin-left: auto;
+}
+
+/* C1 : frise vide */
+.history-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+  color: var(--nx-texte-2);
+}
+
+.history-empty-drawing {
+  width: 620px;
+  max-width: 100%;
+}
+
+/* C2 : la frise. --points vient de Timeline.jsx. */
+.timeline {
+  --gap: 12px;
+  padding: 18px 24px 22px;
+}
+
+.timeline-scroll {
+  --column: minmax(0, 1fr);
+}
+
+/* Au-delà de huit points : colonnes de largeur fixe et défilement de côté. */
+.timeline-scroll[data-scrolls='true'] {
+  --column: 150px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+}
+
+.timeline-bands,
+.timeline-points {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  grid-template-columns: repeat(var(--points), var(--column));
+  gap: 0 var(--gap);
+}
+
+.timeline-band {
+  min-width: 0;
+  padding: 6px 12px;
+  border-left: 3px solid var(--nx-primaire-2);
+  border-radius: 6px;
+  background: var(--nx-surface-douce);
+  font-size: var(--nx-t-petit);
+  font-weight: 600;
+  white-space: nowrap;
+  /* clip et pas hidden : le bandeau ne devient pas une zone de défilement, le texte peut coller. */
+  overflow: clip;
+  text-overflow: ellipsis;
+}
+
+/* Quand la frise défile, le texte du bandeau reste à l'écran tant que le bandeau y est. */
+.timeline-band-text {
+  position: sticky;
+  left: 12px;
+}
+
+/* Le bandeau le plus récent, celui de la version en service à la fin de la séance. */
+.timeline-band[data-last='true'] {
+  border-left-color: var(--nx-primaire);
+  background: var(--nx-teinte-1);
+}
+
+.timeline-track {
+  position: relative;
+  width: max-content;
+  min-width: 100%;
+  margin-top: 14px;
+}
+
+/* La ligne va du centre du premier point au centre du dernier. */
+.timeline-line {
+  --half: calc((100% - (var(--points) - 1) * var(--gap)) / (2 * var(--points)));
+  position: absolute;
+  left: var(--half);
+  right: var(--half);
+  top: 53px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--nx-trait-fort);
+}
+
+.timeline-point {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.timeline-time {
+  position: relative;
+  z-index: 1;
+  font-size: var(--nx-t-aide);
+  color: var(--nx-texte-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline-button {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 6px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+
+.timeline-button:hover {
+  background: var(--nx-surface-douce);
+}
+
+.timeline-button[aria-pressed='true'] {
+  background: var(--nx-teinte-1);
+  box-shadow: inset 0 0 0 2px var(--nx-primaire);
+}
+
+.timeline-button svg {
+  flex: none;
+}
+
+.timeline-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-width: 100%;
+  font-size: var(--nx-t-label);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.timeline-text b {
+  font-weight: 700;
+}
+
+.timeline-text i {
+  font-size: var(--nx-t-aide);
+  color: var(--nx-texte-2);
+}
+
+/* Détail du point choisi : le bord du haut prend la couleur du verdict, écrit aussi dans le titre. */
+.point-detail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px 28px;
+  padding: 20px 24px;
+  border-top: 3px solid var(--nx-trait);
+}
+
+.point-detail[data-verdict='approved'],
+.point-detail[data-verdict='promoted'] {
+  border-top-color: var(--nx-accord);
+}
+
+.point-detail[data-verdict='rejected'] {
+  border-top-color: var(--nx-refus);
+}
+
+.point-detail[data-verdict='model-rejected'] {
+  border-top-color: var(--nx-neutre);
+}
+
+.small-stamp {
+  display: block;
+  flex: none;
+  width: 160px;
+  height: 96px;
+}
+
+.point-detail-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 160px;
+  height: 96px;
+  border-radius: 10px;
+  background: var(--nx-surface-douce);
+}
+
+.point-detail-text {
+  flex: 1 1 520px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--nx-t-bouton);
+}
+
+.point-detail-title {
+  font-size: var(--nx-t-sous-titre);
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.point-detail-code {
+  font-size: var(--nx-t-petit);
+  overflow-wrap: anywhere;
+}
+
+.point-detail-code code {
+  font-family: var(--nx-police-code);
+}
+
+.point-detail-code-label,
+.point-detail-feedback {
+  color: var(--nx-texte-2);
+}
+
+.point-detail-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}

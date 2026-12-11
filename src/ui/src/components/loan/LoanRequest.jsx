@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { predict } from '../../api.js'
 import { explainError } from '../../explain.js'
 import { formatTime } from '../../format.js'
@@ -22,8 +22,20 @@ const SERVICE_ERRORS = new Set(['API_UNREACHABLE', 'MODEL_UNAVAILABLE', 'DATABAS
  * @param {object} props.schema
  * @param {() => void} props.onServiceError  relit l'état du système (voyant)
  * @param {() => void} props.onOpenTraining
+ * @param {(prediction: object) => void} props.onPrediction  décision reçue, pour l'historique
+ * @param {Record<string, 'agree'|'disagree'>} props.feedbacks  avis, par identifiant d'inférence
+ * @param {(inferenceId: string, feedback: 'agree'|'disagree') => void} props.onFeedback
+ * @param {{prediction: object}|null} props.reopen  décision à réafficher, demandée depuis la frise
  */
-export default function LoanRequest({ schema, onServiceError, onOpenTraining }) {
+export default function LoanRequest({
+  schema,
+  onServiceError,
+  onOpenTraining,
+  onPrediction,
+  feedbacks,
+  onFeedback,
+  reopen,
+}) {
   const { fields, examples } = schema
   // Écran affiché : choice (choisir un dossier), file (le dossier), decision (la décision),
   // error (aucune décision renvoyée).
@@ -38,17 +50,36 @@ export default function LoanRequest({ schema, onServiceError, onOpenTraining }) 
   const [sending, setSending] = useState(false)
   // Décision affichée à l'écran 3 (voir Prediction dans Decision.jsx).
   const [prediction, setPrediction] = useState(null)
-  // Avis enregistrés, par identifiant d'inférence.
-  const [feedbacks, setFeedbacks] = useState({})
   // Envoi sans décision : {error, details, payload, profile, sentAt}.
   const [failure, setFailure] = useState(null)
   // Champ à atteindre après l'affichage (premier champ en erreur), une fois les facultatifs dépliés.
   const [focusRequest, setFocusRequest] = useState(null)
   const [requests] = useState(createRequestTracker)
+  // Change à chaque décision rouverte : l'écran 3 repart de zéro, onglets fermés et titre au focus.
+  const [reopenCount, setReopenCount] = useState(0)
 
   useEffect(() => {
     if (focusRequest) document.getElementById(fieldId(focusRequest.name))?.focus()
   }, [focusRequest])
+
+  // Décision rouverte depuis la frise : elle revient à l'écran 3 avec son dossier, pour que
+  // « Modifier le dossier » montre les valeurs qui l'ont produite.
+  // Une demande déjà là au montage de l'onglet (formulaire rechargé) a déjà été traitée.
+  const handledReopen = useRef(reopen)
+  useEffect(() => {
+    if (!reopen || reopen === handledReopen.current) return
+    handledReopen.current = reopen
+    const { prediction: reopened } = reopen
+    setPrediction(reopened)
+    setProfile(reopened.profile)
+    setValues(valuesFromExample(fields, reopened.payload))
+    setErrors({})
+    setOptionalOpen(false)
+    forgetPendingRequest()
+    setReopenCount((count) => count + 1)
+    show('decision')
+    // Seulement quand une nouvelle demande arrive de la frise.
+  }, [reopen])
 
   const fieldNamed = (name) => fields.find((field) => field.name === name)
 
@@ -137,7 +168,9 @@ export default function LoanRequest({ schema, onServiceError, onOpenTraining }) 
     if (!requests.isCurrent(request)) return
     setSending(false)
     if (response) {
-      setPrediction({ response, payload, profile: sentProfile, sentAt })
+      const received = { response, payload, profile: sentProfile, sentAt }
+      setPrediction(received)
+      onPrediction(received)
       show('decision')
       return
     }
@@ -163,12 +196,13 @@ export default function LoanRequest({ schema, onServiceError, onOpenTraining }) 
   if (screen === 'decision') {
     return (
       <Decision
+        key={reopenCount}
         prediction={prediction}
         fields={fields}
         onEdit={backToFile}
         onNew={backToChoice}
         feedback={feedbacks[prediction.response.inference_id]}
-        onFeedback={(inferenceId, value) => setFeedbacks((previous) => ({ ...previous, [inferenceId]: value }))}
+        onFeedback={onFeedback}
         focus={moved}
       />
     )

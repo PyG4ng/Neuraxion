@@ -1,9 +1,9 @@
 // Bouton Copier, avec une coche tant que la copie vient de réussir (voir useCopy.js).
 import { CheckIcon, CopyIcon } from '../icons.jsx'
 
-export default function CopyButton({ label, copied, onClick }) {
+export default function CopyButton({ label, copied, onClick, className = 'btn btn-sm' }) {
   return (
-    <button type="button" className="btn btn-sm" onClick={onClick}>
+    <button type="button" className={className} onClick={onClick}>
       {copied ? <CheckIcon /> : <CopyIcon />}
       {label}
     </button>
