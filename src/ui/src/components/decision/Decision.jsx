@@ -1,30 +1,28 @@
-// Écran 3 de la demande de prêt (A5) : la décision de POST /predict. Le tampon, le verdict, les
-// deux chiffres et la jauge en grand ; dessous, trois onglets fermés au départ.
-// Le verdict vient de l'API, jamais recalculé : explainDecision ne fait que l'écrire.
-import { useEffect, useId, useState } from 'react'
+// Écran 3 de la demande de prêt : la décision de POST /predict. Sur un grand panneau sombre, la
+// probabilité monte le long de la jauge jusqu'à sa place, face au seuil. Quand elle s'arrête, la
+// couleur du verdict envahit le panneau depuis ce point et le verdict s'affiche : des confettis
+// pour un accord, une secousse pour un refus. Dessous : le modèle, la ligne en base, l'avis, puis
+// le dossier envoyé. Le verdict vient de l'API, jamais recalculé : explainDecision ne fait que
+// l'écrire.
+import { useEffect, useRef, useState } from 'react'
 import { SIMULATED } from '../../api.js'
-import { explainDecision } from '../../explain.js'
-import { formatTime } from '../../format.js'
+import { PROBABILITY_DIGITS, explainDecision } from '../../explain.js'
+import { formatPercent, formatTime } from '../../format.js'
+import { marginToThreshold, scalePosition, scaleTicks } from '../../scale.js'
 import { exampleLabel } from '../../schema.js'
-import Gauge from '../Gauge.jsx'
-import { personOf } from '../Person.jsx'
-import Stamp from '../Stamp.jsx'
-import { ArrowLeft, Chevron, VerdictIcon } from '../icons.jsx'
-import ScreenTitle from '../loan/ScreenTitle.jsx'
-import { SimulatedPill } from '../status/Simulated.jsx'
-import FeedbackPanel from './FeedbackPanel.jsx'
-import FilePanel from './FilePanel.jsx'
-import ModelPanel from './ModelPanel.jsx'
+import { burst } from '../../scene/burst.js'
+import { prefersReducedMotion, pulseField } from '../../scene/RiskField.jsx'
+import { ScreenTitle, SimulatedMark } from '../common.jsx'
+import { ArrowLeft, ArrowRight } from '../icons.jsx'
+import { SplitText, magnetic } from '../motion.jsx'
+import Rule, { useReveal } from '../Rule.jsx'
+import { FeedbackPanel, FilePanel, ModelPanel } from './panels.jsx'
 
-// Décisions déjà animées : le tampon et l'aiguille ne bougent qu'à la première arrivée sur une
-// décision, pas quand on y revient.
-const animated = new WeakSet()
+// Décisions déjà révélées : la probabilité ne court le long de la jauge qu'à la première
+// arrivée sur une décision, pas quand on y revient depuis le suivi.
+const revealed = new WeakSet()
 
-const TABS = [
-  { id: 'dossier', label: 'Le dossier' },
-  { id: 'modele', label: 'Le modèle' },
-  { id: 'avis', label: 'Votre avis' },
-]
+const TICKS = scaleTicks(0, 1, 10).map((tick) => ({ at: tick.at, label: formatPercent(tick.value, 0) }))
 
 /**
  * @typedef {object} Prediction  une décision reçue, avec ce qu'il faut pour la réafficher
@@ -42,110 +40,118 @@ const TABS = [
  * @param {() => void} props.onNew    retour au choix d'un dossier
  * @param {'agree'|'disagree'|undefined} props.feedback  avis déjà enregistré pour cette décision
  * @param {(inferenceId: string, feedback: 'agree'|'disagree') => void} props.onFeedback
+ * @param {(verdict: 'approve'|'reject') => void} props.onVerdict  le verdict vient d'être révélé
  * @param {boolean} props.focus
  */
-export default function Decision({ prediction, fields, onEdit, onNew, feedback, onFeedback, focus }) {
+export default function Decision({ prediction, fields, onEdit, onNew, feedback, onFeedback, onVerdict, focus }) {
   const { response, payload, profile, sentAt } = prediction
   const decision = explainDecision(response)
-  const [animate] = useState(() => !animated.has(prediction))
-  const [openTab, setOpenTab] = useState(null)
-  const baseId = useId()
+  const [animate] = useState(() => !revealed.has(prediction) && !prefersReducedMotion())
+  const { progress, landed } = useReveal(animate)
+  const marker = useRef(null)
 
   useEffect(() => {
-    animated.add(prediction)
+    revealed.add(prediction)
   }, [prediction])
 
+  useEffect(() => {
+    if (!landed) return
+    onVerdict(decision.approved ? 'approve' : 'reject')
+    if (animate && marker.current) {
+      const box = marker.current.getBoundingClientRect()
+      const x = box.left + box.width / 2
+      const y = box.top + box.height / 2
+      pulseField(x, y)
+      if (decision.approved) burst(x, y)
+    }
+    // Une seule fois, quand la probabilité s'arrête.
+  }, [landed])
+
+  const probability = response.default_probability
+  const threshold = response.decision_threshold
+  const margin = marginToThreshold(probability, threshold)
   const name = profile === null ? null : exampleLabel(profile)
-  const fileName = name ? `le dossier ${name}` : 'le nouveau dossier'
-  const panelId = (tab) => `${baseId}-${tab}`
+  // Pendant la course, le chiffre suit le repère ; à l'arrivée, c'est le texte exact de la décision.
+  const shownProbability = landed
+    ? decision.probability
+    : formatPercent(progress * probability, PROBABILITY_DIGITS, PROBABILITY_DIGITS)
 
   return (
-    <div className="screen decision-screen">
-      <div className="decision-topline">
+    <div className="screen decision-screen reveal" data-landed={landed || undefined} data-approved={decision.approved}>
+      <div className="decision-topline rise">
         <button type="button" className="back-link" onClick={onEdit}>
-          <ArrowLeft />
+          <ArrowLeft size={16} />
           Modifier le dossier
         </button>
         <span className="decision-sent">
           {name ? `Dossier ${name}` : 'Nouveau dossier'}, demande envoyée à {formatTime(sentAt)}
         </span>
-        <button type="button" className="btn decision-new" onClick={onNew}>
-          Nouvelle demande
-        </button>
       </div>
 
-      <section className="card decision" aria-label="Décision" data-approved={decision.approved}>
-        <div className="decision-stamp">
-          <Stamp approved={decision.approved} person={personOf(profile)} fileName={fileName} animate={animate} />
-        </div>
-        <div className="decision-verdict">
-          <div className="verdict-line">
-            <ScreenTitle className="verdict" focus={focus}>
-              <VerdictIcon kind={decision.approved ? 'approved' : 'rejected'} size={50} />
-              {decision.title}
-            </ScreenTitle>
-            {SIMULATED && <SimulatedPill />}
+      <section
+        className="verdict rise"
+        aria-label="Décision"
+        data-animated={animate || undefined}
+        // La couleur du verdict part de la place de la probabilité sur la jauge.
+        style={{ '--i': 1, '--fx': `${6 + 0.88 * scalePosition(probability)}%` }}
+      >
+        <div className="verdict-top">
+          <div className="verdict-figure">
+            <span className="label">Risque estimé de non-remboursement</span>
+            <span className="verdict-number" aria-hidden={!landed || undefined}>
+              {shownProbability}
+            </span>
           </div>
-          <p className="verdict-reason">{decision.reason}</p>
-          <dl className="figures">
+          <div className="verdict-text">
+            <ScreenTitle className="verdict-title" focus={focus}>
+              <SplitText text={decision.title} />
+            </ScreenTitle>
+            <p className="verdict-reason">{decision.reason}</p>
+            {SIMULATED && <SimulatedMark />}
+          </div>
+        </div>
+        <Rule
+          label={`Jauge de 0 à 100 % : risque estimé ${decision.probability}, limite acceptée ${decision.threshold}.`}
+          ticks={TICKS}
+          threshold={{ at: scalePosition(threshold), label: `Limite ${decision.threshold}` }}
+          markerAt={scalePosition(progress * probability)}
+          good="low"
+          outcome={landed ? decision.approved : null}
+          lowLabel="Accordé sous la limite"
+          highLabel="Refusé à partir de la limite"
+          markerRef={marker}
+        />
+        <div className="verdict-bottom">
+          <dl className="verdict-facts">
             <div>
-              <dt>Probabilité de défaut</dt>
+              <dt className="label">Risque estimé</dt>
               <dd>{decision.probability}</dd>
             </div>
             <div>
-              <dt>Seuil de décision</dt>
+              <dt className="label">Limite acceptée</dt>
               <dd>{decision.threshold}</dd>
             </div>
+            <div>
+              <dt className="label">Écart</dt>
+              <dd>{margin.text}</dd>
+            </div>
           </dl>
-        </div>
-        <div className="decision-gauge">
-          <Gauge
-            probability={response.default_probability}
-            threshold={response.decision_threshold}
-            probabilityText={decision.probability}
-            thresholdText={decision.threshold}
-            approved={decision.approved}
-            animate={animate}
-          />
+          <button type="button" className="btn btn-lg verdict-next magnetic" onClick={onNew} {...magnetic}>
+            Nouvelle demande
+            <ArrowRight />
+          </button>
         </div>
       </section>
 
-      <div className="decision-tabs">
-        {TABS.map((tab) => {
-          const open = openTab === tab.id
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              className="decision-tab"
-              aria-expanded={open}
-              aria-controls={open ? panelId(tab.id) : undefined}
-              onClick={() => setOpenTab(open ? null : tab.id)}
-            >
-              {tab.label}
-              <Chevron open={open} />
-            </button>
-          )
-        })}
-        {openTab === null && (
-          <span className="decision-tabs-hint">Fermés au départ&nbsp;: un clic ouvre le détail juste ici.</span>
-        )}
-      </div>
-
-      {openTab === 'dossier' && (
-        <FilePanel id={panelId('dossier')} fields={fields} payload={payload} profile={profile} />
-      )}
-      {openTab === 'modele' && (
-        <ModelPanel id={panelId('modele')} response={response} thresholdText={decision.threshold} />
-      )}
-      {openTab === 'avis' && (
+      <div className="decision-panels">
         <FeedbackPanel
-          id={panelId('avis')}
           inferenceId={decision.inferenceId}
           saved={feedback}
           onSaved={(value) => onFeedback(decision.inferenceId, value)}
         />
-      )}
+        <ModelPanel response={response} thresholdText={decision.threshold} />
+      </div>
+      <FilePanel fields={fields} payload={payload} profile={profile} />
     </div>
   )
 }

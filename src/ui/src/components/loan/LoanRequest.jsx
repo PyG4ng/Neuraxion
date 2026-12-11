@@ -1,40 +1,51 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { predict } from '../../api.js'
 import { explainError } from '../../explain.js'
 import { formatTime } from '../../format.js'
 import { createRequestTracker } from '../../requests.js'
 import { exampleLabel, fieldId, layoutFields } from '../../schema.js'
 import { checkField, emptyValues, validateForm, valuesFromExample } from '../../validation.js'
+import { prefersReducedMotion } from '../../scene/RiskField.jsx'
 import Decision from '../decision/Decision.jsx'
+import Analysis, { ANALYSIS_MS, ANALYSIS_OUT_MS } from './Analysis.jsx'
 import LoanFile from './LoanFile.jsx'
-import ProfileChoice from './ProfileChoice.jsx'
+import Opening from './Opening.jsx'
 import RequestError from './RequestError.jsx'
 
 // Erreurs qui disent quelque chose de l'état du système : le voyant est relu aussitôt.
 const SERVICE_ERRORS = new Set(['API_UNREACHABLE', 'MODEL_UNAVAILABLE', 'DATABASE_UNAVAILABLE'])
+// Pendant la démonstration, le dossier reste affiché ce temps-là avant de partir.
+const DEMO_PAUSE_MS = 1400
 
-// Onglet Demande de prêt : choisir un dossier (écran 1), le vérifier (écran 2), puis la décision
+// Partie Demande de prêt : choisir un dossier (écran 1), le vérifier (écran 2), puis la décision
 // de POST /predict (écran 3), ou l'erreur qui l'a empêchée. Le formulaire est construit à partir
 // de GET /schema.
 // Rien n'est gardé dans le navigateur : ni stockage local, ni cookie, ni saisie automatique.
 /**
  * @param {object} props
+ * @param {import('react').Ref<{play: (profile: string) => Promise<void>}>} props.ref
+ *   play : ouvre un dossier d'exemple puis l'envoie, pour la visite guidée
  * @param {object} props.schema
+ * @param {import('../../health.js').Health} props.health
  * @param {() => void} props.onServiceError  relit l'état du système (voyant)
- * @param {() => void} props.onOpenTraining
+ * @param {() => void} props.onOpenModel
  * @param {(prediction: object) => void} props.onPrediction  décision reçue, pour l'historique
  * @param {Record<string, 'agree'|'disagree'>} props.feedbacks  avis, par identifiant d'inférence
  * @param {(inferenceId: string, feedback: 'agree'|'disagree') => void} props.onFeedback
- * @param {{prediction: object}|null} props.reopen  décision à réafficher, demandée depuis la frise
+ * @param {{prediction: object}|null} props.reopen  décision à réafficher, demandée depuis le suivi
+ * @param {(mood: 'idle'|'approve'|'reject') => void} props.onMood  ambiance du fond animé
  */
 export default function LoanRequest({
+  ref,
   schema,
+  health,
   onServiceError,
-  onOpenTraining,
+  onOpenModel,
   onPrediction,
   feedbacks,
   onFeedback,
   reopen,
+  onMood,
 }) {
   const { fields, examples } = schema
   // Écran affiché : choice (choisir un dossier), file (le dossier), decision (la décision),
@@ -50,36 +61,51 @@ export default function LoanRequest({
   const [sending, setSending] = useState(false)
   // Décision affichée à l'écran 3 (voir Prediction dans Decision.jsx).
   const [prediction, setPrediction] = useState(null)
+  // Verdict déjà révélé de la décision affichée : le fond animé prend sa couleur.
+  const [verdict, setVerdict] = useState('idle')
   // Envoi sans décision : {error, details, payload, profile, sentAt}.
   const [failure, setFailure] = useState(null)
   // Champ à atteindre après l'affichage (premier champ en erreur), une fois les facultatifs dépliés.
   const [focusRequest, setFocusRequest] = useState(null)
   const [requests] = useState(createRequestTracker)
-  // Change à chaque décision rouverte : l'écran 3 repart de zéro, onglets fermés et titre au focus.
-  const [reopenCount, setReopenCount] = useState(0)
+  // Change à chaque décision affichée : l'écran 3 repart de zéro, titre au focus.
+  const [decisionCount, setDecisionCount] = useState(0)
+  // Rideau « Analyse du dossier » pendant l'envoi : {phase, origin, payload}, null sans rideau.
+  const [analysis, setAnalysis] = useState(null)
 
   useEffect(() => {
     if (focusRequest) document.getElementById(fieldId(focusRequest.name))?.focus()
   }, [focusRequest])
 
-  // Décision rouverte depuis la frise : elle revient à l'écran 3 avec son dossier, pour que
+  useEffect(() => {
+    onMood(screen === 'decision' ? verdict : 'idle')
+  }, [screen, verdict])
+
+  // Décision rouverte depuis l'historique : elle revient à l'écran 3 avec son dossier, pour que
   // « Modifier le dossier » montre les valeurs qui l'ont produite.
-  // Une demande déjà là au montage de l'onglet (formulaire rechargé) a déjà été traitée.
+  // Une demande déjà là au montage de la partie (formulaire rechargé) a déjà été traitée.
   const handledReopen = useRef(reopen)
   useEffect(() => {
     if (!reopen || reopen === handledReopen.current) return
     handledReopen.current = reopen
     const { prediction: reopened } = reopen
-    setPrediction(reopened)
     setProfile(reopened.profile)
     setValues(valuesFromExample(fields, reopened.payload))
     setErrors({})
     setOptionalOpen(false)
     forgetPendingRequest()
-    setReopenCount((count) => count + 1)
-    show('decision')
-    // Seulement quand une nouvelle demande arrive de la frise.
+    showDecision(reopened)
+    // Seulement quand une nouvelle demande arrive de l'historique.
   }, [reopen])
+
+  useImperativeHandle(ref, () => ({
+    async play(chosen) {
+      openFile(chosen)
+      await new Promise((resolve) => setTimeout(resolve, DEMO_PAUSE_MS))
+      const { payload } = validateForm(fields, valuesFromExample(fields, examples[chosen]))
+      if (payload !== null) await send(payload, chosen)
+    },
+  }))
 
   const fieldNamed = (name) => fields.find((field) => field.name === name)
 
@@ -87,6 +113,14 @@ export default function LoanRequest({
   function show(next, focusTitle = true) {
     setScreen(next)
     setMoved(focusTitle)
+    window.scrollTo({ top: 0 })
+  }
+
+  function showDecision(shown) {
+    setPrediction(shown)
+    setVerdict('idle')
+    setDecisionCount((count) => count + 1)
+    show('decision')
   }
 
   function updateValue(name, text) {
@@ -100,6 +134,7 @@ export default function LoanRequest({
     // Une demande encore en cours ne correspond plus à la saisie : sa réponse sera ignorée.
     requests.invalidate()
     setSending(false)
+    setAnalysis(null)
   }
 
   function checkOnLeave(name) {
@@ -157,6 +192,10 @@ export default function LoanRequest({
     const request = requests.start()
     const sentAt = new Date()
     setSending(true)
+    // Le rideau part du bouton d'envoi. Sans animations, la décision s'affiche dès la réponse.
+    const curtain = !prefersReducedMotion()
+    if (curtain) setAnalysis({ phase: 'in', origin: sendOrigin(), payload })
+    const started = performance.now()
     let response = null
     let error = null
     try {
@@ -164,24 +203,30 @@ export default function LoanRequest({
     } catch (caught) {
       error = caught
     }
+    const remaining = ANALYSIS_MS - (performance.now() - started)
+    if (curtain && remaining > 0) await new Promise((resolve) => setTimeout(resolve, remaining))
     // La saisie a changé pendant l'envoi : cette réponse ne la concerne plus.
     if (!requests.isCurrent(request)) return
     setSending(false)
+    if (curtain) {
+      // Le rideau se lève sur l'écran suivant, puis disparaît (sauf si un nouvel envoi l'a repris).
+      setAnalysis((shown) => shown && { ...shown, phase: 'out' })
+      setTimeout(() => setAnalysis((shown) => (shown?.phase === 'out' ? null : shown)), ANALYSIS_OUT_MS)
+    }
     if (response) {
       const received = { response, payload, profile: sentProfile, sentAt }
-      setPrediction(received)
       onPrediction(received)
-      show('decision')
+      showDecision(received)
       return
     }
     if (SERVICE_ERRORS.has(error?.code)) onServiceError()
     const explanation = explainError(error, { fields })
     // Champs du formulaire refusés par l'API (422) : leur message s'affiche sous la saisie, comme
-    // ceux du contrôle local (A4).
+    // ceux du contrôle local.
     const refused = explanation.fieldErrors
     if (Object.keys(refused).length > 0) {
       setErrors((previous) => ({ ...previous, ...refused }))
-      if (screen !== 'file') show('file', false)
+      show('file', false)
       focusFirstError(refused)
       return
     }
@@ -189,26 +234,39 @@ export default function LoanRequest({
     show('error')
   }
 
-  if (screen === 'choice') {
-    return <ProfileChoice examples={examples} fieldCount={fields.length} onOpen={openFile} focus={moved} />
+  return (
+    <>
+      {renderScreen()}
+      {analysis && <Analysis {...analysis} fields={fields} />}
+    </>
+  )
+
+  function renderScreen() {
+    if (screen === 'choice') {
+      return <Opening examples={examples} fields={fields} health={health} onOpen={openFile} focus={moved} />
+    }
+    if (screen === 'decision') return renderDecision()
+    if (screen === 'error') return renderError()
+    return renderFile()
   }
 
-  if (screen === 'decision') {
+  function renderDecision() {
     return (
       <Decision
-        key={reopenCount}
+        key={decisionCount}
         prediction={prediction}
         fields={fields}
         onEdit={backToFile}
         onNew={backToChoice}
         feedback={feedbacks[prediction.response.inference_id]}
         onFeedback={onFeedback}
+        onVerdict={setVerdict}
         focus={moved}
       />
     )
   }
 
-  if (screen === 'error') {
+  function renderError() {
     return (
       <RequestError
         error={failure.error}
@@ -219,29 +277,39 @@ export default function LoanRequest({
         onRetry={() => send(failure.payload, failure.profile)}
         onEdit={backToFile}
         onNew={backToChoice}
-        onOpenTraining={onOpenTraining}
+        onOpenModel={onOpenModel}
         focus={moved}
       />
     )
   }
 
-  return (
-    <LoanFile
-      fields={fields}
-      profile={profile}
-      values={values}
-      errors={errors}
-      sending={sending}
-      optionalOpen={optionalOpen}
-      onToggleOptional={setOptionalOpen}
-      onChange={updateValue}
-      onBlur={checkOnLeave}
-      onSubmit={handleSubmit}
-      onClear={clearForm}
-      onBack={backToChoice}
-      focus={moved}
-    />
-  )
+  function renderFile() {
+    return (
+      <LoanFile
+        fields={fields}
+        profile={profile}
+        values={values}
+        errors={errors}
+        sending={sending}
+        optionalOpen={optionalOpen}
+        onToggleOptional={setOptionalOpen}
+        onChange={updateValue}
+        onBlur={checkOnLeave}
+        onSubmit={handleSubmit}
+        onClear={clearForm}
+        onBack={backToChoice}
+        focus={moved}
+      />
+    )
+  }
+}
+
+// Centre du bouton d'envoi affiché, ou de la fenêtre s'il n'y en a pas.
+function sendOrigin() {
+  const button = document.querySelector('.file-screen button[type="submit"], .error-panel .btn-primary')
+  const box = button?.getBoundingClientRect()
+  if (!box || box.width === 0) return { x: window.innerWidth / 2, y: window.innerHeight / 2 }
+  return { x: box.left + box.width / 2, y: box.top + box.height / 2 }
 }
 
 function withError(errors, name, error) {

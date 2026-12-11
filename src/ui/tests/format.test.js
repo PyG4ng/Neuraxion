@@ -15,7 +15,7 @@ import {
   readDate,
   unitFor,
 } from '../src/format.js'
-import { tileIconName, valueLabel } from '../src/labels.js'
+import { valueLabel } from '../src/labels.js'
 import { parseFields } from '../src/schema.js'
 
 const schema = JSON.parse(readFileSync(new URL('../src/mock/schema.json', import.meta.url), 'utf8'))
@@ -94,27 +94,22 @@ test('« 1 champ », « 7 champs »', () => {
   assert.equal(plural(0, 'facultatif'), '0 facultatifs')
 })
 
-test('chaque valeur permise du contrat v1 a son libellé français et son icône de tuile', () => {
+test('chaque valeur permise du contrat v1 a son libellé français', () => {
   for (const name of ['purpose', 'home_ownership']) {
     for (const option of field(name).options) {
       assert.notEqual(valueLabel(name, option), option, `${name} ${option}`)
-      assert.equal(tileIconName(name, option), `${name === 'purpose' ? 'objet' : 'logement'}-${option}`)
-      const icon = new URL(`../src/drawings/tiles/${tileIconName(name, option)}.svg`, import.meta.url)
-      assert.ok(readFileSync(icon, 'utf8').startsWith('<svg'), `${icon} est un dessin SVG`)
     }
   }
   assert.equal(valueLabel('purpose', 'debt_consolidation'), 'Regroupement de dettes')
   assert.equal(valueLabel('home_ownership', 'RENT'), 'Locataire')
 })
 
-test('une valeur ou une variable inconnue garde son code et reçoit l’icône neutre', () => {
+test('une valeur ou une variable inconnue garde son code', () => {
   assert.equal(valueLabel('purpose', 'crypto'), 'crypto')
   assert.equal(valueLabel('grade', 'A'), 'A')
   assert.equal(valueLabel('purpose', 'toString'), 'toString')
   assert.equal(valueLabel('constructor', 'name'), 'name')
-  assert.equal(tileIconName('purpose', 'crypto'), null)
-  assert.equal(tileIconName('grade', 'A'), null)
-  assert.equal(tileIconName('purpose', '__proto__'), null)
+  assert.equal(valueLabel('purpose', '__proto__'), '__proto__')
 })
 
 test('pourcentages : sans zéro inutile, avec la même espace insécable partout', () => {
@@ -122,4 +117,14 @@ test('pourcentages : sans zéro inutile, avec la même espace insécable partout
   assert.equal(formatPercent(0.0883), '8,83\u00a0%')
   assert.equal(formatPercent(0.18854, 1), '18,9\u00a0%')
   assert.equal(formatPercent(1), '100\u00a0%')
+})
+
+test('pourcentages à décimales imposées : les zéros restent, 18,9 % s’écrit « 18,90 % »', () => {
+  assert.equal(formatPercent(0.189, 2, 2), '18,90\u00a0%')
+  assert.equal(formatPercent(0.31, 2, 2), '31,00\u00a0%')
+  assert.equal(formatPercent(0.18854, 2, 2), '18,85\u00a0%')
+  // Jamais plus de décimales imposées que de décimales permises.
+  assert.equal(formatPercent(0.189, 1, 2), '18,9\u00a0%')
+  // Le format sans zéro imposé n’est pas remplacé par l’autre.
+  assert.equal(formatPercent(0.31, 2), '31\u00a0%')
 })

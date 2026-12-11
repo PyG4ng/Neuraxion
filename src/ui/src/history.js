@@ -1,4 +1,4 @@
-// Historique de la séance (onglet Historique) : les prédictions et les entraînements, dans l'ordre,
+// Suivi de la séance (partie Suivi) : les prédictions et les entraînements, dans l'ordre,
 // et la version du modèle en service à chaque moment. Gardé seulement dans l'état de la page :
 // rien dans le stockage du navigateur, tout disparaît au rechargement.
 //
@@ -7,9 +7,6 @@ import { explainDecision } from './explain.js'
 import { formatMetric, readDate } from './format.js'
 import { exampleLabel } from './schema.js'
 import { trainingVerdict } from './training.js'
-
-/** Au-delà de ce nombre de points, la frise défile de côté. */
-export const VISIBLE_POINTS = 8
 
 const FEEDBACK_WORDS = { agree: 'd’accord', disagree: 'pas d’accord' }
 
@@ -109,7 +106,7 @@ export function pointDetail(entry, time, feedback) {
       approved: decision.approved,
       title: `${fileTitle(profile)} · ${decision.title} · ${time}`,
       text:
-        `Probabilité de défaut ${decision.probability}, pour un seuil de décision de ${decision.threshold}. ` +
+        `Risque estimé ${decision.probability}, pour une limite acceptée de ${decision.threshold}. ` +
         `Modèle ${response.model_name}, version ${response.model_version}.`,
       code: decision.inferenceId,
       codeLabel: null,

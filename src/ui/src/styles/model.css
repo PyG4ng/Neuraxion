@@ -1,0 +1,320 @@
+/* Espace Modèle : la fiche du modèle en service, le choix d'un préréglage, l'attente. Le verdict
+   d'un entraînement reprend le panneau de decision.css. */
+
+.model-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+/* Fiche du modèle : un panneau sombre, les chiffres en grand. */
+.model-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+  padding: clamp(26px, 3.6vw, 44px);
+  overflow: hidden;
+  border-radius: clamp(28px, 3.2vw, 40px);
+  background: var(--ink);
+  color: var(--on-ink);
+  box-shadow: var(--shadow-lift);
+}
+
+/* Deux anneaux qui débordent du coin, pour le décor. */
+.model-card::before,
+.model-card::after {
+  content: '';
+  position: absolute;
+  top: -150px;
+  right: -110px;
+  width: 420px;
+  height: 420px;
+  border: 30px solid rgba(255, 255, 255, 0.05);
+  border-top-color: var(--accent-bright);
+  border-radius: 50%;
+  animation: spin 22s linear infinite;
+  pointer-events: none;
+}
+
+.model-card::after {
+  top: -80px;
+  right: -40px;
+  width: 280px;
+  height: 280px;
+  border-width: 24px;
+  border-top-color: var(--lime);
+  animation-duration: 14s;
+  animation-direction: reverse;
+}
+
+.model-card-facts {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 18px clamp(28px, 5vw, 72px);
+}
+
+.model-card-facts dt {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--on-ink-2);
+}
+
+.model-card-name dd {
+  font-family: var(--font-display);
+  font-size: clamp(30px, 3.6vw, 46px);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+}
+
+.model-card-big {
+  font-family: var(--font-display);
+  font-size: clamp(54px, 7vw, 92px);
+  font-weight: 800;
+  line-height: 0.95;
+  letter-spacing: -0.05em;
+  color: var(--lime);
+  font-variant-numeric: tabular-nums;
+}
+
+.model-card-missing {
+  position: relative;
+  z-index: 1;
+  font-family: var(--font-display);
+  font-size: clamp(30px, 3.6vw, 46px);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+}
+
+.model-card-foot {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 24px;
+}
+
+.model-card-rows {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.model-card-rows li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px 7px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.model-card-rows li[data-state='ok'] svg {
+  color: var(--accent-bright);
+}
+
+.model-card-rows li:not([data-state='ok']) svg {
+  color: #ffd27a;
+}
+
+/* Choix du préréglage */
+.training-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.training-choice .lead {
+  margin-top: 6px;
+  font-size: 16.5px;
+}
+
+.preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+}
+
+.preset-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 24px;
+  border: 2px solid transparent;
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  transition:
+    border-color 0.2s,
+    transform 0.3s var(--spring),
+    background 0.25s,
+    color 0.25s;
+}
+
+.preset-card:hover {
+  transform: translateY(-4px);
+}
+
+.preset-card input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.preset-card:has(input:checked) {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.preset-card:has(input:focus-visible) {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* Rond en haut à droite : coché quand le préréglage est choisi. */
+.preset-check {
+  position: absolute;
+  top: 22px;
+  right: 22px;
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--line-strong);
+  border-radius: 50%;
+  transition:
+    background 0.2s,
+    border-color 0.2s,
+    transform 0.35s var(--spring);
+}
+
+.preset-card:has(input:checked) .preset-check {
+  border-color: var(--lime);
+  background: var(--lime);
+  box-shadow: inset 0 0 0 5px var(--ink);
+  transform: scale(1.12);
+}
+
+.preset-name {
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+}
+
+.preset-text {
+  font-size: 15px;
+  color: var(--ink-2);
+}
+
+.preset-card:has(input:checked) .preset-text {
+  color: var(--on-ink-2);
+}
+
+.training-launch {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 20px;
+  padding: 26px;
+}
+
+.training-launch .btn {
+  margin-top: 28px;
+}
+
+/* Attente */
+.training-wait {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: clamp(24px, 5vw, 64px);
+  padding: clamp(28px, 4vw, 54px);
+  border-radius: clamp(28px, 3.2vw, 40px);
+  background: var(--ink);
+  color: var(--on-ink);
+  box-shadow: var(--shadow-lift);
+}
+
+.training-wait .label {
+  color: var(--lime);
+}
+
+/* Trois anneaux qui tournent à des vitesses différentes. */
+.orbit {
+  position: relative;
+  flex: none;
+  width: 190px;
+  height: 190px;
+}
+
+.orbit span {
+  position: absolute;
+  inset: 0;
+  border: 14px solid rgba(255, 255, 255, 0.08);
+  border-top-color: var(--accent-bright);
+  border-radius: 50%;
+  animation: spin 1.5s cubic-bezier(0.5, 0.1, 0.5, 0.9) infinite;
+}
+
+.orbit span:nth-child(2) {
+  inset: 30px;
+  border-top-color: var(--lime);
+  animation-duration: 2.3s;
+  animation-direction: reverse;
+}
+
+.orbit span:nth-child(3) {
+  inset: 60px;
+  border-top-color: #fff;
+  animation-duration: 3.1s;
+}
+
+.training-wait-text {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.training-timer {
+  font-family: var(--font-display);
+  font-size: clamp(64px, 9vw, 128px);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.05em;
+  font-variant-numeric: tabular-nums;
+}
+
+.training-wait-note {
+  color: var(--on-ink-2);
+  font-size: 15px;
+}
+
+/* Verdict */
+.training-result {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+@media (max-width: 720px) {
+  .training-launch {
+    grid-template-columns: 1fr;
+  }
+
+  .training-launch .btn {
+    margin-top: 0;
+  }
+}

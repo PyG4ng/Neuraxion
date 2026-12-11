@@ -1,11 +1,9 @@
-// Écran 3 quand l'API n'a pas renvoyé de décision (A9, A10) : aucune décision n'est affichée,
-// le dossier est gardé. Aucun modèle validé (503 MODEL_UNAVAILABLE) a son propre dessin et un
-// bouton vers l'onglet Entraînement ; les autres erreurs (API injoignable, base indisponible,
-// erreur interne...) partagent le même écran, chacune avec son message.
-import closedSvg from '../../drawings/guichet-ferme.svg?raw'
-import noAdvisorSvg from '../../drawings/guichet-sans-conseiller.svg?raw'
+// Écran 3 quand l'API n'a pas renvoyé de décision : aucune décision n'est affichée, le dossier
+// est gardé. Aucun modèle validé (503 MODEL_UNAVAILABLE) propose d'aller à l'espace Modèle ;
+// les autres erreurs (API injoignable, base indisponible, erreur interne...) partagent le même
+// écran, chacune avec son message.
 import { errorMessage } from '../../messages.js'
-import ErrorPanel from '../ErrorPanel.jsx'
+import { ErrorPanel } from '../common.jsx'
 import { ArrowLeft } from '../icons.jsx'
 
 /**
@@ -18,7 +16,7 @@ import { ArrowLeft } from '../icons.jsx'
  * @param {() => void} props.onRetry
  * @param {() => void} props.onEdit
  * @param {() => void} props.onNew
- * @param {() => void} props.onOpenTraining
+ * @param {() => void} props.onOpenModel
  * @param {boolean} props.focus
  */
 export default function RequestError({
@@ -30,7 +28,7 @@ export default function RequestError({
   onRetry,
   onEdit,
   onNew,
-  onOpenTraining,
+  onOpenModel,
   focus,
 }) {
   const noModel = error?.code === 'MODEL_UNAVAILABLE'
@@ -47,39 +45,27 @@ export default function RequestError({
   )
   return (
     <div className="screen decision-screen">
-      <div className="decision-topline">
+      <div className="decision-topline rise">
         <button type="button" className="back-link" onClick={onEdit}>
-          <ArrowLeft />
+          <ArrowLeft size={16} />
           Modifier le dossier
         </button>
         <span className="decision-sent">
           {fileName}, demande envoyée à {sentTime}
         </span>
-        <button type="button" className="btn decision-new" onClick={onNew}>
+        <button type="button" className="btn btn-sm" onClick={onNew}>
           Nouvelle demande
         </button>
       </div>
       {noModel ? (
-        <ErrorPanel
-          drawing={noAdvisorSvg}
-          title="Aucun modèle n’est en service"
-          message={errorMessage(error)}
-          tone="warning"
-          focus={focus}
-        >
-          <button type="button" className="btn btn-primary" onClick={onOpenTraining}>
-            Aller à l’onglet Entraînement
+        <ErrorPanel title="Aucun modèle n’est en service" message={errorMessage(error)} tone="warning" focus={focus}>
+          <button type="button" className="btn btn-primary" onClick={onOpenModel}>
+            Ouvrir l’espace Modèle
           </button>
           {retry}
         </ErrorPanel>
       ) : (
-        <ErrorPanel
-          drawing={closedSvg}
-          title="La demande n’a pas pu aboutir"
-          message={errorMessage(error)}
-          details={details}
-          focus={focus}
-        >
+        <ErrorPanel title="La demande n’a pas pu aboutir" message={errorMessage(error)} details={details} focus={focus}>
           {retry}
           <button type="button" className="btn" onClick={onEdit}>
             Modifier le dossier

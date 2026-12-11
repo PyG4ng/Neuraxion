@@ -1,51 +1,71 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { SIMULATED, getSchema } from './api.js'
+import { PSQL_COMMAND, demoProgress, demoSteps, nextStep } from './demo.js'
 import { explainError } from './explain.js'
 import { predictionEntry, trainingEntry } from './history.js'
 import { errorMessage } from './messages.js'
-import closedSvg from './drawings/guichet-ferme.svg?raw'
-import ErrorPanel from './components/ErrorPanel.jsx'
 import { parseFields } from './schema.js'
-import Footer from './components/layout/Footer.jsx'
-import Header from './components/layout/Header.jsx'
+import { ErrorPanel, useCopy } from './components/common.jsx'
 import HistoryTab from './components/history/HistoryTab.jsx'
+import { Footer, Header, SimulatedRibbon, StatusBanner, StatusLight, TourLink } from './components/layout.jsx'
 import LoanRequest from './components/loan/LoanRequest.jsx'
-import TrainingTab from './components/training/TrainingTab.jsx'
-import StatusBanner from './components/status/StatusBanner.jsx'
-import StatusLight from './components/status/StatusLight.jsx'
-import { SimulatedRibbon } from './components/status/Simulated.jsx'
+import { CursorAura, ScrollProgress, useClickRings } from './components/motion.jsx'
+import ModelSpace from './components/model/ModelSpace.jsx'
+import PresenterBar from './components/tour/PresenterBar.jsx'
+import TourPage, { COMMAND_ID } from './components/tour/TourPage.jsx'
+import RiskField, { prefersReducedMotion } from './scene/RiskField.jsx'
 import useHealth from './useHealth.js'
 
-// Onglets de la barre. L'adresse de la page en garde la trace (#demande...) : un rechargement ou le
-// bouton Précédent du navigateur retrouve l'onglet.
+// Parties du produit, dans la barre. La visite guidée est une page à part, hors de cette liste.
+// L'adresse de la page en garde la trace (#demande...) : un rechargement ou le bouton Précédent
+// du navigateur retrouve la partie affichée.
 const TABS = [
   { id: 'demande', label: 'Demande de prêt' },
-  { id: 'entrainement', label: 'Entraînement' },
-  { id: 'historique', label: 'Historique' },
+  { id: 'suivi', label: 'Suivi' },
+  { id: 'modele', label: 'Modèle' },
 ]
+const TOUR = 'visite'
+const PAGES = [...TABS.map((tab) => tab.id), TOUR]
 
-function tabFromHash() {
+// Adresse de MLflow vue du navigateur : celle de Docker Compose (README), sauf réglage contraire.
+const MLFLOW_URL = import.meta.env.VITE_MLFLOW_URL || 'http://localhost:5050'
+
+function pageFromHash() {
   const id = window.location.hash.slice(1)
-  return TABS.some((tab) => tab.id === id) ? id : TABS[0].id
+  return PAGES.includes(id) ? id : TABS[0].id
 }
 
-// L'interface : une barre avec les onglets, la partie choisie, et le pied de page.
-// Rien n'est gardé dans le navigateur : ni stockage local, ni cookie, ni saisie automatique.
+// L'interface : le fond animé, la barre avec les parties du produit, la partie choisie, le pied
+// de page, et la barre de présentation pendant la visite guidée.
+// Rien n'est gardé dans le navigateur : ni stockage local, ni cookie, ni saisie automatique. Le
+// déroulé de la visite guidée repart donc de zéro au rechargement.
 export default function App() {
-  const [tab, setTab] = useState(tabFromHash)
+  const [tab, setTab] = useState(pageFromHash)
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [schema, setSchema] = useState({ status: 'loading' })
   const status = useHealth()
-  // Historique de la séance : prédictions et entraînements, dans l'ordre d'arrivée.
+  // Suivi de la séance : prédictions et entraînements, dans l'ordre d'arrivée.
   const [history, setHistory] = useState([])
   const lastEntryId = useRef(0)
-  // Avis enregistrés, par identifiant d'inférence : l'écran de décision et la frise les montrent.
+  // Avis enregistrés, par identifiant d'inférence : l'écran de décision et le suivi les montrent.
   const [feedbacks, setFeedbacks] = useState({})
-  // Décision à réafficher dans l'onglet Demande de prêt, demandée depuis la frise.
+  // Décision à réafficher dans la partie Demande de prêt, demandée depuis le suivi.
   const [reopen, setReopen] = useState(null)
+  // Ambiance du fond animé demandée par chaque partie : celle de la partie affichée est montrée.
+  const [moods, setMoods] = useState({ demande: 'idle', modele: 'idle' })
+  // Visite guidée : en cours (la barre de présentation suit), étape qui se joue, étapes montrées
+  // hors de l'interface.
+  const [presenting, setPresenting] = useState(false)
+  const [running, setRunning] = useState(null)
+  const [visited, setVisited] = useState(() => new Set())
+  const loan = useRef(null)
+  const model = useRef(null)
+  const command = useCopy()
+  useClickRings()
 
   useEffect(() => {
-    const onHashChange = () => setTab(tabFromHash())
+    const onHashChange = () => setTab(pageFromHash())
     window.addEventListener('hashchange', onHashChange)
     return () => window.removeEventListener('hashchange', onHashChange)
   }, [])
@@ -71,14 +91,31 @@ export default function App() {
     }
   }, [loadAttempt])
 
+  const steps = useMemo(
+    () => (schema.status === 'ready' ? demoSteps(Object.keys(schema.examples)) : []),
+    [schema],
+  )
+  const progress = demoProgress(steps, history, visited)
+  const next = nextStep(steps, progress)
+
   function reloadSchema() {
     setSchema({ status: 'loading' })
     setLoadAttempt((attempt) => attempt + 1)
     status.refresh()
   }
 
-  function openTraining() {
-    window.location.hash = 'entrainement'
+  // Change de partie. Quand le navigateur le permet, l'ancienne page s'efface et la nouvelle
+  // arrive (voir ::view-transition dans base.css). La partie change dans un seul rendu : le titre
+  // du nouvel écran peut prendre le focus.
+  function openTab(id) {
+    if (id === tab) return
+    const change = () => {
+      flushSync(() => setTab(id))
+      window.location.hash = id
+      window.scrollTo({ top: 0, behavior: 'instant' })
+    }
+    if (document.startViewTransition && !prefersReducedMotion()) document.startViewTransition(change)
+    else change()
   }
 
   function addToHistory(makeEntry) {
@@ -87,68 +124,163 @@ export default function App() {
     setHistory((previous) => [...previous, entry])
   }
 
-  function reopenDecision(prediction) {
-    setReopen({ prediction })
-    // L'onglet change dans le même rendu : le titre de la décision peut prendre le focus.
-    setTab('demande')
-    window.location.hash = 'demande'
+  function clearHistory() {
+    setHistory([])
+    setVisited(new Set())
   }
 
+  function reopenDecision(prediction) {
+    setReopen({ prediction })
+    openTab('demande')
+  }
+
+  function visit(stepId) {
+    setVisited((previous) => new Set(previous).add(stepId))
+  }
+
+  // Joue une étape de la visite guidée. Une étape de prédiction ou d'entraînement n'est cochée
+  // que par sa réponse, quand elle arrive dans le suivi. La base et MLflow se montrent hors de
+  // l'interface : leur étape se joue depuis la page de la visite, où la commande est affichée.
+  async function activate(step) {
+    if (running !== null) return
+    setPresenting(true)
+    if (step.kind === 'database' || step.kind === 'mlflow') {
+      if (tab !== TOUR) {
+        openTab(TOUR)
+        // La page de la visite s'affiche d'abord, puis elle descend jusqu'à l'étape.
+        setTimeout(() => document.getElementById(`visite-etape-${step.id}`)?.scrollIntoView({ block: 'center' }), 500)
+        return
+      }
+      if (!SIMULATED && step.kind === 'database') command.copy('psql', PSQL_COMMAND, COMMAND_ID)
+      if (!SIMULATED && step.kind === 'mlflow') window.open(mlflowLink(status.health), '_blank', 'noopener')
+      visit(step.id)
+      return
+    }
+    setRunning(step.id)
+    try {
+      if (step.kind === 'health') {
+        await status.refresh()
+        visit(step.id)
+      } else if (step.kind === 'predict') {
+        openTab('demande')
+        await loan.current?.play(step.profile)
+      } else if (step.kind === 'train') {
+        openTab('modele')
+        model.current?.prepare(step.preset)
+      } else if (step.kind === 'history') {
+        openTab('suivi')
+        visit(step.id)
+      }
+    } finally {
+      setRunning(null)
+    }
+  }
+
+  // La touche Page suivante, celle d'une télécommande de présentation, joue l'étape suivante :
+  // sur la page de la visite, et partout pendant qu'elle est en cours.
+  useEffect(() => {
+    if (!next || (!presenting && tab !== TOUR)) return undefined
+    const onKey = (event) => {
+      if (event.key !== 'PageDown') return
+      // Dans un champ, la touche garde son rôle habituel.
+      if (event.target.closest?.('input, textarea, select')) return
+      event.preventDefault()
+      activate(next)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  })
+
+  const showPresenter = presenting && tab !== TOUR && steps.length > 0
+
   return (
-    <div className="app">
-      <Header
-        tabs={TABS}
-        current={tab}
-        onHome={() => setTab('demande')}
-        status={
+    <>
+      <RiskField mood={moods[tab] ?? 'idle'} />
+      <ScrollProgress />
+      <div className="app" data-presenting={showPresenter || undefined}>
+        <Header tabs={TABS} current={tab} onOpen={openTab}>
           <StatusLight
             health={status.health}
             checkedAt={status.checkedAt}
             checking={status.checking}
             onRefresh={status.refresh}
           />
-        }
-      />
-      <StatusBanner
-        health={status.health}
-        checking={status.checking}
-        onRefresh={status.refresh}
-        onOpenTraining={openTraining}
-      />
-      {SIMULATED && <SimulatedRibbon />}
-      <main className="page" id="contenu">
-        {/* Les onglets restent montés quand on en change : chacun garde son écran et sa saisie. */}
-        <div hidden={tab !== 'demande'}>
-          <LoanTab
-            schema={schema}
-            onRetry={reloadSchema}
-            onServiceError={status.refresh}
-            onOpenTraining={openTraining}
-            onPrediction={(prediction) => addToHistory((id) => predictionEntry(id, prediction))}
-            feedbacks={feedbacks}
-            onFeedback={(inferenceId, value) => setFeedbacks((previous) => ({ ...previous, [inferenceId]: value }))}
-            reopen={reopen}
-          />
-        </div>
-        <div hidden={tab !== 'entrainement'}>
-          <TrainingTab
-            health={status.health}
-            onRefreshHealth={status.refresh}
-            onTrained={(run) => addToHistory((id) => trainingEntry(id, run))}
-          />
-        </div>
-        <div hidden={tab !== 'historique'}>
-          <HistoryTab
-            active={tab === 'historique'}
-            entries={history}
-            feedbacks={feedbacks}
-            onClear={() => setHistory([])}
-            onReopen={reopenDecision}
-          />
-        </div>
-      </main>
-      <Footer contractVersion={schema.contractVersion} />
-    </div>
+          <TourLink current={tab === TOUR} onOpen={() => openTab(TOUR)} />
+        </Header>
+        <StatusBanner
+          health={status.health}
+          checking={status.checking}
+          onRefresh={status.refresh}
+          onOpenModel={() => openTab('modele')}
+        />
+        {SIMULATED && <SimulatedRibbon />}
+        <main className="page" id="contenu">
+          {/* Les parties restent montées quand on en change : chacune garde son écran et sa saisie. */}
+          <div hidden={tab !== 'demande'}>
+            <LoanTab
+              ref={loan}
+              schema={schema}
+              health={status.health}
+              onRetry={reloadSchema}
+              onServiceError={status.refresh}
+              onOpenModel={() => openTab('modele')}
+              onPrediction={(prediction) => addToHistory((id) => predictionEntry(id, prediction))}
+              feedbacks={feedbacks}
+              onFeedback={(inferenceId, value) => setFeedbacks((previous) => ({ ...previous, [inferenceId]: value }))}
+              reopen={reopen}
+              onMood={(mood) => setMoods((previous) => ({ ...previous, demande: mood }))}
+            />
+          </div>
+          <div hidden={tab !== 'suivi'}>
+            <HistoryTab
+              entries={history}
+              feedbacks={feedbacks}
+              onClear={clearHistory}
+              onReopen={reopenDecision}
+              onNew={() => openTab('demande')}
+              active={tab === 'suivi'}
+            />
+          </div>
+          <div hidden={tab !== 'modele'}>
+            <ModelSpace
+              ref={model}
+              health={status.health}
+              checking={status.checking}
+              onRefreshHealth={status.refresh}
+              onTrained={(run) => addToHistory((id) => trainingEntry(id, run))}
+              onMood={(mood) => setMoods((previous) => ({ ...previous, modele: mood }))}
+              active={tab === 'modele'}
+            />
+          </div>
+          <div hidden={tab !== TOUR}>
+            <TourPage
+              steps={steps}
+              progress={progress}
+              next={next}
+              running={running}
+              health={status.health}
+              fieldCount={schema.status === 'ready' ? schema.fields.length : 0}
+              simulated={SIMULATED}
+              onActivate={activate}
+              copyMessage={command.message}
+            />
+          </div>
+        </main>
+        <Footer contractVersion={schema.contractVersion} />
+      </div>
+      {showPresenter && (
+        <PresenterBar
+          steps={steps}
+          progress={progress}
+          next={next}
+          running={running}
+          onActivate={activate}
+          onOpenTour={() => openTab(TOUR)}
+          onClose={() => setPresenting(false)}
+        />
+      )}
+      <CursorAura />
+    </>
   )
 }
 
@@ -156,29 +288,31 @@ function LoanTab({ schema, onRetry, ...requestProps }) {
   if (schema.status === 'loading') {
     return (
       <div className="screen">
-        <p className="card loading">Chargement du formulaire…</p>
+        <p className="loading">Chargement du formulaire…</p>
       </div>
     )
   }
-  if (schema.status === 'error') return <SchemaError error={schema.error} onRetry={onRetry} />
+  if (schema.status === 'error') {
+    // GET /schema a échoué : sans schéma, pas de formulaire. Le message est celui de l'API ou de
+    // http.js, suivi d'un conseil.
+    return (
+      <div className="screen">
+        <ErrorPanel
+          title="Le formulaire n’a pas pu être chargé"
+          message={errorMessage(schema.error)}
+          advice={explainError(schema.error, { during: 'schema' }).advice}
+        >
+          <button type="button" className="btn btn-primary" onClick={onRetry}>
+            Réessayer
+          </button>
+        </ErrorPanel>
+      </div>
+    )
+  }
   return <LoanRequest schema={schema} {...requestProps} />
 }
 
-// GET /schema a échoué : sans schéma, pas de formulaire. Le message est celui de l'API ou de
-// http.js, suivi d'un conseil.
-function SchemaError({ error, onRetry }) {
-  return (
-    <div className="screen">
-      <ErrorPanel
-        drawing={closedSvg}
-        title="Le formulaire n’a pas pu être chargé"
-        message={errorMessage(error)}
-        advice={explainError(error, { during: 'schema' }).advice}
-      >
-        <button type="button" className="btn btn-primary" onClick={onRetry}>
-          Réessayer
-        </button>
-      </ErrorPanel>
-    </div>
-  )
+// Page du modèle en service dans le Model Registry, ou l'accueil de MLflow sans modèle connu.
+function mlflowLink(health) {
+  return health.model ? `${MLFLOW_URL}/#/models/${encodeURIComponent(health.model.name)}` : MLFLOW_URL
 }

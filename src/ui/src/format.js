@@ -26,17 +26,23 @@ export function formatMetric(value) {
 
 /**
  * Part entre 0 et 1 écrite en pourcentage, sans zéro inutile : 0,31 donne « 31 % », 0,315
- * « 31,5 % ». Au-delà de maxDigits décimales, le pourcentage est arrondi. L'espace avant % est
- * toujours la même, quel que soit le navigateur.
+ * « 31,5 % ». Au-delà de maxDigits décimales, le pourcentage est arrondi. minDigits impose des
+ * décimales même nulles : avec 2, 0,189 donne « 18,90 % ». L'espace avant % est toujours la même,
+ * quel que soit le navigateur.
  */
-export function formatPercent(value, maxDigits = 2) {
-  if (!percentFormats.has(maxDigits)) {
+export function formatPercent(value, maxDigits = 2, minDigits = 0) {
+  const key = `${maxDigits}-${minDigits}`
+  if (!percentFormats.has(key)) {
     percentFormats.set(
-      maxDigits,
-      new Intl.NumberFormat('fr-FR', { style: 'percent', maximumFractionDigits: maxDigits }),
+      key,
+      new Intl.NumberFormat('fr-FR', {
+        style: 'percent',
+        minimumFractionDigits: Math.min(minDigits, maxDigits),
+        maximumFractionDigits: maxDigits,
+      }),
     )
   }
-  return percentFormats.get(maxDigits).format(value).replace(/\s*%$/u, `${NBSP}%`)
+  return percentFormats.get(key).format(value).replace(/\s*%$/u, `${NBSP}%`)
 }
 
 /**

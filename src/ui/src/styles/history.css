@@ -1,252 +1,375 @@
-/* Onglet Historique (C1, C2) : frise de la séance et détail du point choisi. */
-
-.history-screen {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
+/* Suivi : les chiffres de la séance, le graphique, le journal et le détail d'un point. */
 
 .history-head {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
+  justify-content: space-between;
   gap: 16px;
 }
 
-.history-title {
-  font-size: 34px;
+.history-head .lead {
+  margin-top: 10px;
 }
 
-.history-clear {
-  margin-left: auto;
-}
-
-/* C1 : frise vide */
 .history-empty {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
-  padding: 24px;
-  text-align: center;
-  color: var(--nx-texte-2);
+  padding: clamp(28px, 5vw, 56px);
 }
 
-.history-empty-drawing {
-  width: 620px;
-  max-width: 100%;
+.history-empty-title {
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
 }
 
-/* C2 : la frise. --points vient de Timeline.jsx. */
-.timeline {
-  --gap: 12px;
-  padding: 18px 24px 22px;
+.history-empty .btn {
+  margin-top: 8px;
 }
 
-.timeline-scroll {
-  --column: minmax(0, 1fr);
-}
-
-/* Au-delà de huit points : colonnes de largeur fixe et défilement de côté. */
-.timeline-scroll[data-scrolls='true'] {
-  --column: 150px;
-  overflow-x: auto;
-  padding-bottom: 6px;
-}
-
-.timeline-bands,
-.timeline-points {
+/* Chiffres de la séance */
+.totals {
   display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  grid-template-columns: repeat(var(--points), var(--column));
-  gap: 0 var(--gap);
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 16px;
 }
 
-.timeline-band {
-  min-width: 0;
-  padding: 6px 12px;
-  border-left: 3px solid var(--nx-primaire-2);
-  border-radius: 6px;
-  background: var(--nx-surface-douce);
-  font-size: var(--nx-t-petit);
-  font-weight: 600;
-  white-space: nowrap;
-  /* clip et pas hidden : le bandeau ne devient pas une zone de défilement, le texte peut coller. */
-  overflow: clip;
-  text-overflow: ellipsis;
-}
-
-/* Quand la frise défile, le texte du bandeau reste à l'écran tant que le bandeau y est. */
-.timeline-band-text {
-  position: sticky;
-  left: 12px;
-}
-
-/* Le bandeau le plus récent, celui de la version en service à la fin de la séance. */
-.timeline-band[data-last='true'] {
-  border-left-color: var(--nx-primaire);
-  background: var(--nx-teinte-1);
-}
-
-.timeline-track {
-  position: relative;
-  width: max-content;
-  min-width: 100%;
-  margin-top: 14px;
-}
-
-/* La ligne va du centre du premier point au centre du dernier. */
-.timeline-line {
-  --half: calc((100% - (var(--points) - 1) * var(--gap)) / (2 * var(--points)));
-  position: absolute;
-  left: var(--half);
-  right: var(--half);
-  top: 53px;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--nx-trait-fort);
-}
-
-.timeline-point {
+.total {
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  gap: 2px;
+  padding: 20px 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
 }
 
-.timeline-time {
-  position: relative;
-  z-index: 1;
-  font-size: var(--nx-t-aide);
-  color: var(--nx-texte-2);
+.total dd {
+  font-family: var(--font-display);
+  font-size: 56px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.05em;
   font-variant-numeric: tabular-nums;
 }
 
-.timeline-button {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 44px;
-  padding: 6px 6px 10px;
-  border: 0;
-  border-radius: 12px;
-  background: transparent;
-  font: inherit;
-  color: inherit;
-  text-align: center;
-  cursor: pointer;
-}
-
-.timeline-button:hover {
-  background: var(--nx-surface-douce);
-}
-
-.timeline-button[aria-pressed='true'] {
-  background: var(--nx-teinte-1);
-  box-shadow: inset 0 0 0 2px var(--nx-primaire);
-}
-
-.timeline-button svg {
-  flex: none;
-}
-
-.timeline-text {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  max-width: 100%;
-  font-size: var(--nx-t-label);
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-}
-
-.timeline-text b {
+.total dt {
+  font-size: 15px;
   font-weight: 700;
+  color: var(--ink-2);
 }
 
-.timeline-text i {
-  font-size: var(--nx-t-aide);
-  color: var(--nx-texte-2);
+.total[data-tone='approve'] {
+  border-color: transparent;
+  background: var(--accent-bright);
 }
 
-/* Détail du point choisi : le bord du haut prend la couleur du verdict, écrit aussi dans le titre. */
-.point-detail {
+.total[data-tone='reject'] {
+  border-color: transparent;
+  background: var(--reject-bright);
+}
+
+.total[data-tone] dt {
+  color: var(--ink);
+}
+
+/* Graphique */
+.session-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 26px 26px 14px;
+}
+
+.session-chart-legend {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 20px 28px;
-  padding: 20px 24px;
-  border-top: 3px solid var(--nx-trait);
+  gap: 8px 20px;
 }
 
-.point-detail[data-verdict='approved'],
-.point-detail[data-verdict='promoted'] {
-  border-top-color: var(--nx-accord);
+.session-chart-legend .label {
+  margin-right: auto;
 }
 
-.point-detail[data-verdict='rejected'] {
-  border-top-color: var(--nx-refus);
-}
-
-.point-detail[data-verdict='model-rejected'] {
-  border-top-color: var(--nx-neutre);
-}
-
-.small-stamp {
-  display: block;
-  flex: none;
-  width: 160px;
-  height: 96px;
-}
-
-.point-detail-icon {
-  display: flex;
+.legend-item {
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 160px;
-  height: 96px;
-  border-radius: 10px;
-  background: var(--nx-surface-douce);
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink-2);
 }
 
-.point-detail-text {
-  flex: 1 1 520px;
+.legend-item::before {
+  content: '';
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+
+.legend-item[data-kind='threshold']::before {
+  width: 20px;
+  height: 0;
+  border-top: 3px dashed var(--ink);
+  border-radius: 0;
+}
+
+.legend-item[data-kind='approved']::before {
+  background: var(--accent-bright);
+}
+
+.legend-item[data-kind='rejected']::before {
+  background: var(--reject-bright);
+}
+
+.legend-item[data-kind='training']::before {
+  border-radius: 3px;
+  background: var(--ink);
+  transform: rotate(45deg) scale(0.85);
+}
+
+.session-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.chart-grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.chart-axis {
+  fill: var(--ink-3);
+  font-family: var(--font-text);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.chart-threshold {
+  stroke: var(--ink);
+  stroke-width: 2.5;
+  stroke-dasharray: 7 6;
+}
+
+.chart-stem {
+  stroke: var(--line-strong);
+  stroke-width: 3;
+  stroke-linecap: round;
+  transform-box: fill-box;
+  transform-origin: bottom;
+  animation: grow 0.7s var(--ease) backwards;
+}
+
+.chart-point {
+  stroke: var(--surface);
+  stroke-width: 4;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: point-in 0.6s var(--spring) 0.35s backwards;
+  transition: r 0.25s var(--spring);
+}
+
+.chart-point[data-approved='true'] {
+  fill: var(--accent-bright);
+}
+
+.chart-point[data-approved='false'] {
+  fill: var(--reject-bright);
+}
+
+.chart-column[data-chosen] .chart-point {
+  r: 13;
+  stroke: var(--ink);
+}
+
+.chart-training {
+  stroke: var(--line-strong);
+  stroke-width: 2;
+  stroke-dasharray: 3 5;
+}
+
+.chart-training-mark {
+  fill: var(--ink);
+}
+
+.chart-training-mark[data-promoted='true'] {
+  fill: var(--accent);
+}
+
+.chart-column[data-chosen] .chart-training {
+  stroke: var(--ink);
+}
+
+.chart-hit {
+  fill: transparent;
+  cursor: pointer;
+}
+
+.chart-column:hover .chart-hit {
+  fill: rgba(14, 21, 18, 0.04);
+}
+
+@keyframes grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes point-in {
+  from {
+    transform: scale(0);
+  }
+}
+
+/* Journal et détail */
+.history-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 22px;
+}
+
+.journal {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 24px 14px;
+}
+
+.journal-band {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.journal-band .label {
+  padding: 0 12px;
+}
+
+.journal-band ol {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: var(--nx-t-bouton);
+}
+
+.journal-row {
+  display: grid;
+  grid-template-columns: 34px 70px minmax(0, 1fr);
+  align-items: center;
+  gap: 2px 12px;
+  width: 100%;
+  padding: 11px 12px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 0.18s,
+    transform 0.25s var(--spring);
+}
+
+.journal-row:hover {
+  background: var(--surface-2);
+}
+
+.journal-row[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--on-ink);
+  transform: scale(1.01);
+}
+
+.journal-number {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  grid-row: span 2;
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.journal-row[data-marker='approved'] .journal-number,
+.journal-row[data-marker='promoted'] .journal-number {
+  background: var(--accent-bright);
+}
+
+.journal-row[data-marker='rejected'] .journal-number,
+.journal-row[data-marker='model-rejected'] .journal-number {
+  background: var(--reject-bright);
+}
+
+.journal-time {
+  grid-row: span 2;
+  font-size: 13.5px;
+  font-weight: 700;
+  opacity: 0.7;
+  font-variant-numeric: tabular-nums;
+}
+
+.journal-title {
+  font-weight: 800;
+}
+
+.journal-line {
+  grid-column: 3;
+  font-size: 14px;
+  opacity: 0.78;
+}
+
+.journal-feedback {
+  grid-column: 3;
+  font-size: 13px;
+  font-weight: 700;
+  opacity: 0.78;
+}
+
+.point-detail {
+  position: sticky;
+  top: 96px;
+  border-top: 8px solid var(--ink);
+}
+
+.point-detail[data-good='true'] {
+  border-top-color: var(--accent-bright);
+}
+
+.point-detail[data-good='false'] {
+  border-top-color: var(--reject-bright);
 }
 
 .point-detail-title {
-  font-size: var(--nx-t-sous-titre);
-  font-weight: 700;
-  line-height: 1.3;
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.035em;
 }
 
 .point-detail-code {
-  font-size: var(--nx-t-petit);
-  overflow-wrap: anywhere;
-}
-
-.point-detail-code code {
-  font-family: var(--nx-police-code);
-}
-
-.point-detail-code-label,
-.point-detail-feedback {
-  color: var(--nx-texte-2);
-}
-
-.point-detail-actions {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
+}
+
+@media (max-width: 900px) {
+  .history-body {
+    grid-template-columns: 1fr;
+  }
+
+  .point-detail {
+    position: static;
+  }
 }

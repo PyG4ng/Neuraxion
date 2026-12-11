@@ -14,14 +14,17 @@ const BODY_FIELD = 'corps'
 const INPUT_NOT_AT_FAULT = "La saisie n'est pas en cause"
 // Assez pour départager deux valeurs proches, sans afficher le bruit des calculs.
 const MAX_PERCENT_DIGITS = 4
+/** Décimales d'une probabilité de défaut à l'écran. */
+export const PROBABILITY_DIGITS = 2
 
 /**
- * Probabilité et seuil en pourcentages, avec une décimale, ou davantage s'il le faut pour que
- * deux valeurs différentes ne s'affichent pas pareil : 0,3096 et 0,31 donnent « 30,96 % » et
- * « 31 % », et non deux fois « 31 % » à côté de « Prêt accordé ».
+ * Probabilité et seuil en pourcentages. La probabilité a toujours deux décimales (« 9,10 % »),
+ * ou davantage s'il le faut pour que deux valeurs différentes ne s'affichent pas pareil : 0,30996
+ * et 0,31 donnent « 30,996 % » et « 31 % », et non « 31,00 % » à côté de « Prêt accordé ». Le
+ * seuil garde son écriture la plus courte.
  */
 export function formatPercentPair(probability, threshold) {
-  let digits = 1
+  let digits = PROBABILITY_DIGITS
   while (
     digits < MAX_PERCENT_DIGITS &&
     probability !== threshold &&
@@ -29,7 +32,10 @@ export function formatPercentPair(probability, threshold) {
   ) {
     digits += 1
   }
-  return { probability: formatPercent(probability, digits), threshold: formatPercent(threshold, digits) }
+  return {
+    probability: formatPercent(probability, digits, PROBABILITY_DIGITS),
+    threshold: formatPercent(threshold, digits),
+  }
 }
 
 /**
@@ -44,8 +50,8 @@ export function explainDecision(response) {
   const approved = response.decision === 'approve'
   const texts = formatPercentPair(probability, threshold)
   const reason = approved
-    ? `La probabilité de défaut, ${texts.probability}, est sous le seuil de décision, ${texts.threshold}.`
-    : `La probabilité de défaut, ${texts.probability}, atteint ou dépasse le seuil de décision, ${texts.threshold}.`
+    ? `Le risque estimé, ${texts.probability}, est sous la limite acceptée, ${texts.threshold}.`
+    : `Le risque estimé, ${texts.probability}, atteint ou dépasse la limite acceptée, ${texts.threshold}.`
   return {
     approved,
     title: approved ? 'Prêt accordé' : 'Prêt refusé',

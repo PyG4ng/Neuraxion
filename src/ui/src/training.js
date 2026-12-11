@@ -1,4 +1,4 @@
-// Onglet Entraînement : les préréglages du contrat de l'API, le contrôle de la clé avant l'envoi,
+// Espace Modèle : les préréglages du contrat de l'API, le contrôle de la clé avant l'envoi,
 // et les textes du verdict de POST /train (TrainResponse, docs/api.md).
 //
 // Ce module ne dépend ni de React ni de Vite : les tests l'importent tel quel.
@@ -11,7 +11,7 @@ export const PRESETS = [
   { id: 'faible', description: 'Une régression logistique sur deux variables, faite pour être refusée.' },
 ]
 
-/** Préréglage choisi à l'arrivée sur l'onglet, celui de la démonstration. */
+/** Préréglage choisi à l'arrivée dans l'espace Modèle, celui de la démonstration. */
 export const DEFAULT_PRESET = 'rapide'
 
 // Un en-tête HTTP envoyé par le navigateur ne peut contenir que des caractères sur un octet :

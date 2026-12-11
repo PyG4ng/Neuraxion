@@ -36,7 +36,7 @@ const MODEL_VERSION = /^[1-9][0-9]*$/
 
 /** Textes des bandeaux sous la barre. Tout va bien et la vérification en cours n'en ont pas. */
 export const BANNER_TEXTS = {
-  'no-model': 'Aucun modèle validé n’est en service. Lancez un entraînement dans l’onglet Entraînement.',
+  'no-model': 'Aucun modèle validé n’est en service. Lancez un entraînement dans l’espace Modèle.',
   'no-database': `La base de données ne répond pas${NBSP}: les prédictions ne peuvent pas être enregistrées.`,
   unreachable: `Connexion à l’API perdue${NBSP}: aucune demande ni aucun entraînement ne peut partir pour l’instant.`,
   unknown: `Réponse inattendue de GET /health${NBSP}: l’état du système est inconnu.`,

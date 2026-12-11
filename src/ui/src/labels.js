@@ -1,5 +1,5 @@
-// Libellés français des valeurs permises, affichés sur les tuiles et dans l'onglet Le dossier.
-// La tuile affiche le libellé, mais le formulaire envoie toujours le code de l'API
+// Libellés français des valeurs permises, affichés sur les cases à choix et dans le dossier envoyé.
+// La case affiche le libellé, mais le formulaire envoie toujours le code de l'API
 // (debt_consolidation, RENT). Une valeur que cette table ne connaît pas (contrat modifié)
 // s'affiche avec son code, sans rien inventer.
 //
@@ -32,9 +32,6 @@ const VALUE_LABELS = {
   },
 }
 
-// Préfixe des fichiers d'icônes de tuiles (src/drawings/tiles/objet-car.svg...), par variable.
-const TILE_PREFIXES = { purpose: 'objet', home_ownership: 'logement' }
-
 function own(object, key) {
   return Object.hasOwn(object, key) ? object[key] : undefined
 }
@@ -44,15 +41,4 @@ export function valueLabel(fieldName, value) {
   const labels = own(VALUE_LABELS, fieldName)
   const label = labels && own(labels, String(value))
   return label ?? String(value)
-}
-
-/**
- * Nom du fichier d'icône d'une tuile (sans dossier ni extension), ou null si le kit n'en a pas
- * dessiné pour cette valeur : la tuile reçoit alors l'icône neutre.
- */
-export function tileIconName(fieldName, value) {
-  const prefix = own(TILE_PREFIXES, fieldName)
-  const labels = own(VALUE_LABELS, fieldName)
-  if (!prefix || !labels || own(labels, String(value)) === undefined) return null
-  return `${prefix}-${value}`
 }

@@ -21,13 +21,13 @@ const RESPONSE = {
   model_version: '1',
 }
 
-test('prêt accordé : la phrase du kit de design, avec la probabilité et le seuil', () => {
+test('prêt accordé : une phrase sans vocabulaire technique, avec le risque estimé et la limite', () => {
   const decision = explainDecision(RESPONSE)
   assert.equal(decision.approved, true)
   assert.equal(decision.title, 'Prêt accordé')
-  assert.equal(plain(decision.probability), '9,1 %')
+  assert.equal(plain(decision.probability), '9,10 %')
   assert.equal(plain(decision.threshold), '38 %')
-  assert.equal(plain(decision.reason), 'La probabilité de défaut, 9,1 %, est sous le seuil de décision, 38 %.')
+  assert.equal(plain(decision.reason), 'Le risque estimé, 9,10 %, est sous la limite acceptée, 38 %.')
   assert.equal(decision.inferenceId, RESPONSE.inference_id)
   assert.equal(decision.createdAt.toISOString(), '2026-11-27T09:15:42.120Z')
 })
@@ -41,10 +41,10 @@ test('prêt refusé : probabilité au-dessus du seuil, ou égale au seuil', () =
   })
   assert.equal(above.approved, false)
   assert.equal(above.title, 'Prêt refusé')
-  assert.equal(plain(above.reason), 'La probabilité de défaut, 70,8 %, atteint ou dépasse le seuil de décision, 31 %.')
+  assert.equal(plain(above.reason), 'Le risque estimé, 70,80 %, atteint ou dépasse la limite acceptée, 31 %.')
 
   const equal = explainDecision({ ...RESPONSE, default_probability: 0.38, decision: 'reject' })
-  assert.equal(plain(equal.reason), 'La probabilité de défaut, 38 %, atteint ou dépasse le seuil de décision, 38 %.')
+  assert.equal(plain(equal.reason), 'Le risque estimé, 38,00 %, atteint ou dépasse la limite acceptée, 38 %.')
 })
 
 test('le verdict vient de la décision de l’API, pas d’un calcul de l’interface', () => {
@@ -59,11 +59,12 @@ test('deux valeurs proches ne s’affichent jamais pareil : assez de décimales 
     const texts = formatPercentPair(probability, threshold)
     return [plain(texts.probability), plain(texts.threshold)]
   }
-  assert.deepEqual(pair(0.091, 0.38), ['9,1 %', '38 %'])
-  // Avec une décimale, les deux donneraient « 31 % ».
+  assert.deepEqual(pair(0.091, 0.38), ['9,10 %', '38 %'])
+  // La troisième décimale ne sort que s’il la faut : sans elle, 30,996 % s’écrirait « 31,00 % ».
   assert.deepEqual(pair(0.3096, 0.31), ['30,96 %', '31 %'])
+  assert.deepEqual(pair(0.30996, 0.31), ['30,996 %', '31 %'])
   assert.deepEqual(pair(0.30961, 0.30962), ['30,961 %', '30,962 %'])
-  assert.deepEqual(pair(0.31, 0.31), ['31 %', '31 %'])
+  assert.deepEqual(pair(0.31, 0.31), ['31,00 %', '31 %'])
 })
 
 test('identifiant ou date absents de la réponse : rien d’inventé', () => {
