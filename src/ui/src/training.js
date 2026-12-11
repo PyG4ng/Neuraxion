@@ -7,12 +7,12 @@ import { formatMetric, formatPercent } from './format.js'
 /** Préréglages fixés par le contrat de l'API, dans l'ordre des cartes. */
 export const PRESETS = [
   { id: 'default', description: 'Toute la période d’entraînement, avec la configuration finale du projet.' },
-  { id: 'rapide', description: '50 000 prêts tirés au hasard, pour la démonstration.' },
+  { id: 'rapide', description: '50 000 prêts tirés au hasard : un peu plus court, pour un modèle un peu moins bon.' },
   { id: 'faible', description: 'Une régression logistique sur deux variables, faite pour être refusée.' },
 ]
 
-/** Préréglage choisi à l'arrivée sur l'onglet, celui de la démonstration. */
-export const DEFAULT_PRESET = 'rapide'
+/** Préréglage choisi à l'arrivée sur l'onglet : le modèle du projet, celui que la démonstration promeut. */
+export const DEFAULT_PRESET = 'default'
 
 // Un en-tête HTTP envoyé par le navigateur ne peut contenir que des caractères sur un octet :
 // au-delà, fetch échoue avant même d'appeler l'API. Les caractères de contrôle sont refusés aussi.

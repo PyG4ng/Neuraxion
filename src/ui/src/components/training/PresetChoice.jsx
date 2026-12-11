@@ -48,7 +48,9 @@ export default function PresetChoice({
           Entraîner un nouveau modèle
         </ScreenTitle>
         <p className="training-lead">
-          Le nouveau modèle ne remplace celui en service que si sa ROC-AUC atteint le seuil de promotion.
+          default montre une promotion avec le modèle du projet, faible montre un refus, et rapide fait un essai
+          plus court avec un modèle un peu moins bon. Le nouveau modèle ne remplace celui en service que si sa
+          ROC-AUC atteint le seuil de promotion.
         </p>
       </div>
       <div role="radiogroup" aria-label="Préréglage" className="preset-grid">

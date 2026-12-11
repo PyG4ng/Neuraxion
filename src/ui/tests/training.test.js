@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { PRESETS, checkTrainingKey, keyRefused, modelAtLaunch, trainingVerdict } from '../src/training.js'
+import { DEFAULT_PRESET, PRESETS, checkTrainingKey, keyRefused, modelAtLaunch, trainingVerdict } from '../src/training.js'
 import { servedModel } from '../src/health.js'
 
 const V3 = { name: 'credit-default', version: '3', decision_threshold: 0.31 }
@@ -35,6 +35,11 @@ test('les trois préréglages du contrat, dans l’ordre de docs/api.md', () => 
     ['default', 'rapide', 'faible'],
   )
   for (const preset of PRESETS) assert.ok(api.includes(`\`${preset.id}\``), preset.id)
+})
+
+test('à l’arrivée sur l’onglet, default est coché : celui que la démonstration promeut', () => {
+  assert.equal(DEFAULT_PRESET, 'default')
+  assert.ok(PRESETS.some((preset) => preset.id === DEFAULT_PRESET))
 })
 
 test('modèle promu : les textes de l’écran B3', () => {
