@@ -318,3 +318,8 @@
     margin-top: 0;
   }
 }
+
+/* Erreur de lancement qui ne vient pas de la clé : sous le bouton, sur toute la largeur. */
+.training-launch-error {
+  grid-column: 1 / -1;
+}

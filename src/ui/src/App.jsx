@@ -48,10 +48,13 @@ export default function App() {
   // Suivi de la séance : prédictions et entraînements, dans l'ordre d'arrivée.
   const [history, setHistory] = useState([])
   const lastEntryId = useRef(0)
-  // Avis enregistrés, par identifiant d'inférence : l'écran de décision et le suivi les montrent.
+  // Avis enregistrés ({feedback, comment}), par identifiant d'inférence : l'écran de décision et le
+  // suivi les montrent, et la zone de commentaire reprend le commentaire enregistré.
   const [feedbacks, setFeedbacks] = useState({})
   // Décision à réafficher dans la partie Demande de prêt, demandée depuis le suivi.
   const [reopen, setReopen] = useState(null)
+  // Change à chaque clic sur le logo : la demande de prêt revient au choix du dossier.
+  const [home, setHome] = useState(0)
   // Ambiance du fond animé demandée par chaque partie : celle de la partie affichée est montrée.
   const [moods, setMoods] = useState({ demande: 'idle', modele: 'idle' })
   // Visite guidée : en cours (la barre de présentation suit), étape qui se joue, étapes montrées
@@ -129,6 +132,12 @@ export default function App() {
     setVisited(new Set())
   }
 
+  function goHome() {
+    setHome((count) => count + 1)
+    if (tab === 'demande') window.scrollTo({ top: 0 })
+    else openTab('demande')
+  }
+
   function reopenDecision(prediction) {
     setReopen({ prediction })
     openTab('demande')
@@ -198,7 +207,7 @@ export default function App() {
       <RiskField mood={moods[tab] ?? 'idle'} />
       <ScrollProgress />
       <div className="app" data-presenting={showPresenter || undefined}>
-        <Header tabs={TABS} current={tab} onOpen={openTab}>
+        <Header tabs={TABS} current={tab} onOpen={openTab} onHome={goHome}>
           <StatusLight
             health={status.health}
             checkedAt={status.checkedAt}
@@ -228,6 +237,7 @@ export default function App() {
               feedbacks={feedbacks}
               onFeedback={(inferenceId, value) => setFeedbacks((previous) => ({ ...previous, [inferenceId]: value }))}
               reopen={reopen}
+              home={home}
               onMood={(mood) => setMoods((previous) => ({ ...previous, demande: mood }))}
             />
           </div>

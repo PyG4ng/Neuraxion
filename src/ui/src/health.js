@@ -87,6 +87,17 @@ export function readHealth(body) {
 }
 
 /**
+ * Modèle servi d'après une lecture de GET /health : l'objet du modèle, null si l'API dit
+ * qu'aucun modèle n'est servi, undefined si l'API n'a pas répondu dans le format (injoignable ou
+ * réponse inattendue) : on ne sait alors rien du modèle servi.
+ * @param {Health} health
+ * @returns {{name: string, version: string, decision_threshold: number}|null|undefined}
+ */
+export function servedModel(health) {
+  return ['ok', 'no-model', 'no-database'].includes(health?.state) ? health.model : undefined
+}
+
+/**
  * État quand GET /health a échoué : API injoignable (aucune réponse, ou relais de Vite sans
  * réponse de l'API), sinon état inconnu.
  * @param {Error} error  ApiError de http.js, ou toute autre erreur

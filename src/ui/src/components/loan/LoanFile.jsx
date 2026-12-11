@@ -26,6 +26,7 @@ const RING = 2 * Math.PI * 52
  * @param {boolean} props.optionalOpen   champs facultatifs dépliés
  * @param {(open: boolean) => void} props.onToggleOptional
  * @param {(name: string, text: string) => void} props.onChange
+ * @param {(name: string) => void} props.onFocus  entrée dans un champ (espaces retirées)
  * @param {(name: string) => void} props.onBlur
  * @param {(event: Event) => void} props.onSubmit
  * @param {() => void} props.onClear
@@ -41,6 +42,7 @@ export default function LoanFile({
   optionalOpen,
   onToggleOptional,
   onChange,
+  onFocus,
   onBlur,
   onSubmit,
   onClear,
@@ -71,6 +73,7 @@ export default function LoanFile({
         value={values[field.name] ?? ''}
         error={errors[field.name]}
         onChange={onChange}
+        onFocus={onFocus}
         onBlur={onBlur}
       />
     )

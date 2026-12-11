@@ -27,9 +27,10 @@ export function Logo({ size = 34 }) {
  * @param {{id: string, label: string}[]} props.tabs
  * @param {string} props.current        partie affichée
  * @param {(id: string) => void} props.onOpen
+ * @param {() => void} props.onHome  clic sur le logo : première partie, revenue à son premier écran
  * @param {import('react').ReactNode} props.children  outils à droite
  */
-export function Header({ tabs, current, onOpen, children }) {
+export function Header({ tabs, current, onOpen, onHome, children }) {
   const nav = useRef(null)
   const [pill, setPill] = useState(null)
 
@@ -52,9 +53,15 @@ export function Header({ tabs, current, onOpen, children }) {
     onOpen(id)
   }
 
+  const home = (event) => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return
+    event.preventDefault()
+    onHome()
+  }
+
   return (
     <header className="topbar">
-      <a href={`#${tabs[0].id}`} className="brand" aria-label="Neuraxion, accueil" onClick={open(tabs[0].id)}>
+      <a href={`#${tabs[0].id}`} className="brand" aria-label="Neuraxion, accueil" onClick={home}>
         <Logo />
         <span aria-hidden="true">Neuraxion</span>
       </a>

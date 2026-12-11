@@ -1,15 +1,19 @@
 // Sous la décision : le modèle et la ligne créée en base, l'avis sur la décision, et le dossier
 // envoyé.
+// L'avis : d'accord ou pas d'accord, et un commentaire facultatif, envoyés ensemble à
+// POST /feedback. Un nouvel avis remplace le précédent, commentaire compris : le texte de la zone
+// part donc avec chaque clic, et la zone reprend le commentaire enregistré.
 import { useId, useState } from 'react'
 import { sendFeedback } from '../../api.js'
+import { COMMENT_MAX, commentChanged, commentError, feedbackStatus } from '../../feedback.js'
 import { formatDayTime, formatFieldValue, readDate } from '../../format.js'
 import { inferenceQuery, isInferenceId } from '../../inference.js'
 import { errorMessage } from '../../messages.js'
 import { exampleLabel } from '../../schema.js'
 import { CopyButton, CopyStatus, useCopy } from '../common.jsx'
 import { CheckIcon, Chevron } from '../icons.jsx'
+import { FieldError } from '../loan/fields.jsx'
 
-const FEEDBACK_WORDS = { agree: 'd’accord', disagree: 'pas d’accord' }
 
 /**
  * La version du modèle qui a pris la décision, et la ligne créée dans la table inferences, avec
@@ -82,27 +86,37 @@ export function ModelPanel({ response, thresholdText }) {
  * précédent. L'avis ne sert jamais à entraîner le modèle.
  * @param {object} props
  * @param {string|null} props.inferenceId
- * @param {'agree'|'disagree'|undefined} props.saved   avis déjà enregistré pour cette décision
- * @param {(feedback: 'agree'|'disagree') => void} props.onSaved
+ * @param {{feedback: 'agree'|'disagree', comment: string|null}|undefined} props.saved
+ *   avis déjà enregistré pour cette décision
+ * @param {(saved: {feedback: 'agree'|'disagree', comment: string|null}) => void} props.onSaved
  */
 export function FeedbackPanel({ inferenceId, saved, onSaved }) {
   const questionId = useId()
+  const commentId = useId()
+  // Envoi en cours : agree, disagree, ou comment (bouton Enregistrer le commentaire).
   const [sending, setSending] = useState(null)
   const [error, setError] = useState(null)
+  const [fieldError, setFieldError] = useState(null)
+  const [comment, setComment] = useState(saved?.comment ?? '')
   const usable = isInferenceId(inferenceId)
+  const changed = saved !== undefined && commentChanged(comment, saved)
 
-  async function choose(feedback) {
-    setSending(feedback)
+  async function send(feedback, what) {
+    setSending(what)
     setError(null)
+    setFieldError(null)
     try {
-      await sendFeedback(inferenceId, feedback)
-      onSaved(feedback)
+      const response = await sendFeedback(inferenceId, feedback, comment)
+      onSaved({ feedback: response.feedback, comment: response.comment ?? null })
     } catch (caught) {
       setError(errorMessage(caught))
+      setFieldError(commentError(caught))
     } finally {
       setSending(null)
     }
   }
+
+  const status = error ? null : feedbackStatus(saved)
 
   return (
     <section className="card panel feedback-panel" aria-labelledby={questionId}>
@@ -117,18 +131,60 @@ export function FeedbackPanel({ inferenceId, saved, onSaved }) {
             type="button"
             className="btn feedback-choice"
             data-feedback={feedback}
-            aria-pressed={saved === feedback}
+            aria-pressed={saved?.feedback === feedback}
             aria-busy={sending === feedback || undefined}
             disabled={!usable || sending !== null}
-            onClick={() => choose(feedback)}
+            onClick={() => send(feedback, feedback)}
           >
-            {saved === feedback && <CheckIcon size={16} />}
+            {saved?.feedback === feedback && <CheckIcon size={16} />}
             {feedback === 'agree' ? 'D’accord' : 'Pas d’accord'}
           </button>
         ))}
       </div>
+      <div className="feedback-comment">
+        <label htmlFor={commentId} className="field-label">
+          Pourquoi&nbsp;? (facultatif)
+        </label>
+        <textarea
+          id={commentId}
+          className="field-input feedback-comment-text"
+          rows={3}
+          maxLength={COMMENT_MAX}
+          placeholder="Votre commentaire"
+          aria-invalid={fieldError ? true : undefined}
+          aria-describedby={[fieldError && `${commentId}-erreur`, `${commentId}-aide`].filter(Boolean).join(' ')}
+          value={comment}
+          onChange={(event) => setComment(event.target.value)}
+        />
+        {fieldError && <FieldError id={`${commentId}-erreur`}>{fieldError}</FieldError>}
+        <div className="feedback-comment-help">
+          <span id={`${commentId}-aide`} className="field-hint">
+            N’écrivez ni nom, ni coordonnées, ni information personnelle.
+            {saved === undefined && ' Le commentaire part avec votre avis.'}
+          </span>
+          <span className="feedback-comment-count">
+            {comment.length} / {COMMENT_MAX}
+          </span>
+        </div>
+        {saved !== undefined && (
+          <div className="feedback-comment-actions">
+            <span className="feedback-comment-state" role="status">
+              {changed ? 'Commentaire modifié, pas encore enregistré.' : ''}
+            </span>
+            <button
+              type="button"
+              className="btn btn-sm"
+              aria-busy={sending === 'comment' || undefined}
+              disabled={!usable || !changed || sending !== null}
+              onClick={() => send(saved.feedback, 'comment')}
+            >
+              Enregistrer le commentaire
+            </button>
+          </div>
+        )}
+      </div>
       <p role="status" className="feedback-status">
-        {saved && !error && `Avis enregistré : ${FEEDBACK_WORDS[saved]}. Vous pouvez en changer à tout moment.`}
+        {status}
       </p>
       {error && (
         <p className="error-message" role="alert">

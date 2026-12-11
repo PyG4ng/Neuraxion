@@ -4,7 +4,7 @@ import { explainError } from '../../explain.js'
 import { formatTime } from '../../format.js'
 import { createRequestTracker } from '../../requests.js'
 import { exampleLabel, fieldId, layoutFields } from '../../schema.js'
-import { checkField, emptyValues, validateForm, valuesFromExample } from '../../validation.js'
+import { checkField, emptyValues, tidyNumber, ungroupNumber, validateForm, valuesFromExample } from '../../validation.js'
 import { prefersReducedMotion } from '../../scene/RiskField.jsx'
 import Decision from '../decision/Decision.jsx'
 import Analysis, { ANALYSIS_MS, ANALYSIS_OUT_MS } from './Analysis.jsx'
@@ -30,10 +30,12 @@ const DEMO_PAUSE_MS = 1400
  * @param {() => void} props.onServiceError  relit l'état du système (voyant)
  * @param {() => void} props.onOpenModel
  * @param {(prediction: object) => void} props.onPrediction  décision reçue, pour l'historique
- * @param {Record<string, 'agree'|'disagree'>} props.feedbacks  avis, par identifiant d'inférence
- * @param {(inferenceId: string, feedback: 'agree'|'disagree') => void} props.onFeedback
+ * @param {Record<string, {feedback: 'agree'|'disagree', comment: string|null}>} props.feedbacks  avis et commentaire,
+ *   par identifiant d'inférence
+ * @param {(inferenceId: string, saved: {feedback: 'agree'|'disagree', comment: string|null}) => void} props.onFeedback
  * @param {{prediction: object}|null} props.reopen  décision à réafficher, demandée depuis le suivi
  * @param {(mood: 'idle'|'approve'|'reject') => void} props.onMood  ambiance du fond animé
+ * @param {number} props.home  change à chaque clic sur le logo : retour au choix du dossier
  */
 export default function LoanRequest({
   ref,
@@ -46,6 +48,7 @@ export default function LoanRequest({
   onFeedback,
   reopen,
   onMood,
+  home,
 }) {
   const { fields, examples } = schema
   // Écran affiché : choice (choisir un dossier), file (le dossier), decision (la décision),
@@ -63,7 +66,7 @@ export default function LoanRequest({
   const [prediction, setPrediction] = useState(null)
   // Verdict déjà révélé de la décision affichée : le fond animé prend sa couleur.
   const [verdict, setVerdict] = useState('idle')
-  // Envoi sans décision : {error, details, payload, profile, sentAt}.
+  // Envoi sans décision : {error, details, advice, payload, profile, sentAt}.
   const [failure, setFailure] = useState(null)
   // Champ à atteindre après l'affichage (premier champ en erreur), une fois les facultatifs dépliés.
   const [focusRequest, setFocusRequest] = useState(null)
@@ -97,6 +100,16 @@ export default function LoanRequest({
     showDecision(reopened)
     // Seulement quand une nouvelle demande arrive de l'historique.
   }, [reopen])
+
+  // Clic sur le logo : retour à l'écran 1, comme « Nouvelle demande ». Une demande encore en cours
+  // est oubliée. Un clic déjà là au montage de la partie (formulaire rechargé) a déjà été traité.
+  const handledHome = useRef(home)
+  useEffect(() => {
+    if (home === handledHome.current) return
+    handledHome.current = home
+    backToChoice()
+    // Seulement quand le logo est cliqué.
+  }, [home])
 
   useImperativeHandle(ref, () => ({
     async play(chosen) {
@@ -140,7 +153,24 @@ export default function LoanRequest({
   function checkOnLeave(name) {
     // Un champ vide n'est signalé qu'à l'envoi, pour ne pas gêner pendant la saisie.
     if ((values[name] ?? '').trim() === '') return
-    setErrors((previous) => withError(previous, name, checkField(fieldNamed(name), values[name]).error))
+    const field = fieldNamed(name)
+    setErrors((previous) => withError(previous, name, checkField(field, values[name]).error))
+    // Un nombre accepté est réécrit à la française (« 6000 » devient « 6 000 ») : la valeur ne
+    // change pas, donc une demande en cours reste valable.
+    setValues((previous) => {
+      const tidy = tidyNumber(field, previous[name])
+      return tidy === previous[name] ? previous : { ...previous, [name]: tidy }
+    })
+  }
+
+  // En entrant dans un champ numérique, ses espaces disparaissent (« 60 000 » devient « 60000 ») :
+  // on peut effacer ou ajouter un chiffre sans créer d'espace mal placée. La valeur ne change pas.
+  function ungroupOnEnter(name) {
+    const field = fieldNamed(name)
+    setValues((previous) => {
+      const plain = ungroupNumber(field, previous[name])
+      return plain === previous[name] ? previous : { ...previous, [name]: plain }
+    })
   }
 
   function openFile(chosen) {
@@ -222,15 +252,25 @@ export default function LoanRequest({
     if (SERVICE_ERRORS.has(error?.code)) onServiceError()
     const explanation = explainError(error, { fields })
     // Champs du formulaire refusés par l'API (422) : leur message s'affiche sous la saisie, comme
-    // ceux du contrôle local.
+    // ceux du contrôle local. Si le 422 vise aussi un champ que le formulaire ne connaît pas,
+    // l'écran d'erreur montre en plus la liste et le conseil de recharger la page.
     const refused = explanation.fieldErrors
-    if (Object.keys(refused).length > 0) {
-      setErrors((previous) => ({ ...previous, ...refused }))
+    if (Object.keys(refused).length > 0) setErrors((previous) => ({ ...previous, ...refused }))
+    if (explanation.formOnly) {
       show('file', false)
       focusFirstError(refused)
       return
     }
-    setFailure({ error, details: explanation.details, payload, profile: sentProfile, sentAt })
+    // Le conseil n'est affiché que pour un 422 : pour les autres erreurs, le message de l'API ou
+    // de http.js dit déjà quoi faire.
+    setFailure({
+      error,
+      details: explanation.details,
+      advice: error?.code === 'VALIDATION_ERROR' ? explanation.advice : '',
+      payload,
+      profile: sentProfile,
+      sentAt,
+    })
     show('error')
   }
 
@@ -271,6 +311,7 @@ export default function LoanRequest({
       <RequestError
         error={failure.error}
         details={failure.details}
+        advice={failure.advice}
         fileName={failure.profile === null ? 'Nouveau dossier' : `Dossier ${exampleLabel(failure.profile)}`}
         sentTime={formatTime(failure.sentAt)}
         sending={sending}
@@ -294,6 +335,7 @@ export default function LoanRequest({
         optionalOpen={optionalOpen}
         onToggleOptional={setOptionalOpen}
         onChange={updateValue}
+        onFocus={ungroupOnEnter}
         onBlur={checkOnLeave}
         onSubmit={handleSubmit}
         onClear={clearForm}

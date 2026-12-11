@@ -11,7 +11,8 @@ import { Count, SplitText } from '../motion.jsx'
 /**
  * @param {object} props
  * @param {object[]} props.entries  points de la séance, dans l'ordre d'arrivée
- * @param {Record<string, 'agree'|'disagree'>} props.feedbacks  avis, par identifiant d'inférence
+ * @param {Record<string, {feedback: 'agree'|'disagree', comment: string|null}>} props.feedbacks  avis et commentaire,
+ *   par identifiant d'inférence
  * @param {() => void} props.onClear
  * @param {(prediction: object) => void} props.onReopen  réaffiche une décision dans la partie Demande de prêt
  * @param {() => void} props.onNew  ouvre la partie Demande de prêt

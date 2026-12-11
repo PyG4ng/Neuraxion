@@ -4,11 +4,11 @@
 //
 // Ce module ne dépend ni de React ni de Vite : les tests l'importent tel quel.
 import { explainDecision } from './explain.js'
+import { FEEDBACK_WORDS } from './feedback.js'
 import { formatMetric, readDate } from './format.js'
 import { exampleLabel } from './schema.js'
 import { trainingVerdict } from './training.js'
 
-const FEEDBACK_WORDS = { agree: 'd’accord', disagree: 'pas d’accord' }
 
 /**
  * @typedef {object} PredictionEntry
@@ -22,12 +22,13 @@ const FEEDBACK_WORDS = { agree: 'd’accord', disagree: 'pas d’accord' }
  * @property {'training'} kind
  * @property {number} id
  * @property {Date} at   heure de la réponse
- * @property {string|null} version  version en service après l'entraînement : celle que l'API donne
- *   pour un modèle promu, sinon celle lue avant le lancement (un modèle refusé ne change rien)
+ * @property {string|null} version  version en service après l'entraînement : celle relue dans
+ *   GET /health après la réponse ; si elle n'a pas pu être relue, celle que l'API donne pour un
+ *   modèle promu, sinon celle lue avant le lancement (un modèle refusé ne change rien)
  * @property {string} preset
  * @property {object} response  réponse 200 de POST /train
  * @property {object|null} before
- * @property {object|null} after
+ * @property {object|null|undefined} after  undefined si GET /health n'a pas répondu
  */
 
 /** Point d'une prédiction reçue. */
@@ -42,9 +43,14 @@ export function predictionEntry(id, prediction) {
   }
 }
 
-/** Point d'un entraînement terminé. before et after : modèle en service lu avant et après. */
+/**
+ * Point d'un entraînement terminé. before et after : modèle en service lu avant et après
+ * (after vaut undefined si GET /health n'a pas répondu, voir servedModel dans health.js).
+ */
 export function trainingEntry(id, { preset, response, before, after, finishedAt }) {
-  const version = response.status === 'promoted' ? response.model_version : (before?.version ?? null)
+  let version
+  if (after !== undefined) version = after?.version ?? null
+  else version = response.status === 'promoted' ? response.model_version : (before?.version ?? null)
   return { kind: 'training', id, at: finishedAt, version, preset, response, before, after }
 }
 
@@ -71,7 +77,7 @@ export function bandLabel(version) {
 /**
  * Ce que montre un point de la frise : marqueur, titre, ligne, avis.
  * @param {PredictionEntry|TrainingEntry} entry
- * @param {'agree'|'disagree'|undefined} [feedback]
+ * @param {{feedback: 'agree'|'disagree', comment: string|null}} [feedback]  avis enregistré
  */
 export function pointSummary(entry, feedback) {
   if (entry.kind === 'prediction') {
@@ -80,7 +86,7 @@ export function pointSummary(entry, feedback) {
       marker: decision.approved ? 'approved' : 'rejected',
       title: fileTitle(entry.prediction.profile),
       line: `${decision.approved ? 'accordé' : 'refusé'} · ${decision.probability}`,
-      feedback: feedback ? `avis\u00a0: ${FEEDBACK_WORDS[feedback]}` : null,
+      feedback: feedback ? `avis\u00a0: ${FEEDBACK_WORDS[feedback.feedback]}` : null,
     }
   }
   const promoted = entry.response.status === 'promoted'
@@ -96,7 +102,7 @@ export function pointSummary(entry, feedback) {
  * Détail d'un point choisi, sous la frise.
  * @param {PredictionEntry|TrainingEntry} entry
  * @param {string} time  heure du point, déjà écrite
- * @param {'agree'|'disagree'|undefined} [feedback]
+ * @param {{feedback: 'agree'|'disagree', comment: string|null}} [feedback]  avis enregistré
  */
 export function pointDetail(entry, time, feedback) {
   if (entry.kind === 'prediction') {
@@ -110,7 +116,9 @@ export function pointDetail(entry, time, feedback) {
         `Modèle ${response.model_name}, version ${response.model_version}.`,
       code: decision.inferenceId,
       codeLabel: null,
-      feedback: `Avis\u00a0: ${feedback ? FEEDBACK_WORDS[feedback] : 'aucun'}`,
+      feedback: feedback
+        ? `Avis\u00a0: ${FEEDBACK_WORDS[feedback.feedback]}${feedback.comment ? ', avec un commentaire' : ''}`
+        : 'Avis\u00a0: aucun',
     }
   }
   const verdict = trainingVerdict(entry.response, entry.before, entry.after)
@@ -119,7 +127,8 @@ export function pointDetail(entry, time, feedback) {
     title: `Entraînement ${entry.preset} · ${verdict.title} · ${time}`,
     text:
       `${verdict.metricLabel}\u00a0: ${verdict.metric}, seuil de promotion\u00a0: ` +
-      `${formatMetric(entry.response.promotion_threshold)}. ${verdict.sentence}`,
+      `${formatMetric(entry.response.promotion_threshold)}. ${verdict.sentence}` +
+      (verdict.warning ? ` ${verdict.warning}` : ''),
     code: entry.response.run_id,
     codeLabel: 'Run MLflow',
     feedback: null,

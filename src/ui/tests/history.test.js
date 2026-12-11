@@ -70,7 +70,9 @@ test('bandeaux : une version qui revient ouvre un nouveau bandeau', () => {
 
 test('points : les textes de l’écran C2', () => {
   assert.deepEqual(
-    session.map((entry, index) => pointSummary(entry, index === 1 ? 'agree' : undefined)),
+    session.map((entry, index) =>
+      pointSummary(entry, index === 1 ? { feedback: 'agree', comment: 'Dossier solide.' } : undefined),
+    ),
     [
       { marker: 'approved', title: 'Prudent', line: 'accordé · 8,83\u00a0%', feedback: null },
       { marker: 'approved', title: 'Moyen', line: 'accordé · 18,85\u00a0%', feedback: 'avis\u00a0: d’accord' },
@@ -99,7 +101,11 @@ test('détail d’une prédiction : le texte de l’écran C2', () => {
     codeLabel: null,
     feedback: 'Avis\u00a0: aucun',
   })
-  assert.equal(pointDetail(session[1], '10:15:42', 'disagree').feedback, 'Avis\u00a0: pas d’accord')
+  const disagree = { feedback: 'disagree', comment: null }
+  assert.equal(pointDetail(session[1], '10:15:42', disagree).feedback, 'Avis\u00a0: pas d’accord')
+  // Le commentaire n'est pas recopié dans la frise : elle dit seulement qu'il y en a un.
+  const commented = { feedback: 'disagree', comment: 'Revenus stables depuis dix ans.' }
+  assert.equal(pointDetail(session[1], '10:15:42', commented).feedback, 'Avis\u00a0: pas d’accord, avec un commentaire')
 })
 
 test('détail d’un entraînement : préréglage, verdict, ROC-AUC, seuil de promotion et run', () => {
@@ -116,13 +122,29 @@ test('détail d’un entraînement : préréglage, verdict, ROC-AUC, seuil de pr
   assert.equal(pointDetail(session[4], '10:24:40').title, 'Entraînement faible · Modèle refusé · 10:24:40')
 })
 
-test('version d’un entraînement : celle de l’API si promu, sinon celle d’avant le lancement', () => {
-  // after vaut V3 : la relecture de GET /health peut être en retard, la réponse de l'API fait foi.
-  const promoted = trainingEntry(8, { preset: 'rapide', response: PROMOTED, before: V3, after: V3, finishedAt: at })
-  assert.equal(promoted.version, '4')
-  // after vaut null (GET /health injoignable) : la version d'avant reste en service.
-  const rejected = trainingEntry(9, { preset: 'faible', response: REJECTED, before: V4, after: null, finishedAt: at })
-  assert.equal(rejected.version, '4')
-  const none = trainingEntry(10, { preset: 'faible', response: REJECTED, before: null, after: null, finishedAt: at })
-  assert.equal(none.version, null)
+test('version d’un entraînement : celle relue dans GET /health après la réponse', () => {
+  const entry = (response, before, after) => trainingEntry(8, { preset: 'rapide', response, before, after, finishedAt: at })
+  assert.equal(entry(PROMOTED, V3, V4).version, '4')
+  // Promu mais pas rechargé : l'API répond 200 promoted et /predict garde la version 3, ou plus rien.
+  assert.equal(entry(PROMOTED, V3, V3).version, '3')
+  assert.equal(entry(PROMOTED, V3, null).version, null)
+  assert.equal(entry(REJECTED, V4, V4).version, '4')
+  assert.equal(entry(REJECTED, V4, null).version, null)
+})
+
+test('version d’un entraînement : sans relecture de GET /health, celle de l’API si promu, sinon celle d’avant', () => {
+  const entry = (response, before) => trainingEntry(9, { preset: 'faible', response, before, after: undefined, finishedAt: at })
+  assert.equal(entry(PROMOTED, V3).version, '4')
+  assert.equal(entry(REJECTED, V4).version, '4')
+  assert.equal(entry(REJECTED, null).version, null)
+})
+
+test('détail d’un entraînement promu mais pas rechargé : la frise le dit aussi', () => {
+  const entry = trainingEntry(11, { preset: 'rapide', response: PROMOTED, before: V3, after: V3, finishedAt: at })
+  assert.equal(
+    pointDetail(entry, '10:20:05').text,
+    'ROC-AUC sur les prêts de 2014\u00a0: 0,6690, seuil de promotion\u00a0: 0,6502. ' +
+      'credit-default, version 4, est promue dans le registre, mais l’API n’a pas pu la charger. ' +
+      'Les demandes de prêt utilisent encore la version 3.',
+  )
 })

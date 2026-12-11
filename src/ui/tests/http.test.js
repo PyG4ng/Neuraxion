@@ -231,6 +231,49 @@ test('POST /feedback : une réponse qui ne reprend pas l’avis envoyé devient 
   assert.deepEqual(checkFeedback(upper, INFERENCE, 'agree'), upper)
 })
 
+test('POST /feedback : le commentaire part avec l’avis, sans espaces autour', async (t) => {
+  const stored = { inference_id: INFERENCE, feedback: 'disagree', comment: 'Revenus stables.' }
+  const calls = fakeFetch(t, () => Response.json(stored))
+  assert.deepEqual(await fetchFeedback(INFERENCE, 'disagree', '  Revenus stables.\n'), stored)
+  assert.deepEqual(JSON.parse(calls[0].options.body), {
+    inference_id: INFERENCE,
+    feedback: 'disagree',
+    comment: 'Revenus stables.',
+  })
+})
+
+test('POST /feedback : un commentaire vide n’est pas envoyé, et l’API efface l’ancien', async (t) => {
+  const calls = fakeFetch(t, () => Response.json({ inference_id: INFERENCE, feedback: 'agree', comment: null }))
+  for (const comment of ['', '   ', '\n\t', null, undefined]) {
+    await fetchFeedback(INFERENCE, 'agree', comment)
+    assert.deepEqual(JSON.parse(calls.at(-1).options.body), { inference_id: INFERENCE, feedback: 'agree' }, JSON.stringify(comment))
+  }
+  // Un commentaire qui n'est pas un texte est une erreur de programmation : rien ne part.
+  for (const comment of [42, true, ['a'], { a: 1 }, Number.NaN]) {
+    await assert.rejects(fetchFeedback(INFERENCE, 'agree', comment), TypeError, String(comment))
+  }
+  assert.equal(calls.length, 5)
+})
+
+test('POST /feedback : le commentaire de la réponse doit être un texte ou null, et null si aucun n’est parti', () => {
+  const body = (comment) => ({ inference_id: INFERENCE, feedback: 'agree', comment })
+  // Commentaire envoyé : l'API renvoie ce qu'elle a enregistré (elle peut retirer d'autres espaces).
+  assert.deepEqual(checkFeedback(body('Bon dossier.'), INFERENCE, 'agree', 'Bon dossier.'), body('Bon dossier.'))
+  assert.deepEqual(checkFeedback(body(null), INFERENCE, 'agree', '\u001f'), body(null))
+  for (const comment of [undefined, '', 42, ['a'], {}]) {
+    assert.throws(() => checkFeedback(body(comment), INFERENCE, 'agree', 'Bon dossier.'), { code: 'UNEXPECTED_RESPONSE' }, String(comment))
+  }
+  // Aucun commentaire envoyé : la réponse n'en a pas (API d'avant #82) ou vaut null.
+  assert.deepEqual(checkFeedback({ inference_id: INFERENCE, feedback: 'agree' }, INFERENCE, 'agree'), {
+    inference_id: INFERENCE,
+    feedback: 'agree',
+  })
+  assert.deepEqual(checkFeedback(body(null), INFERENCE, 'agree', '  '), body(null))
+  for (const comment of ['Bon dossier.', '', 0]) {
+    assert.throws(() => checkFeedback(body(comment), INFERENCE, 'agree', null), { code: 'UNEXPECTED_RESPONSE' }, String(comment))
+  }
+})
+
 test('POST /feedback : 404 et 503 gardent le message de l’API', async (t) => {
   const detail = 'Aucune inférence réussie ne porte cet identifiant.'
   fakeFetch(t, () => Response.json({ detail, code: 'NOT_FOUND', errors: null }, { status: 404 }))

@@ -108,7 +108,9 @@ test('422 : le message d’un champ du formulaire va sous ce champ, un champ inc
     { label: 'nickname', message: 'champ inconnu' },
   ])
   // Un champ que le formulaire ne connaît pas : le contrat de l'API a changé depuis son chargement.
+  // Le message reste sous Montant demandé, et l'écran d'erreur montre aussi la liste et le conseil (U2).
   assert.match(explanation.advice, /rechargez la page/)
+  assert.equal(explanation.formOnly, false)
 })
 
 test('422 sur des champs du formulaire seulement : corriger les champs signalés', () => {
@@ -122,6 +124,8 @@ test('422 sur des champs du formulaire seulement : corriger les champs signalés
   assert.equal(explanation.message, "L'API a refusé la demande : un champ ne respecte pas le contrat de données.")
   assert.deepEqual(explanation.fieldErrors, { dti: 'doit être inférieur ou égal à 100' })
   assert.equal(explanation.advice, 'Corrigez les champs signalés, puis renvoyez la demande.')
+  // Toutes les erreurs portent sur le formulaire : la saisie suffit, pas d'écran d'erreur.
+  assert.equal(explanation.formOnly, true)
 })
 
 test('422 sur le corps entier : nommé « Corps de la demande », sans champ du formulaire en erreur', () => {
@@ -135,6 +139,7 @@ test('422 sur le corps entier : nommé « Corps de la demande », sans champ du 
   assert.deepEqual(explanation.details, [{ label: 'Corps de la demande', message: 'JSON invalide' }])
   assert.deepEqual(explanation.fieldErrors, {})
   assert.match(explanation.advice, /rechargez la page/)
+  assert.equal(explanation.formOnly, false)
 })
 
 test('503 sans modèle, 503 sans base, 500 : un titre par code, et la saisie hors de cause', () => {
@@ -149,6 +154,7 @@ test('503 sans modèle, 503 sans base, 500 : un titre par code, et la saisie hor
     assert.match(explanation.advice, /^La saisie n'est pas en cause/, code)
     assert.deepEqual(explanation.fieldErrors, {}, code)
     assert.deepEqual(explanation.details, [], code)
+    assert.equal(explanation.formOnly, false, code)
   }
 })
 
@@ -182,4 +188,36 @@ test('code non prévu ou erreur hors de l’API : le message reçu est affiché 
   assert.equal(schema.title, 'Erreur inattendue')
   assert.equal(schema.message, "Le schéma reçu de l'API ne décrit aucun champ.")
   assert.equal(explainError(undefined).message, 'Erreur inconnue.')
+})
+
+test('422 dont le champ inconnu n’est pas le premier : les champs du formulaire gardent leur message, l’écran d’erreur s’affiche', () => {
+  const error = new ApiError({
+    status: 422,
+    code: 'VALIDATION_ERROR',
+    detail: 'La demande a été refusée : 3 champs ne respectent pas le contrat.',
+    errors: [
+      { field: 'dti', message: 'doit être inférieur ou égal à 100' },
+      { field: 'loan_amnt', message: 'doit être supérieur ou égal à 500' },
+      { field: 'nickname', message: 'champ inconnu' },
+    ],
+  })
+  const explanation = explainError(error, { fields: FIELDS })
+  assert.deepEqual(explanation.fieldErrors, {
+    dti: 'doit être inférieur ou égal à 100',
+    loan_amnt: 'doit être supérieur ou égal à 500',
+  })
+  assert.equal(explanation.details.length, 3)
+  assert.deepEqual(explanation.details[2], { label: 'nickname', message: 'champ inconnu' })
+  assert.equal(explanation.formOnly, false)
+  assert.match(explanation.advice, /rechargez la page/)
+})
+
+test('422 sans liste de champs : ni message sous un champ, ni formulaire seul en cause', () => {
+  const explanation = explainError(
+    new ApiError({ status: 422, code: 'VALIDATION_ERROR', detail: 'Refusée.', errors: null }),
+    { fields: FIELDS },
+  )
+  assert.deepEqual(explanation.fieldErrors, {})
+  assert.equal(explanation.formOnly, false)
+  assert.match(explanation.advice, /rechargez la page/)
 })

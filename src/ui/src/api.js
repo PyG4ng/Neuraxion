@@ -11,6 +11,7 @@ import {
   fetchSchema,
   fetchTraining,
 } from './http.js'
+import { feedbackBody } from './feedback.js'
 
 export { ApiError } from './http.js'
 
@@ -45,8 +46,11 @@ export async function train(preset, key) {
   return fetchTraining(preset, key)
 }
 
-/** POST /feedback : accord ou désaccord avec une décision. */
-export async function sendFeedback(inferenceId, feedback) {
-  if (SIMULATED) return checkFeedback(await (await mock()).sendFeedback(inferenceId, feedback), inferenceId, feedback)
-  return fetchFeedback(inferenceId, feedback)
+/** POST /feedback : accord ou désaccord avec une décision, et commentaire facultatif. */
+export async function sendFeedback(inferenceId, feedback, comment = null) {
+  if (SIMULATED) {
+    const response = await (await mock()).sendFeedback(feedbackBody(inferenceId, feedback, comment))
+    return checkFeedback(response, inferenceId, feedback, comment)
+  }
+  return fetchFeedback(inferenceId, feedback, comment)
 }

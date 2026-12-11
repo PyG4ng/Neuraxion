@@ -5,14 +5,21 @@
 import { useEffect, useId, useImperativeHandle, useRef, useState } from 'react'
 import { SIMULATED, train } from '../../api.js'
 import { formatElapsed, formatMetric, formatPercent, formatTime } from '../../format.js'
-import { statusRows } from '../../health.js'
+import { servedModel, statusRows } from '../../health.js'
 import { errorMessage } from '../../messages.js'
 import { scalePosition, scaleTicks } from '../../scale.js'
 import { burst } from '../../scene/burst.js'
 import { prefersReducedMotion, pulseField } from '../../scene/RiskField.jsx'
-import { DEFAULT_PRESET, PRESETS, checkTrainingKey, trainingVerdict } from '../../training.js'
+import {
+  DEFAULT_PRESET,
+  PRESETS,
+  checkTrainingKey,
+  keyRefused,
+  modelAtLaunch,
+  trainingVerdict,
+} from '../../training.js'
 import { CopyButton, CopyStatus, ScreenTitle, SimulatedMark, useCopy } from '../common.jsx'
-import { ArrowRight, RefreshIcon, StatusIcon } from '../icons.jsx'
+import { ArrowRight, RefreshIcon, StatusIcon, WarningIcon } from '../icons.jsx'
 import { Count, SplitText } from '../motion.jsx'
 import Rule, { useReveal } from '../Rule.jsx'
 import { FieldError } from '../loan/fields.jsx'
@@ -35,6 +42,8 @@ export default function ModelSpace({ ref, health, checking, onRefreshHealth, onT
   const [preset, setPreset] = useState(DEFAULT_PRESET)
   const [trainingKey, setTrainingKey] = useState('')
   const [keyError, setKeyError] = useState(null)
+  // Erreur de lancement qui ne vient pas de la clé (409, 500, API injoignable...).
+  const [launchError, setLaunchError] = useState(null)
   // Change quand la clé doit reprendre le focus (erreur, ou étape de la visite guidée).
   const [keyFocus, setKeyFocus] = useState(0)
   const [run, setRun] = useState(null)
@@ -61,8 +70,11 @@ export default function ModelSpace({ ref, health, checking, onRefreshHealth, onT
     setMoved(focusTitle)
   }
 
-  function refuse(message) {
-    setKeyError(message)
+  // Retour au choix avec un message. Le champ de la clé, vidé au départ de la requête, reprend le
+  // focus pour la retaper ; il n'est marqué en erreur que si c'est la clé qui est refusée.
+  function refuse(message, { onKey = true } = {}) {
+    setKeyError(onKey ? message : null)
+    setLaunchError(onKey ? null : message)
     setKeyFocus((count) => count + 1)
     show('choose', false)
   }
@@ -77,9 +89,13 @@ export default function ModelSpace({ ref, health, checking, onRefreshHealth, onT
     const key = trainingKey
     setTrainingKey('')
     setKeyError(null)
-    const started = { preset, startedAt: new Date(), before: health.model }
+    setLaunchError(null)
+    const started = { preset, startedAt: new Date() }
     setRun(started)
     show('waiting')
+    // Le modèle en service est relu au lancement (modelAtLaunch) : le verdict dit quelle version
+    // la nouvelle remplace.
+    const before = modelAtLaunch(servedModel(await onRefreshHealth()), health.model)
     let response = null
     let error = null
     try {
@@ -87,15 +103,17 @@ export default function ModelSpace({ ref, health, checking, onRefreshHealth, onT
     } catch (caught) {
       error = caught
     }
-    const after = (await onRefreshHealth()).model
+    // Le voyant et la fiche du modèle sont relus après chaque entraînement. Après une promotion,
+    // ils disent si l'API sert vraiment la nouvelle version (trainingVerdict).
+    const after = servedModel(await onRefreshHealth())
     if (response) {
-      setResult({ response, before: started.before, after })
+      setResult({ response, before, after })
       setVerdict('idle')
-      onTrained({ ...started, response, after, finishedAt: new Date() })
+      onTrained({ ...started, before, response, after, finishedAt: new Date() })
       show('result')
       return
     }
-    refuse(errorMessage(error))
+    refuse(errorMessage(error), { onKey: keyRefused(error) })
   }
 
   return (
@@ -124,6 +142,7 @@ export default function ModelSpace({ ref, health, checking, onRefreshHealth, onT
             if (keyError) setKeyError(null)
           }}
           keyError={keyError}
+          launchError={launchError}
           onLaunch={launch}
           keyFocus={keyFocus}
           focus={moved}
@@ -135,7 +154,10 @@ export default function ModelSpace({ ref, health, checking, onRefreshHealth, onT
           response={result.response}
           before={result.before}
           after={result.after}
-          onAgain={() => show('choose')}
+          onAgain={() => {
+            setLaunchError(null)
+            show('choose')
+          }}
           onVerdict={setVerdict}
           focus={moved}
         />
@@ -197,7 +219,9 @@ function ModelCard({ health, checking, onRefresh, active }) {
   )
 }
 
-function PresetChoice({ preset, onPreset, trainingKey, onKey, keyError, onLaunch, keyFocus, focus }) {
+// Une clé refusée (401, 403) s'affiche sous la clé ; les autres erreurs de lancement (409, 500,
+// API injoignable...) sous le bouton, sans désigner la clé. Les deux gardent le message de l'API.
+function PresetChoice({ preset, onPreset, trainingKey, onKey, keyError, launchError, onLaunch, keyFocus, focus }) {
   const keyId = useId()
   const keyInput = useRef(null)
   useEffect(() => {
@@ -211,7 +235,9 @@ function PresetChoice({ preset, onPreset, trainingKey, onKey, keyError, onLaunch
           Entraîner un nouveau modèle
         </ScreenTitle>
         <p className="lead">
-          Le nouveau modèle ne remplace celui en service que si sa ROC-AUC atteint le seuil de promotion.
+          default montre une promotion avec le modèle du projet, faible montre un refus, et rapide fait un essai plus
+          court avec un modèle un peu moins bon. Le nouveau modèle ne remplace celui en service que si sa ROC-AUC
+          atteint le seuil de promotion.
         </p>
       </div>
       <div role="radiogroup" aria-label="Préréglage" className="preset-grid">
@@ -257,6 +283,11 @@ function PresetChoice({ preset, onPreset, trainingKey, onKey, keyError, onLaunch
           Lancer l’entraînement
           <ArrowRight />
         </button>
+        {launchError && (
+          <p className="error-message training-launch-error" role="alert">
+            {launchError} La clé a été effacée&nbsp;: retapez-la pour relancer.
+          </p>
+        )}
       </div>
     </form>
   )
@@ -339,6 +370,12 @@ function TrainingResult({ response, before, after, onAgain, onVerdict, focus }) 
               <SplitText text={verdict.title} />
             </ScreenTitle>
             <p className="verdict-reason">{verdict.sentence}</p>
+            {verdict.warning && (
+              <p className="verdict-warning" role="alert">
+                <WarningIcon size={16} />
+                {verdict.warning}
+              </p>
+            )}
             {SIMULATED && <SimulatedMark />}
           </div>
         </div>
