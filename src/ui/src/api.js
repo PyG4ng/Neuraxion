@@ -1,7 +1,9 @@
 // Appels à l'API, ou au mode simulé quand l'interface est lancée par npm run dev:mock.
-// Les appels HTTP eux-mêmes sont dans http.js.
+// Les appels HTTP eux-mêmes sont dans http.js. Les réponses simulées passent par les mêmes contrôles
+// de format (checkPrediction, checkTraining, checkFeedback) que celles de l'API.
 import {
   checkFeedback,
+  checkPrediction,
   checkTraining,
   fetchFeedback,
   fetchHealth,
@@ -27,7 +29,7 @@ export async function getSchema() {
 
 /** POST /predict : probabilité de défaut et décision pour une demande. */
 export async function predict(payload) {
-  if (SIMULATED) return (await mock()).predict(payload)
+  if (SIMULATED) return checkPrediction(await (await mock()).predict(payload))
   return fetchPrediction(payload)
 }
 

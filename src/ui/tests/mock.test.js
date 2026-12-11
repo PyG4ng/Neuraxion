@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { checkTraining } from '../src/http.js'
+import { checkPrediction, checkTraining } from '../src/http.js'
 import { SIMULATED_MODEL, simulatedPrediction } from '../src/mock/predict.js'
 import { PROMOTION_THRESHOLD, simulatedTraining } from '../src/mock/train.js'
 
@@ -33,6 +33,13 @@ test('la décision simulée suit la règle de l’API : refus si probabilité >=
     assert.ok(response.default_probability >= 0 && response.default_probability <= 1)
     const expected = response.default_probability >= response.decision_threshold ? 'reject' : 'approve'
     assert.equal(response.decision, expected)
+  }
+})
+
+test('les réponses simulées passent le contrôle de format de l’interface (checkPrediction)', () => {
+  for (const example of Object.values(mockSchema.examples)) {
+    const response = simulatedPrediction(example)
+    assert.equal(checkPrediction(response), response)
   }
 })
 
