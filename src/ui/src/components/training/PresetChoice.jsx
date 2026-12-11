@@ -1,5 +1,6 @@
-// Temps 1 de l'entraînement (B1, B5) : choisir un préréglage et taper la clé. Toutes les erreurs
-// de lancement s'affichent sous la clé, avec le message de l'API.
+// Temps 1 de l'entraînement (B1, B5) : choisir un préréglage et taper la clé. Une clé refusée
+// (401, 403) s'affiche sous la clé ; les autres erreurs de lancement (409, 500, API injoignable...)
+// sous le bouton, sans désigner la clé. Les deux gardent le message de l'API.
 import { useEffect, useId, useRef } from 'react'
 import defaultSvg from '../../drawings/preset-default.svg?raw'
 import faibleSvg from '../../drawings/preset-faible.svg?raw'
@@ -17,12 +18,23 @@ const PRESET_DRAWINGS = { default: defaultSvg, rapide: rapideSvg, faible: faible
  * @param {(preset: string) => void} props.onPreset
  * @param {string} props.trainingKey
  * @param {(key: string) => void} props.onKey
- * @param {string|null} props.keyError
+ * @param {string|null} props.keyError     clé refusée, avant l'envoi ou par l'API
+ * @param {string|null} props.launchError  autre erreur de lancement
  * @param {(event: Event) => void} props.onLaunch
  * @param {number} props.keyFocus  change quand le champ de la clé doit reprendre le focus (erreur)
  * @param {boolean} props.focus     le titre prend le focus à l'arrivée
  */
-export default function PresetChoice({ preset, onPreset, trainingKey, onKey, keyError, onLaunch, keyFocus, focus }) {
+export default function PresetChoice({
+  preset,
+  onPreset,
+  trainingKey,
+  onKey,
+  keyError,
+  launchError,
+  onLaunch,
+  keyFocus,
+  focus,
+}) {
   const keyId = useId()
   const keyInput = useRef(null)
   useEffect(() => {
@@ -91,6 +103,11 @@ export default function PresetChoice({ preset, onPreset, trainingKey, onKey, key
           Lancer l’entraînement
         </button>
       </div>
+      {launchError && (
+        <p className="error-message training-launch-error" role="alert">
+          {launchError} La clé a été effacée&nbsp;: retapez-la pour relancer.
+        </p>
+      )}
     </form>
   )
 }

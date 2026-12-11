@@ -25,12 +25,13 @@ export const VISIBLE_POINTS = 8
  * @property {'training'} kind
  * @property {number} id
  * @property {Date} at   heure de la réponse
- * @property {string|null} version  version en service après l'entraînement : celle que l'API donne
- *   pour un modèle promu, sinon celle lue avant le lancement (un modèle refusé ne change rien)
+ * @property {string|null} version  version en service après l'entraînement : celle relue dans
+ *   GET /health après la réponse ; si elle n'a pas pu être relue, celle que l'API donne pour un
+ *   modèle promu, sinon celle lue avant le lancement (un modèle refusé ne change rien)
  * @property {string} preset
  * @property {object} response  réponse 200 de POST /train
  * @property {object|null} before
- * @property {object|null} after
+ * @property {object|null|undefined} after  undefined si GET /health n'a pas répondu
  */
 
 /** Point d'une prédiction reçue. */
@@ -45,9 +46,14 @@ export function predictionEntry(id, prediction) {
   }
 }
 
-/** Point d'un entraînement terminé. before et after : modèle en service lu avant et après. */
+/**
+ * Point d'un entraînement terminé. before et after : modèle en service lu avant et après
+ * (after vaut undefined si GET /health n'a pas répondu, voir servedModel dans health.js).
+ */
 export function trainingEntry(id, { preset, response, before, after, finishedAt }) {
-  const version = response.status === 'promoted' ? response.model_version : (before?.version ?? null)
+  let version
+  if (after !== undefined) version = after?.version ?? null
+  else version = response.status === 'promoted' ? response.model_version : (before?.version ?? null)
   return { kind: 'training', id, at: finishedAt, version, preset, response, before, after }
 }
 
@@ -124,7 +130,8 @@ export function pointDetail(entry, time, feedback) {
     title: `Entraînement ${entry.preset} · ${verdict.title} · ${time}`,
     text:
       `${verdict.metricLabel}\u00a0: ${verdict.metric}, seuil de promotion\u00a0: ` +
-      `${formatMetric(entry.response.promotion_threshold)}. ${verdict.sentence}`,
+      `${formatMetric(entry.response.promotion_threshold)}. ${verdict.sentence}` +
+      (verdict.warning ? ` ${verdict.warning}` : ''),
     code: entry.response.run_id,
     codeLabel: 'Run MLflow',
     feedback: null,

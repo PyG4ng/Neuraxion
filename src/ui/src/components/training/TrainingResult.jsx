@@ -16,7 +16,8 @@ import { SimulatedPill } from '../status/Simulated.jsx'
  * @param {object} props
  * @param {object} props.response  réponse 200 de POST /train
  * @param {object|null} props.before  modèle en service au lancement
- * @param {object|null} props.after   modèle en service lu après la réponse
+ * @param {object|null|undefined} props.after  modèle en service lu après la réponse, undefined si
+ *   GET /health n'a pas répondu
  * @param {() => void} props.onAgain
  * @param {boolean} props.focus
  */
@@ -35,6 +36,11 @@ export default function TrainingResult({ response, before, after, onAgain, focus
           {SIMULATED && <SimulatedPill />}
         </div>
         <p className="training-sentence">{verdict.sentence}</p>
+        {verdict.warning && (
+          <p className="error-message training-warning" data-tone="warning" role="alert">
+            {verdict.warning}
+          </p>
+        )}
         <div className="training-figures">
           <dl className="figures">
             <div>

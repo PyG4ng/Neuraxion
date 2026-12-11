@@ -262,3 +262,7 @@
   line-height: 1.5;
   color: var(--nx-texte-2);
 }
+
+.training-launch-error {
+  margin-top: -4px;
+}
