@@ -1,7 +1,7 @@
 // Textes de la carte de résultat (src/ui/src/explain.js) : décision expliquée, erreurs de l'API.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { explainDecision, explainError, formatDateTime, formatPercentPair } from '../src/explain.js'
+import { explainDecision, explainError, formatPercentPair } from '../src/explain.js'
 import { ApiError } from '../src/http.js'
 
 // Intl met une espace insécable fine avant « % » : les textes sont comparés avec des espaces simples.
@@ -21,28 +21,37 @@ const RESPONSE = {
   model_version: '1',
 }
 
-test('prêt accordé : probabilité sous le seuil, repères de la jauge, enregistrement', () => {
-  const decision = explainDecision(RESPONSE, { timeZone: 'Europe/Paris' })
+test('prêt accordé : une phrase sans vocabulaire technique, avec le risque estimé et la limite', () => {
+  const decision = explainDecision(RESPONSE)
   assert.equal(decision.approved, true)
   assert.equal(decision.title, 'Prêt accordé')
-  assert.equal(plain(decision.probability), '9,1 %')
+  assert.equal(plain(decision.probability), '9,10 %')
   assert.equal(plain(decision.threshold), '38 %')
-  assert.equal(decision.reason, 'La probabilité de défaut reste sous le seuil : le prêt est accordé.')
-  assert.deepEqual(decision.gauge, { probability: 9.1, threshold: 38 })
+  assert.equal(plain(decision.reason), 'Le risque estimé, 9,10 %, est sous la limite acceptée, 38 %.')
   assert.equal(decision.inferenceId, RESPONSE.inference_id)
-  assert.equal(plain(decision.recordedAt), '27 novembre 2026 à 10:15:42')
+  assert.equal(decision.createdAt.toISOString(), '2026-11-27T09:15:42.120Z')
 })
 
 test('prêt refusé : probabilité au-dessus du seuil, ou égale au seuil', () => {
-  const above = explainDecision({ ...RESPONSE, default_probability: 0.606, decision: 'reject' })
+  const above = explainDecision({
+    ...RESPONSE,
+    default_probability: 0.708,
+    decision: 'reject',
+    decision_threshold: 0.31,
+  })
+  assert.equal(above.approved, false)
   assert.equal(above.title, 'Prêt refusé')
-  assert.equal(above.reason, 'La probabilité de défaut dépasse le seuil : le prêt est refusé.')
-  assert.equal(plain(above.probability), '60,6 %')
+  assert.equal(plain(above.reason), 'Le risque estimé, 70,80 %, atteint ou dépasse la limite acceptée, 31 %.')
 
   const equal = explainDecision({ ...RESPONSE, default_probability: 0.38, decision: 'reject' })
-  assert.equal(equal.reason, 'La probabilité de défaut atteint le seuil : le prêt est refusé.')
-  assert.equal(plain(equal.probability), '38 %')
-  assert.equal(plain(equal.threshold), '38 %')
+  assert.equal(plain(equal.reason), 'Le risque estimé, 38,00 %, atteint ou dépasse la limite acceptée, 38 %.')
+})
+
+test('le verdict vient de la décision de l’API, pas d’un calcul de l’interface', () => {
+  // Réponse que checkPrediction aurait refusée : explainDecision ne la corrige pas.
+  const decision = explainDecision({ ...RESPONSE, decision: 'reject' })
+  assert.equal(decision.approved, false)
+  assert.equal(decision.title, 'Prêt refusé')
 })
 
 test('deux valeurs proches ne s’affichent jamais pareil : assez de décimales pour les départager', () => {
@@ -50,24 +59,23 @@ test('deux valeurs proches ne s’affichent jamais pareil : assez de décimales 
     const texts = formatPercentPair(probability, threshold)
     return [plain(texts.probability), plain(texts.threshold)]
   }
-  assert.deepEqual(pair(0.091, 0.38), ['9,1 %', '38 %'])
-  // Avec une décimale, les deux donneraient « 31 % ».
+  assert.deepEqual(pair(0.091, 0.38), ['9,10 %', '38 %'])
+  // La troisième décimale ne sort que s’il la faut : sans elle, 30,996 % s’écrirait « 31,00 % ».
   assert.deepEqual(pair(0.3096, 0.31), ['30,96 %', '31 %'])
+  assert.deepEqual(pair(0.30996, 0.31), ['30,996 %', '31 %'])
   assert.deepEqual(pair(0.30961, 0.30962), ['30,961 %', '30,962 %'])
-  assert.deepEqual(pair(0.31, 0.31), ['31 %', '31 %'])
+  assert.deepEqual(pair(0.31, 0.31), ['31,00 %', '31 %'])
+  // Trop proches pour quatre décimales : arrondies telles quelles, jamais déplacées ni hors de 0 à 100 %.
+  assert.deepEqual(pair(0.3099999, 0.31), ['31,00 %', '31 %'])
+  assert.deepEqual(pair(0, 0.0000001), ['0,00 %', '0 %'])
+  assert.deepEqual(pair(1, 0.9999999), ['100,00 %', '100 %'])
 })
 
 test('identifiant ou date absents de la réponse : rien d’inventé', () => {
   const decision = explainDecision({ ...RESPONSE, inference_id: undefined, created_at: 'hier' })
   assert.equal(decision.inferenceId, null)
-  assert.equal(decision.recordedAt, null)
-})
-
-test('date de l’API : microsecondes de Python acceptées, date illisible ignorée', () => {
-  assert.equal(plain(formatDateTime('2026-12-10T00:15:42.120000Z', 'UTC')), '10 décembre 2026 à 00:15:42')
-  assert.equal(plain(formatDateTime('2026-12-10T00:15:42+00:00', 'UTC')), '10 décembre 2026 à 00:15:42')
-  assert.equal(formatDateTime('pas une date'), null)
-  assert.equal(formatDateTime(undefined), null)
+  assert.equal(decision.createdAt, null)
+  assert.equal(explainDecision({ ...RESPONSE, inference_id: '' }).inferenceId, null)
 })
 
 test("API injoignable : « L'API ne répond pas », et la saisie n'est pas en cause", () => {
@@ -104,7 +112,9 @@ test('422 : le message d’un champ du formulaire va sous ce champ, un champ inc
     { label: 'nickname', message: 'champ inconnu' },
   ])
   // Un champ que le formulaire ne connaît pas : le contrat de l'API a changé depuis son chargement.
+  // Le message reste sous Montant demandé, et l'écran d'erreur montre aussi la liste et le conseil (U2).
   assert.match(explanation.advice, /rechargez la page/)
+  assert.equal(explanation.formOnly, false)
 })
 
 test('422 sur des champs du formulaire seulement : corriger les champs signalés', () => {
@@ -118,6 +128,8 @@ test('422 sur des champs du formulaire seulement : corriger les champs signalés
   assert.equal(explanation.message, "L'API a refusé la demande : un champ ne respecte pas le contrat de données.")
   assert.deepEqual(explanation.fieldErrors, { dti: 'doit être inférieur ou égal à 100' })
   assert.equal(explanation.advice, 'Corrigez les champs signalés, puis renvoyez la demande.')
+  // Toutes les erreurs portent sur le formulaire : la saisie suffit, pas d'écran d'erreur.
+  assert.equal(explanation.formOnly, true)
 })
 
 test('422 sur le corps entier : nommé « Corps de la demande », sans champ du formulaire en erreur', () => {
@@ -131,6 +143,7 @@ test('422 sur le corps entier : nommé « Corps de la demande », sans champ du 
   assert.deepEqual(explanation.details, [{ label: 'Corps de la demande', message: 'JSON invalide' }])
   assert.deepEqual(explanation.fieldErrors, {})
   assert.match(explanation.advice, /rechargez la page/)
+  assert.equal(explanation.formOnly, false)
 })
 
 test('503 sans modèle, 503 sans base, 500 : un titre par code, et la saisie hors de cause', () => {
@@ -145,6 +158,7 @@ test('503 sans modèle, 503 sans base, 500 : un titre par code, et la saisie hor
     assert.match(explanation.advice, /^La saisie n'est pas en cause/, code)
     assert.deepEqual(explanation.fieldErrors, {}, code)
     assert.deepEqual(explanation.details, [], code)
+    assert.equal(explanation.formOnly, false, code)
   }
 })
 
@@ -178,4 +192,36 @@ test('code non prévu ou erreur hors de l’API : le message reçu est affiché 
   assert.equal(schema.title, 'Erreur inattendue')
   assert.equal(schema.message, "Le schéma reçu de l'API ne décrit aucun champ.")
   assert.equal(explainError(undefined).message, 'Erreur inconnue.')
+})
+
+test('422 dont le champ inconnu n’est pas le premier : les champs du formulaire gardent leur message, l’écran d’erreur s’affiche', () => {
+  const error = new ApiError({
+    status: 422,
+    code: 'VALIDATION_ERROR',
+    detail: 'La demande a été refusée : 3 champs ne respectent pas le contrat.',
+    errors: [
+      { field: 'dti', message: 'doit être inférieur ou égal à 100' },
+      { field: 'loan_amnt', message: 'doit être supérieur ou égal à 500' },
+      { field: 'nickname', message: 'champ inconnu' },
+    ],
+  })
+  const explanation = explainError(error, { fields: FIELDS })
+  assert.deepEqual(explanation.fieldErrors, {
+    dti: 'doit être inférieur ou égal à 100',
+    loan_amnt: 'doit être supérieur ou égal à 500',
+  })
+  assert.equal(explanation.details.length, 3)
+  assert.deepEqual(explanation.details[2], { label: 'nickname', message: 'champ inconnu' })
+  assert.equal(explanation.formOnly, false)
+  assert.match(explanation.advice, /rechargez la page/)
+})
+
+test('422 sans liste de champs : ni message sous un champ, ni formulaire seul en cause', () => {
+  const explanation = explainError(
+    new ApiError({ status: 422, code: 'VALIDATION_ERROR', detail: 'Refusée.', errors: null }),
+    { fields: FIELDS },
+  )
+  assert.deepEqual(explanation.fieldErrors, {})
+  assert.equal(explanation.formOnly, false)
+  assert.match(explanation.advice, /rechargez la page/)
 })

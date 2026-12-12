@@ -1,0 +1,57 @@
+/* Variables de design de l'interface : clair, net, arrondi. Un seul thème.
+   Les couleurs --field-* sont lues par le fond animé (scene/field.js), en #rrggbb. */
+
+:root {
+  color-scheme: light;
+
+  --font-display: 'Plus Jakarta Sans', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  --font-text: 'Plus Jakarta Sans', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: 'JetBrains Mono', Consolas, 'Courier New', monospace;
+
+  --bg: #f4f6f1;
+  --surface: #ffffff;
+  --surface-2: #eef1ea;
+  --veil: rgba(255, 255, 255, 0.78);
+  --line: rgba(14, 21, 18, 0.1);
+  --line-strong: rgba(14, 21, 18, 0.24);
+
+  --ink: #0e1512;
+  --ink-2: #47524c;
+  --ink-3: #616d66;
+  --on-ink: #ffffff;
+  --on-ink-2: rgba(255, 255, 255, 0.72);
+
+  /* Vert de la marque : --accent pour le texte et les traits, --accent-bright pour les aplats. */
+  --accent: #08804f;
+  --accent-bright: #12c27e;
+  --accent-soft: #dff5ea;
+  --lime: #c8f169;
+  --on-accent: #ffffff;
+
+  --approve: #08804f;
+  --approve-bright: #12c27e;
+  --approve-soft: #dff5ea;
+  --reject: #c63a20;
+  --reject-bright: #ff6a4d;
+  --reject-soft: #ffe7e0;
+  --warn: #8a5300;
+  --warn-soft: #fff1cf;
+
+  --field-bg: #f4f6f1;
+  --field-a: #c9f2dc;
+  --field-b: #e6f7b0;
+  --field-c: #d5e8ff;
+  --field-idle: #bff0d8;
+  --field-approve: #8fe8c0;
+  --field-reject: #ffc4b4;
+  --field-strength: 0.85;
+
+  --radius: 28px;
+  --radius-md: 18px;
+  --radius-sm: 12px;
+  --shadow: 0 1px 0 rgba(14, 21, 18, 0.03), 0 26px 50px -30px rgba(14, 21, 18, 0.22);
+  --shadow-lift: 0 2px 0 rgba(14, 21, 18, 0.03), 0 40px 70px -32px rgba(14, 21, 18, 0.38);
+  --page: 1200px;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --spring: cubic-bezier(0.2, 1.5, 0.35, 1);
+}

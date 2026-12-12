@@ -2,12 +2,14 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { exampleLabel, parseFields } from '../src/schema.js'
+import { exampleLabel, keepNumbersWithWords, layoutFields, parseFields } from '../src/schema.js'
 
-const mockSchema = JSON.parse(readFileSync(new URL('../src/mock/schema.json', import.meta.url), 'utf8'))
+const illustrationSchema = JSON.parse(
+  readFileSync(new URL('./fixtures/schema-illustration.json', import.meta.url), 'utf8'),
+)
 
 test('le schéma du contrat C4 donne quatre champs, dans l’ordre du contrat', () => {
-  const fields = parseFields(mockSchema.request_schema)
+  const fields = parseFields(illustrationSchema.request_schema)
   assert.deepEqual(
     fields.map((field) => field.name),
     ['loan_amnt', 'annual_inc', 'dti', 'home_ownership'],
@@ -15,7 +17,7 @@ test('le schéma du contrat C4 donne quatre champs, dans l’ordre du contrat', 
 })
 
 test('un nombre obligatoire garde ses bornes, son libellé et son unité', () => {
-  const [loanAmount] = parseFields(mockSchema.request_schema)
+  const [loanAmount] = parseFields(illustrationSchema.request_schema)
   assert.deepEqual(loanAmount, {
     name: 'loan_amnt',
     label: 'Montant demandé',
@@ -30,7 +32,7 @@ test('un nombre obligatoire garde ses bornes, son libellé et son unité', () =>
 })
 
 test('un champ facultatif (anyOf avec null) est lu dans sa branche non nulle', () => {
-  const dti = parseFields(mockSchema.request_schema).find((field) => field.name === 'dti')
+  const dti = parseFields(illustrationSchema.request_schema).find((field) => field.name === 'dti')
   assert.equal(dti.required, false)
   assert.equal(dti.kind, 'number')
   assert.equal(dti.min, 0)
@@ -40,7 +42,7 @@ test('un champ facultatif (anyOf avec null) est lu dans sa branche non nulle', (
 })
 
 test('des valeurs permises donnent une liste déroulante', () => {
-  const home = parseFields(mockSchema.request_schema).find((field) => field.name === 'home_ownership')
+  const home = parseFields(illustrationSchema.request_schema).find((field) => field.name === 'home_ownership')
   assert.equal(home.kind, 'select')
   assert.equal(home.valueType, 'string')
   assert.deepEqual(home.options, ['RENT', 'OWN', 'MORTGAGE'])
@@ -84,4 +86,44 @@ test('les profils d’exemple ont un libellé lisible', () => {
   assert.equal(exampleLabel('risque'), 'Risqué')
   assert.equal(exampleLabel('prudent'), 'Prudent')
   assert.equal(exampleLabel('tres_risque'), 'Tres risque')
+})
+
+test('écran du dossier : nombres obligatoires, puis tuiles obligatoires, puis facultatifs', () => {
+  const v1 = JSON.parse(readFileSync(new URL('../src/mock/schema.json', import.meta.url), 'utf8'))
+  const { numbers, choices, optional, order } = layoutFields(parseFields(v1.request_schema))
+  const names = (fields) => fields.map((field) => field.name)
+  assert.deepEqual(names(numbers), ['loan_amnt', 'annual_inc', 'dti', 'fico_range_low', 'revol_bal'])
+  assert.deepEqual(names(choices), ['home_ownership', 'purpose'])
+  assert.equal(optional.length, 8)
+  assert.ok(optional.every((field) => !field.required))
+  assert.deepEqual(names(order), [...names(numbers), ...names(choices), ...names(optional)])
+})
+
+test('écran du dossier : une liste facultative reste avec les facultatifs', () => {
+  const fields = parseFields({
+    properties: {
+      a: { type: 'number' },
+      b: { anyOf: [{ type: 'string', enum: ['x', 'y'] }, { type: 'null' }], default: null },
+      c: { type: 'string', enum: ['x'] },
+    },
+    required: ['a', 'c'],
+  })
+  const { numbers, choices, optional } = layoutFields(fields)
+  assert.deepEqual(
+    [numbers, choices, optional].map((group) => group.map((field) => field.name)),
+    [['a'], ['c'], ['b']],
+  )
+})
+
+test('libellés : un nombre reste collé au mot qui le suit, le reste du texte ne change pas', () => {
+  assert.equal(
+    keepNumbersWithWords('Part des cartes utilisées à plus de 75 %'),
+    'Part des cartes utilisées à plus de 75\u00a0%',
+  )
+  assert.equal(keepNumbersWithWords('Demandes sur 6 mois (hors auto)'), 'Demandes sur 6\u00a0mois (hors auto)')
+  assert.equal(keepNumbersWithWords('Montant demandé'), 'Montant demandé')
+  assert.equal(keepNumbersWithWords('Note 3 '), 'Note 3 ')
+  const v1 = JSON.parse(readFileSync(new URL('../src/mock/schema.json', import.meta.url), 'utf8'))
+  const labels = parseFields(v1.request_schema).map((field) => field.label)
+  assert.ok(labels.includes('Comptes de crédit ouverts sur les 24\u00a0derniers mois'))
 })
