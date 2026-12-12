@@ -16,19 +16,19 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 12px;
-  padding: clamp(28px, 5vw, 56px);
+  gap: 8px;
+  padding: clamp(20px, 2.6vw, 28px);
 }
 
 .history-empty-title {
   font-family: var(--font-display);
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 800;
   letter-spacing: -0.02em;
 }
 
 .history-empty .btn {
-  margin-top: 8px;
+  margin-top: 6px;
 }
 
 /* Chiffres de la séance : des pastilles à la taille de leur contenu, sur une ligne. La couleur du

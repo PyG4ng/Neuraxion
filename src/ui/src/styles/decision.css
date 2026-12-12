@@ -253,7 +253,7 @@
 }
 
 .feedback-choice {
-  min-height: 54px;
+  min-height: 46px;
 }
 
 .feedback-choice[aria-pressed='true'][data-feedback='agree'] {

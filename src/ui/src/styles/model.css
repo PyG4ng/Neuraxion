@@ -711,15 +711,15 @@
 .preset-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 16px;
+  gap: 12px;
 }
 
 .preset-card {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 24px;
+  gap: 6px;
+  padding: 18px 20px;
   border: 2px solid transparent;
   border-radius: var(--radius);
   background: var(--surface);
@@ -756,10 +756,10 @@
 /* Rond en haut à droite : coché quand le préréglage est choisi. */
 .preset-check {
   position: absolute;
-  top: 22px;
-  right: 22px;
-  width: 26px;
-  height: 26px;
+  top: 18px;
+  right: 18px;
+  width: 22px;
+  height: 22px;
   border: 2px solid var(--line-strong);
   border-radius: 50%;
   transition:
@@ -776,9 +776,9 @@
 }
 
 .preset-name {
-  padding-right: 34px;
+  padding-right: 30px;
   font-family: var(--font-display);
-  font-size: 30px;
+  font-size: 22px;
   font-weight: 800;
   line-height: 1.1;
   letter-spacing: -0.035em;
@@ -811,7 +811,7 @@
   align-items: center;
   gap: 9px;
   margin-top: auto;
-  padding-top: 12px;
+  padding-top: 6px;
   font-size: 14px;
   font-weight: 700;
 }
