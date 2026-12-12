@@ -1,17 +1,20 @@
-// Espace Modèle : les préréglages du contrat de l'API, le contrôle de la clé avant l'envoi,
+// Espace technique : les préréglages du contrat de l'API, le contrôle de la clé avant l'envoi,
 // et les textes du verdict de POST /train (TrainResponse, docs/api.md).
 //
 // Ce module ne dépend ni de React ni de Vite : les tests l'importent tel quel.
 import { formatMetric, formatPercent } from './format.js'
 
-/** Préréglages fixés par le contrat de l'API, dans l'ordre des cartes. */
+/**
+ * Préréglages fixés par le contrat de l'API, dans l'ordre des cartes. label : leur nom à l'écran ;
+ * expected : le résultat que docs/api.md annonce sur les prêts de 2014, affiché comme attendu.
+ */
 export const PRESETS = [
-  { id: 'default', description: 'Toute la période d’entraînement, avec la configuration finale du projet.' },
-  { id: 'rapide', description: '50 000 prêts tirés au hasard : un peu plus court, pour un modèle un peu moins bon.' },
-  { id: 'faible', description: 'Une régression logistique sur deux variables, faite pour être refusée.' },
+  { id: 'default', label: 'Complet', description: 'Toute la période d’entraînement, avec la configuration finale du projet.', expected: 'promu' },
+  { id: 'rapide', label: 'Rapide', description: '50 000 prêts tirés au hasard : un peu plus court, pour un modèle un peu moins bon.', expected: 'promu' },
+  { id: 'faible', label: 'Volontairement faible', description: 'Une régression logistique sur deux variables, faite pour être refusée.', expected: 'refusé' },
 ]
 
-/** Préréglage choisi à l'arrivée dans l'espace Modèle : le modèle du projet, celui que la démonstration promeut. */
+/** Préréglage choisi à l'arrivée dans l'Espace technique : le modèle du projet, celui que la démonstration promeut. */
 export const DEFAULT_PRESET = 'default'
 
 // Un en-tête HTTP envoyé par le navigateur ne peut contenir que des caractères sur un octet :
@@ -51,6 +54,28 @@ export function modelAtLaunch(read, shown) {
 // Libellés des métriques connues ; une autre garde son nom d'API.
 const METRIC_LABELS = { roc_auc: 'ROC-AUC sur les prêts de 2014' }
 
+/** Nom d'un préréglage à l'écran ; un préréglage inconnu garde son nom d'API. */
+export function presetLabel(id) {
+  return PRESETS.find((preset) => preset.id === id)?.label ?? id
+}
+
+/**
+ * Métrique du modèle en service. GET /health ne la renvoie pas : elle n'est connue que si un
+ * entraînement de la séance a promu la version servie. Sinon null, rien n'est supposé.
+ * @param {{version: string}|null} model  modèle en service (GET /health)
+ * @param {{response: object}[]} trainings  entraînements de la séance, dans l'ordre
+ * @returns {{label: string, value: string}|null}
+ */
+export function servedMetric(model, trainings) {
+  if (!model) return null
+  const run = trainings.findLast(
+    ({ response }) => response.status === 'promoted' && response.model_version === model.version,
+  )
+  if (!run) return null
+  const { metric_name, metric_value } = run.response
+  return { label: METRIC_LABELS[metric_name] ?? metric_name, value: formatMetric(metric_value) }
+}
+
 /**
  * Verdict de l'entraînement, avec les phrases du kit de design. Le verdict vient de status, jamais
  * recalculé ; la pastille compare seulement la métrique au seuil de promotion.
@@ -60,7 +85,8 @@ const METRIC_LABELS = { roc_auc: 'ROC-AUC sur les prêts de 2014' }
  * l'ancien modèle, ou plus aucun (docs/api.md, POST /train). GET /health, relu après la réponse,
  * le dit : warning explique alors ce que servent vraiment les demandes de prêt.
  * @param {object} response  réponse 200 de POST /train, contrôlée par checkTraining (http.js)
- * @param {{name: string, version: string}|null} before  modèle en service au lancement
+ * @param {{name: string, version: string}|null|undefined} before  modèle en service au lancement,
+ *   undefined s'il n'a pas pu être lu
  * @param {{name: string, version: string}|null|undefined} after  modèle en service lu après la
  *   réponse (servedModel, health.js) : null s'il n'y en a aucun, undefined si GET /health n'a pas
  *   répondu
@@ -93,12 +119,14 @@ export function trainingVerdict(response, before, after) {
     }
   } else {
     const current = after === undefined ? before : after
-    sentence = current
-      ? `Le modèle en service reste ${current.name}, version ${current.version}.`
-      : 'Aucun modèle n’est en service.'
+    if (current) sentence = `Le modèle en service reste ${current.name}, version ${current.version}.`
+    else if (current === null) sentence = 'Aucun modèle n’est en service.'
+    else sentence = 'Le modèle en service n’a pas pu être relu.'
   }
   return {
     promoted,
+    // La version promue est bien celle qui répond aux demandes.
+    served: promoted && after?.version === version,
     title: promoted ? 'Modèle promu' : 'Modèle refusé',
     sentence,
     warning,

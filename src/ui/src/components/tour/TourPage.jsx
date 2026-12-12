@@ -111,8 +111,8 @@ export default function TourPage({
             <span className="tour-card-number">3</span>
             <h3>Un garde-fou</h3>
             <p>
-              Un nouveau modèle ne remplace celui en service que si sa ROC-AUC atteint le seuil de promotion. Sinon le
-              refus est tracé et rien ne change.
+              Un modèle candidat ne remplace celui en service que s’il passe la barre&nbsp;: sa ROC-AUC doit atteindre le
+              seuil de promotion. Sinon le refus est tracé et rien ne change.
             </p>
           </article>
         </div>
@@ -147,7 +147,7 @@ export default function TourPage({
                 <div className="tour-step-body">
                   <h3>{step.title}</h3>
                   <p>{step.say}</p>
-                  <StepNote step={step} simulated={simulated} />
+                  <StepNote step={step} copyMessage={copyMessage} />
                   <StepResult step={step} state={state} health={health} />
                 </div>
                 <button
@@ -157,17 +157,17 @@ export default function TourPage({
                   aria-busy={running === step.id || undefined}
                   onClick={() => onActivate(step)}
                 >
-                  {running === step.id ? 'En cours…' : state.done ? 'Rejouer' : step.action}
+                  {running === step.id ? 'En cours…' : state.done && step.kind === 'predict' ? 'Rejouer' : step.action}
                   {current && running !== step.id && <ArrowRight />}
                 </button>
               </li>
             )
           })}
         </ol>
-        <CopyStatus message={copyMessage} />
         <p className="tour-foot">
           <span className="kbd">Page suiv.</span> joue l’étape suivante, comme une télécommande de présentation. Une
           barre de présentation vous suit sur les écrans du produit.
+          {simulated && ' En mode simulé, il n’y a ni base ni MLflow\u00a0: les deux étapes qui les montrent sont retirées.'}
         </p>
       </section>
     </div>
@@ -186,21 +186,24 @@ function ChapterHead({ number, id, title, children }) {
   )
 }
 
-// Ce qu'une étape montre en dehors de l'interface, ou pourquoi elle n'a rien à montrer.
-function StepNote({ step, simulated }) {
+// Ce qu'une étape montre en dehors de l'interface, ou ce qu'elle laisse à faire.
+function StepNote({ step, copyMessage }) {
   if (step.kind === 'database') {
-    return simulated ? (
-      <p className="tour-step-note">En mode simulé, rien n’est écrit en base.</p>
-    ) : (
-      <pre id={COMMAND_ID} className="code-box">
-        {PSQL_COMMAND}
-      </pre>
+    return (
+      <>
+        <pre id={COMMAND_ID} className="code-box">
+          {PSQL_COMMAND}
+        </pre>
+        <CopyStatus message={copyMessage} />
+      </>
     )
   }
-  if (step.kind === 'mlflow' && simulated) return <p className="tour-step-note">En mode simulé, il n’y a pas de MLflow.</p>
   if (step.kind === 'train') {
     return (
-      <p className="tour-step-note">L’espace Modèle s’ouvre sur ce préréglage&nbsp;: il reste à taper la clé et à lancer.</p>
+      <p className="tour-step-note">
+        L’Espace technique s’ouvre avec ce préréglage choisi. Tapez la clé, lancez, puis suivez le candidat jusqu’à la
+        barre.
+      </p>
     )
   }
   return null
@@ -264,7 +267,7 @@ const FLOWS = {
         path: 'uiToApi',
         nodes: ['ui', 'api'],
         code: 'POST /train',
-        text: 'L’espace Modèle lance l’entraînement, protégé par une clé.',
+        text: 'L’Espace technique lance l’entraînement, protégé par une clé.',
       },
       {
         path: 'baseToApi',

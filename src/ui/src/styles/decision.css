@@ -463,7 +463,3 @@
   margin-top: 3px;
   color: var(--lime);
 }
-
-.reveal[data-landed] .verdict-warning {
-  animation: rise 0.6s var(--ease) 0.45s backwards;
-}

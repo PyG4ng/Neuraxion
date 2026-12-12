@@ -1,6 +1,6 @@
 // La jauge : une barre graduée, un seuil, et une valeur qui vient s'y placer.
-// Elle sert à la décision (probabilité de défaut contre seuil de décision) et au verdict d'un
-// entraînement (ROC-AUC contre seuil de promotion). Les places viennent de scale.js.
+// Elle sert à la décision (probabilité de défaut contre seuil de décision). Les places viennent de
+// scale.js. useReveal sert aussi à l'Espace technique, pour la métrique d'un candidat.
 import { useEffect, useState } from 'react'
 import { easeOut } from '../scale.js'
 
@@ -49,7 +49,6 @@ function alignment(at) {
  * @param {{at: number, label: string}[]} props.ticks  graduations, at en pourcentage de la largeur
  * @param {{at: number, label: string}} props.threshold
  * @param {number} props.markerAt      place de la valeur, en pourcentage de la largeur
- * @param {'low'|'high'} props.good    côté favorable : sous le seuil (décision) ou au-dessus (entraînement)
  * @param {boolean|null} props.outcome  null tant que la valeur court ; ensuite vrai si elle est du bon côté
  * @param {string} props.lowLabel      légende de la zone sous le seuil
  * @param {string} props.highLabel     légende de la zone à partir du seuil
@@ -60,14 +59,13 @@ export default function Rule({
   ticks,
   threshold,
   markerAt,
-  good,
   outcome,
   lowLabel,
   highLabel,
   markerRef,
 }) {
   return (
-    <div className="rule" role="img" aria-label={label} data-good={good} data-outcome={outcome ?? undefined}>
+    <div className="rule" role="img" aria-label={label} data-outcome={outcome ?? undefined}>
       <div className="rule-threshold" style={{ left: `${threshold.at}%` }} data-align={alignment(threshold.at)}>
         <span className="rule-threshold-label">{threshold.label}</span>
       </div>

@@ -59,6 +59,15 @@ test('les étapes suivent docs/demo.md : état, Moyen, Risqué, base, MLflow, de
   assert.equal(steps[1].title, 'Une demande\u00a0: dossier Moyen')
   assert.equal(steps[2].profile, 'risque')
   assert.equal(steps[5].preset, 'default')
+  assert.equal(steps[5].title, 'Un entraînement\u00a0: «\u00a0Complet\u00a0»')
+})
+
+test('en mode simulé, les étapes qui montrent la base et MLflow sont retirées', () => {
+  const ids = (options) => demoSteps(['prudent', 'moyen', 'risque'], options).map((step) => step.id)
+  assert.deepEqual(
+    ids({ simulated: true }),
+    ids().filter((id) => id !== 'base' && id !== 'mlflow'),
+  )
 })
 
 test('avec un autre contrat, le premier et le dernier exemple servent de dossiers', () => {

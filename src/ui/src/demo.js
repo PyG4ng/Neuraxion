@@ -6,7 +6,7 @@
 // Ce module ne dépend ni de React ni de Vite : les tests l'importent tel quel.
 import { explainDecision } from './explain.js'
 import { exampleLabel } from './schema.js'
-import { trainingVerdict } from './training.js'
+import { presetLabel, trainingVerdict } from './training.js'
 
 /** Commande de docs/demo.md (section 3) : les dernières lignes de la table inferences. */
 export const PSQL_COMMAND =
@@ -28,11 +28,13 @@ const DEMO_PRESETS = ['default', 'faible']
  */
 
 /**
- * Étapes de la démonstration, dans l'ordre de docs/demo.md.
+ * Étapes de la démonstration, dans l'ordre de docs/demo.md. En mode simulé, il n'y a ni base ni
+ * MLflow : les deux étapes qui les montrent sont retirées.
  * @param {string[]} profiles  exemples de GET /schema, dans l'ordre du contrat
+ * @param {{simulated?: boolean}} [options]
  * @returns {DemoStep[]}
  */
-export function demoSteps(profiles) {
+export function demoSteps(profiles, { simulated = false } = {}) {
   const steps = [
     {
       id: 'etat',
@@ -53,32 +55,34 @@ export function demoSteps(profiles) {
       action: 'Jouer',
     })
   }
-  steps.push(
-    {
-      id: 'base',
-      kind: 'database',
-      title: 'La ligne créée dans PostgreSQL',
-      say: 'Chaque prédiction ajoute une ligne à la table inferences. Cette commande, lancée à la racine du dépôt, montre les dernières.',
-      action: 'Copier la commande',
-    },
-    {
-      id: 'mlflow',
-      kind: 'mlflow',
-      title: 'La version du modèle dans MLflow',
-      say: 'Dans le Model Registry, la version en service porte l’alias @champion.',
-      action: 'Ouvrir MLflow',
-    },
-  )
+  if (!simulated) {
+    steps.push(
+      {
+        id: 'base',
+        kind: 'database',
+        title: 'La ligne créée dans PostgreSQL',
+        say: 'Chaque prédiction ajoute une ligne à la table inferences. Cette commande, à coller dans un terminal à la racine du dépôt, montre les trois dernières, la plus récente en haut.',
+        action: 'Copier la commande',
+      },
+      {
+        id: 'mlflow',
+        kind: 'mlflow',
+        title: 'La version du modèle dans MLflow',
+        say: 'Dans le Model Registry, la version en service porte l’alias @champion.',
+        action: 'Ouvrir MLflow',
+      },
+    )
+  }
   for (const preset of DEMO_PRESETS) {
     steps.push({
       id: `entrainement-${preset}`,
       kind: 'train',
       preset,
-      title: `Un entraînement\u00a0: préréglage ${preset}`,
+      title: `Un entraînement\u00a0: «\u00a0${presetLabel(preset)}\u00a0»`,
       say:
         preset === 'faible'
-          ? 'Deux variables seulement\u00a0: ce préréglage est fait pour montrer un refus. Le modèle en service ne doit pas changer.'
-          : 'Le nouveau modèle ne remplace celui en service que si sa ROC-AUC atteint le seuil de promotion.',
+          ? 'Deux variables seulement\u00a0: ce candidat est fait pour rester devant la barre. Le modèle en service ne doit pas changer.'
+          : 'Le candidat passe la barre si sa ROC-AUC atteint le seuil de promotion. Il prend alors la place du modèle en service.',
       action: 'Préparer',
     })
   }

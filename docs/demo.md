@@ -100,7 +100,7 @@ La réponse arrive à la fin de l'entraînement, après 35 à 45 secondes :
 
 Le modèle est promu : sa ROC-AUC (0,669) atteint le seuil de promotion (0,6502). L'API le recharge aussitôt, sans redémarrer : `/health` donne la version 2, une nouvelle prédiction dans l'interface affiche « version 2 » dans l'encadré « Détail technique », et dans MLflow l'alias `@champion` est passé sur la version 2.
 
-Le même entraînement peut aussi partir de l'espace « Modèle » de l'interface : choisir `default`, taper la clé, puis cliquer sur « Lancer l'entraînement ». Le verdict s'affiche à la fin, et la partie « Suivi » garde la trace des prédictions et des entraînements de la séance, jusqu'au rechargement de la page.
+Le même entraînement peut aussi partir de l'« Espace technique » de l'interface : choisir « Complet » (`default`), taper la clé, puis cliquer sur « Lancer l'entraînement ». Le verdict s'affiche à la fin, et la partie « Suivi » garde la trace des prédictions et des entraînements de la séance, jusqu'au rechargement de la page.
 
 ## 6. Un entraînement refusé
 
@@ -139,7 +139,7 @@ La première requête, sans clé, reçoit 401 ; la seconde, avec une mauvaise cl
 
 Le bouton « Visite guidée », en haut à droite de l'interface, ouvre une page faite pour la présentation : ce que fait Neuraxion, un schéma animé du trajet d'une demande et d'un entraînement, puis ce scénario étape par étape. « Lancer la démonstration » joue chaque étape dans le vrai écran du produit ; une barre de présentation suit alors en bas de page, et la touche Page suivante (celle d'une télécommande de présentation) joue l'étape suivante. Les étapes 3 et 4 se montrent hors de l'interface : la page copie la commande `psql` et ouvre MLflow.
 
-Sans Docker, `npm run build:demo` (dans `src/ui`) produit `dist/demo/neuraxion-demo.html` : un seul fichier, qui s'ouvre d'un double-clic et tourne en mode simulé. Un bandeau y rappelle que toutes les réponses sont fictives.
+Sans Docker, `npm run build:demo` (dans `src/ui`) produit `dist/demo/neuraxion-demo.html` : un seul fichier, qui s'ouvre d'un double-clic et tourne en mode simulé. Un bandeau y rappelle que toutes les réponses sont fictives. Il n'y a alors ni base ni MLflow : la visite guidée saute les étapes 3 et 4.
 
 ## Recommencer
 

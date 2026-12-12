@@ -2,7 +2,16 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { DEFAULT_PRESET, PRESETS, checkTrainingKey, keyRefused, modelAtLaunch, trainingVerdict } from '../src/training.js'
+import {
+  DEFAULT_PRESET,
+  PRESETS,
+  checkTrainingKey,
+  keyRefused,
+  modelAtLaunch,
+  presetLabel,
+  servedMetric,
+  trainingVerdict,
+} from '../src/training.js'
 import { servedModel } from '../src/health.js'
 
 const V3 = { name: 'credit-default', version: '3', decision_threshold: 0.31 }
@@ -37,6 +46,38 @@ test('les trois préréglages du contrat, dans l’ordre de docs/api.md', () => 
   for (const preset of PRESETS) assert.ok(api.includes(`\`${preset.id}\``), preset.id)
 })
 
+test('le résultat attendu de chaque préréglage est celui de docs/api.md', () => {
+  const api = readFileSync(new URL('../../../docs/api.md', import.meta.url), 'utf8')
+  for (const preset of PRESETS) {
+    const row = api.split('\n').find((line) => line.startsWith(`| \`${preset.id}\` |`))
+    assert.ok(row.split('|')[3].trim().startsWith(`${preset.expected} :`), preset.id)
+  }
+})
+
+test('chaque préréglage a un nom à l’écran ; un préréglage inconnu garde son nom d’API', () => {
+  assert.deepEqual(PRESETS.map((preset) => presetLabel(preset.id)), ['Complet', 'Rapide', 'Volontairement faible'])
+  assert.equal(presetLabel('nouveau'), 'nouveau')
+})
+
+test('métrique du modèle en service : connue seulement si un entraînement de la séance a promu cette version', () => {
+  const promoted = (version, metric_value) => ({
+    response: { status: 'promoted', model_version: version, metric_name: 'roc_auc', metric_value },
+  })
+  const rejected = { response: { status: 'rejected', model_version: null, metric_name: 'roc_auc', metric_value: 0.587 } }
+  const served = { name: 'credit-default', version: '4', decision_threshold: 0.31 }
+  assert.equal(servedMetric(served, []), null)
+  assert.equal(servedMetric(served, [promoted('3', 0.66), rejected]), null)
+  assert.equal(servedMetric(null, [promoted('4', 0.669)]), null)
+  assert.deepEqual(servedMetric(served, [promoted('3', 0.66), promoted('4', 0.669), rejected]), {
+    label: 'ROC-AUC sur les prêts de 2014',
+    value: '0,6690',
+  })
+  // Deux promotions de la même version (registre remis à zéro pendant la séance) : la dernière compte.
+  assert.equal(servedMetric(served, [promoted('4', 0.66), promoted('4', 0.669)]).value, '0,6690')
+  // Une métrique que l'interface ne connaît pas garde son nom d'API.
+  assert.equal(servedMetric(served, [{ response: { ...promoted('4', 0.7).response, metric_name: 'pr_auc' } }]).label, 'pr_auc')
+})
+
 test('à l’arrivée sur l’onglet, default est coché : celui que la démonstration promeut', () => {
   assert.equal(DEFAULT_PRESET, 'default')
   assert.ok(PRESETS.some((preset) => preset.id === DEFAULT_PRESET))
@@ -45,6 +86,7 @@ test('à l’arrivée sur l’onglet, default est coché : celui que la démonst
 test('modèle promu : les textes de l’écran B3', () => {
   assert.deepEqual(trainingVerdict(PROMOTED, V3, V4), {
     promoted: true,
+    served: true,
     title: 'Modèle promu',
     sentence: 'credit-default, version 4, remplace la version 3.',
     warning: null,
@@ -59,6 +101,7 @@ test('modèle promu : les textes de l’écran B3', () => {
 test('modèle refusé : les textes de l’écran B4, sans nouveau seuil de décision', () => {
   assert.deepEqual(trainingVerdict(REJECTED, V4, V4), {
     promoted: false,
+    served: false,
     title: 'Modèle refusé',
     sentence: 'Le modèle en service reste credit-default, version 4.',
     warning: null,
@@ -85,6 +128,10 @@ test('verdict sans modèle connu avant ou après : rien n’est inventé', () =>
   assert.equal(trainingVerdict(PROMOTED, null, undefined).sentence, 'La version 4 est promue dans le registre.')
   assert.equal(trainingVerdict(REJECTED, null, null).sentence, 'Aucun modèle n’est en service.')
   assert.equal(trainingVerdict(REJECTED, null, undefined).sentence, 'Aucun modèle n’est en service.')
+  assert.equal(
+    trainingVerdict(REJECTED, undefined, undefined).sentence,
+    'Le modèle en service n’a pas pu être relu.',
+  )
   assert.equal(trainingVerdict({ ...REJECTED, metric_name: 'pr_auc' }, V3, V3).metricLabel, 'pr_auc')
 })
 
@@ -147,6 +194,13 @@ test('modèle au lancement : celui que GET /health relit, sinon celui du voyant'
   assert.equal(modelAtLaunch(null, V3), null)
   assert.deepEqual(modelAtLaunch(undefined, V3), V3)
   assert.equal(modelAtLaunch(undefined, null), null)
+  assert.equal(modelAtLaunch(undefined, undefined), undefined)
+})
+
+test('un modèle promu n’est dit servi que si l’API sert sa version', () => {
+  assert.equal(trainingVerdict(PROMOTED, V3, V4).served, true)
+  for (const after of [V3, null, undefined]) assert.equal(trainingVerdict(PROMOTED, V3, after).served, false)
+  assert.equal(trainingVerdict(REJECTED, V3, V3).served, false)
 })
 
 test('erreurs de lancement : seules 401 et 403 désignent la clé', () => {

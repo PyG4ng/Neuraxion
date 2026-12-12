@@ -201,7 +201,7 @@ export function StatusBanner({ health, checking, onRefresh, onOpenModel }) {
           <span>{text}</span>
           {health.state === 'no-model' ? (
             <button type="button" className="btn btn-sm" onClick={onOpenModel}>
-              Ouvrir l’espace Modèle
+              Ouvrir l’Espace technique
             </button>
           ) : (
             <button type="button" className="btn btn-sm" onClick={onRefresh} disabled={checking}>

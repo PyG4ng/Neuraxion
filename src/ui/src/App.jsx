@@ -23,7 +23,7 @@ import useHealth from './useHealth.js'
 const TABS = [
   { id: 'demande', label: 'Demande de prêt' },
   { id: 'suivi', label: 'Suivi' },
-  { id: 'modele', label: 'Modèle' },
+  { id: 'modele', label: 'Espace technique' },
 ]
 const TOUR = 'visite'
 const PAGES = [...TABS.map((tab) => tab.id), TOUR]
@@ -97,7 +97,7 @@ export default function App() {
   }, [loadAttempt])
 
   const steps = useMemo(
-    () => (schema.status === 'ready' ? demoSteps(Object.keys(schema.examples)) : []),
+    () => (schema.status === 'ready' ? demoSteps(Object.keys(schema.examples), { simulated: SIMULATED }) : []),
     [schema],
   )
   const progress = demoProgress(steps, history, visited)
@@ -151,19 +151,23 @@ export default function App() {
 
   // Joue une étape de la visite guidée. Une étape de prédiction ou d'entraînement n'est cochée
   // que par sa réponse, quand elle arrive dans le suivi. La base et MLflow se montrent hors de
-  // l'interface : leur étape se joue depuis la page de la visite, où la commande est affichée.
+  // l'interface : la commande est copiée, et la page de la visite s'ouvre là où elle est affichée ;
+  // MLflow s'ouvre dans son onglet.
   async function activate(step) {
     if (running !== null) return
     setPresenting(true)
-    if (step.kind === 'database' || step.kind === 'mlflow') {
+    if (step.kind === 'database') {
+      command.copy('psql', PSQL_COMMAND, COMMAND_ID)
+      visit(step.id)
       if (tab !== TOUR) {
         openTab(TOUR)
         // La page de la visite s'affiche d'abord, puis elle descend jusqu'à l'étape.
         setTimeout(() => document.getElementById(`visite-etape-${step.id}`)?.scrollIntoView({ block: 'center' }), 500)
-        return
       }
-      if (!SIMULATED && step.kind === 'database') command.copy('psql', PSQL_COMMAND, COMMAND_ID)
-      if (!SIMULATED && step.kind === 'mlflow') window.open(mlflowLink(status.health), '_blank', 'noopener')
+      return
+    }
+    if (step.kind === 'mlflow') {
+      window.open(mlflowLink(status.health), '_blank', 'noopener')
       visit(step.id)
       return
     }
@@ -260,6 +264,8 @@ export default function App() {
               checking={status.checking}
               onRefreshHealth={status.refresh}
               onTrained={(run) => addToHistory((id) => trainingEntry(id, run))}
+              trainings={history.filter((entry) => entry.kind === 'training')}
+              mlflowUrl={SIMULATED ? null : mlflowLink(status.health)}
               onMood={(mood) => setMoods((previous) => ({ ...previous, modele: mood }))}
               active={tab === 'modele'}
             />

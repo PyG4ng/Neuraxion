@@ -1,5 +1,5 @@
 // Écran 3 quand l'API n'a pas renvoyé de décision : aucune décision n'est affichée, le dossier
-// est gardé. Aucun modèle validé (503 MODEL_UNAVAILABLE) propose d'aller à l'espace Modèle ;
+// est gardé. Aucun modèle validé (503 MODEL_UNAVAILABLE) propose d'aller à l'Espace technique ;
 // les autres erreurs (API injoignable, base indisponible, erreur interne...) partagent le même
 // écran, chacune avec son message.
 import { errorMessage } from '../../messages.js'
@@ -62,7 +62,7 @@ export default function RequestError({
       {noModel ? (
         <ErrorPanel title="Aucun modèle n’est en service" message={errorMessage(error)} tone="warning" focus={focus}>
           <button type="button" className="btn btn-primary" onClick={onOpenModel}>
-            Ouvrir l’espace Modèle
+            Ouvrir l’Espace technique
           </button>
           {retry}
         </ErrorPanel>

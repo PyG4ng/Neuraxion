@@ -115,7 +115,6 @@ export default function Decision({ prediction, fields, onEdit, onNew, feedback, 
           ticks={TICKS}
           threshold={{ at: scalePosition(threshold), label: `Limite ${decision.threshold}` }}
           markerAt={scalePosition(progress * probability)}
-          good="low"
           outcome={landed ? decision.approved : null}
           lowLabel="Accordé sous la limite"
           highLabel="Refusé à partir de la limite"

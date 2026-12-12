@@ -537,3 +537,35 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Écran de téléphone : la barre ne tient plus sur une ligne. Les onglets passent sous la marque et
+   les outils, sur toute la largeur. */
+@media (max-width: 560px) {
+  .topbar {
+    flex-wrap: wrap;
+    row-gap: 4px;
+    height: auto;
+    padding: 8px 10px;
+    border-radius: 30px;
+  }
+
+  .tabs {
+    order: 1;
+    justify-content: space-between;
+    width: 100%;
+    height: 40px;
+  }
+}
+
+@media (max-width: 350px) {
+  .tab {
+    padding: 0 5px;
+    font-size: 12px;
+  }
+
+  /* Un long libellé passe à la ligne au lieu d'être coupé. */
+  .btn-lg {
+    padding: 8px 22px;
+    white-space: normal;
+  }
+}
