@@ -352,23 +352,3 @@
   font-weight: 700;
   color: var(--warn);
 }
-
-/* Promotion que l'API n'a pas pu charger : ce que servent vraiment les demandes de prêt. */
-.verdict-warning {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  max-width: 46ch;
-  padding: 12px 16px;
-  border-radius: var(--radius-md);
-  background: var(--ink);
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--on-ink);
-}
-
-.verdict-warning svg {
-  flex: none;
-  margin-top: 3px;
-  color: var(--lime);
-}

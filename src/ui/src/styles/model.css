@@ -1,4 +1,4 @@
-/* Espace technique : le parcours du candidat (trois stations sur un panneau sombre), le pupitre
+/* Espace technique : le parcours du candidat (trois stations sur une carte claire), le pupitre
    de lancement, les entraînements de la séance. */
 
 .model-head {
@@ -8,40 +8,25 @@
   gap: 14px;
 }
 
-/* Lueur du parcours : elle suit le candidat, de sa station à celle du modèle en service. */
-@property --glow-x {
-  syntax: '<percentage>';
-  inherits: false;
-  initial-value: 12%;
-}
-
-@property --glow {
-  syntax: '<color>';
-  inherits: false;
-  initial-value: rgba(18, 194, 126, 0.2);
-}
-
-/* Parcours */
+/* Parcours : une carte claire comme les autres. La couleur ne marque que l'état du candidat, de
+   la barre et du modèle en service. */
 .stage {
-  --gap: clamp(20px, 3.4vw, 48px);
-  --mark: 96px;
+  --gap: clamp(18px, 2.6vw, 36px);
+  --mark: 56px;
+  /* Hauteur de l'intitulé d'une station, marge comprise : la voie passe au milieu des repères. */
+  --step: 34px;
   position: relative;
   /* La page remonte jusqu'ici au lancement : le bandeau du haut ne doit pas couvrir le parcours. */
   scroll-margin-top: 112px;
   display: flex;
   flex-direction: column;
-  gap: 28px;
-  padding: clamp(26px, 3.6vw, 44px);
-  overflow: hidden;
-  border-radius: clamp(28px, 3.2vw, 40px);
-  background:
-    radial-gradient(560px circle at var(--glow-x) 150px, var(--glow), transparent 70%),
-    var(--ink);
-  color: var(--on-ink);
-  box-shadow: var(--shadow-lift);
-  transition:
-    --glow-x 0.9s var(--ease),
-    --glow 0.6s;
+  gap: 20px;
+  padding: clamp(20px, 2.6vw, 28px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
 }
 
 /* Le parcours prend le focus au lancement, sans contour : ce n'est pas un bouton. */
@@ -49,39 +34,8 @@
   outline: none;
 }
 
-/* Trame de points, plus dense en haut. */
-.stage::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background-image: radial-gradient(rgba(255, 255, 255, 0.09) 1px, transparent 1.5px);
-  background-size: 22px 22px;
-  mask-image: linear-gradient(to bottom, #000, transparent 80%);
-  pointer-events: none;
-}
-
-.stage[data-state='training'] {
-  --glow: rgba(18, 194, 126, 0.34);
-}
-
-.stage:is([data-state='crossing'], [data-state='opening'], [data-state='passed']) {
-  --glow-x: 46%;
-  --glow: rgba(200, 241, 105, 0.24);
-}
-
-.stage[data-state='promoted'] {
-  --glow-x: 80%;
-  --glow: rgba(200, 241, 105, 0.3);
-}
-
-.stage[data-state='refused'] {
-  --glow-x: 46%;
-  --glow: rgba(255, 106, 77, 0.3);
-}
-
 .stage-path {
   position: relative;
-  z-index: 1;
 }
 
 .stations {
@@ -100,21 +54,21 @@
 
 .station-step {
   height: 20px;
-  margin-bottom: 18px;
-  font-size: 13px;
+  margin-bottom: calc(var(--step) - 20px);
+  font-size: 12.5px;
   font-weight: 800;
   line-height: 20px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   white-space: nowrap;
-  color: var(--on-ink-2);
+  color: var(--ink-3);
 }
 
 .station-step b {
-  margin-right: 10px;
+  margin-right: 8px;
   font-family: var(--font-mono);
   font-weight: 700;
-  color: var(--lime);
+  color: var(--accent);
 }
 
 .station-mark {
@@ -122,58 +76,58 @@
   flex: none;
   width: var(--mark);
   height: var(--mark);
-  margin-bottom: 20px;
+  margin-bottom: 14px;
 }
 
 .station-body {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   min-width: 0;
 }
 
 .station-label {
   overflow-wrap: anywhere;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 700;
-  color: var(--on-ink-2);
+  color: var(--ink-3);
 }
 
 .station-value {
   font-family: var(--font-display);
-  font-size: clamp(34px, 4.1vw, 56px);
+  font-size: clamp(24px, 2.4vw, 30px);
   font-weight: 800;
-  line-height: 1.02;
-  letter-spacing: -0.045em;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   transition: color 0.35s;
 }
 
 /* Une valeur en mots (préréglage, modèle absent) : plus petite, elle peut tenir sur deux lignes. */
 .station-value[data-text] {
-  font-size: clamp(24px, 2.7vw, 36px);
-  line-height: 1.1;
-  letter-spacing: -0.035em;
+  font-size: clamp(18px, 1.8vw, 21px);
+  line-height: 1.2;
+  letter-spacing: -0.01em;
   text-wrap: balance;
 }
 
 .station-sub {
   max-width: 36ch;
-  margin-top: 6px;
-  font-size: 14.5px;
+  margin-top: 4px;
+  font-size: 14px;
   line-height: 1.45;
-  color: var(--on-ink-2);
+  color: var(--ink-2);
 }
 
 /* La voie entre les trois repères : du bord du candidat au bord du modèle en service. La barre
    est en son milieu. */
 .stage-track {
   position: absolute;
-  top: calc(38px + var(--mark) / 2 - 1px);
+  top: calc(var(--step) + var(--mark) / 2 - 1px);
   left: calc(var(--mark) + 10px);
   width: calc((100% + var(--gap)) * 2 / 3 - var(--mark) - 20px);
   height: 2px;
-  background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.3) 0 8px, transparent 8px 18px);
+  background: repeating-linear-gradient(90deg, var(--line-strong) 0 8px, transparent 8px 18px);
 }
 
 /* Trace laissée par le candidat. */
@@ -182,7 +136,7 @@
   position: absolute;
   inset: -1px 0;
   border-radius: 2px;
-  background: linear-gradient(90deg, var(--accent-bright), var(--lime));
+  background: var(--accent-bright);
   transform: scaleX(0);
   transform-origin: left;
 }
@@ -203,7 +157,7 @@
 }
 
 .stage[data-state='refused'] .stage-track::before {
-  background: var(--reject-bright);
+  background: var(--reject);
 }
 
 /* Promu dans le registre, mais pas servi par l'API : le candidat s'arrête après la barre. */
@@ -236,14 +190,12 @@
   position: absolute;
   top: 50%;
   left: calc(-10px - var(--mark) / 2);
-  width: 16px;
-  height: 16px;
-  margin: -8px 0 0 -8px;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
   border-radius: 50%;
-  background: var(--lime);
-  box-shadow:
-    0 0 0 6px rgba(200, 241, 105, 0.2),
-    0 0 28px 8px rgba(200, 241, 105, 0.6);
+  background: var(--accent);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent-bright) 22%, transparent);
   opacity: 0;
 }
 
@@ -256,10 +208,8 @@
 }
 
 .stage[data-state='refused'] .stage-token {
-  background: var(--reject-bright);
-  box-shadow:
-    0 0 0 6px rgba(255, 106, 77, 0.2),
-    0 0 28px 8px rgba(255, 106, 77, 0.55);
+  background: var(--reject);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--reject-bright) 22%, transparent);
   animation: token-bounce 0.7s ease-out forwards;
 }
 
@@ -297,71 +247,67 @@
     opacity: 1;
   }
   45% {
-    left: calc(50% - 96px);
+    left: calc(50% - 64px);
     opacity: 1;
   }
   to {
-    left: calc(50% - 78px);
+    left: calc(50% - 52px);
     opacity: 0;
   }
 }
 
-/* Repère du candidat : deux anneaux et un cœur. Ils tournent pendant l'entraînement. */
+/* Repère du candidat : deux anneaux et un cœur. Ils ne tournent que pendant l'entraînement. */
 .orb-mark span {
   position: absolute;
   inset: 0;
-  border: 9px solid rgba(255, 255, 255, 0.1);
-  border-top-color: rgba(255, 255, 255, 0.42);
+  border: 5px solid var(--line);
+  border-top-color: var(--line-strong);
   border-radius: 50%;
-  animation: spin 9s linear infinite;
   transition:
     border-color 0.4s,
-    background 0.4s,
-    box-shadow 0.4s;
+    background 0.4s;
 }
 
 .orb-mark span:nth-child(2) {
   inset: 18%;
-  animation-duration: 13s;
-  animation-direction: reverse;
 }
 
 .orb-mark span:nth-child(3) {
   inset: 37%;
   border: 0;
-  background: rgba(255, 255, 255, 0.2);
-  animation: none;
+  background: var(--line-strong);
 }
 
 .stage[data-state='training'] .orb-mark span:nth-child(1) {
   border-top-color: var(--accent-bright);
-  animation-duration: 1.4s;
-  animation-timing-function: cubic-bezier(0.5, 0.1, 0.5, 0.9);
+  animation: spin 1.4s cubic-bezier(0.5, 0.1, 0.5, 0.9) infinite;
 }
 
 .stage[data-state='training'] .orb-mark span:nth-child(2) {
-  border-top-color: var(--lime);
-  animation-duration: 2.2s;
+  border-top-color: var(--accent);
+  animation: spin 2.2s linear infinite reverse;
 }
 
 .stage[data-state='training'] .orb-mark span:nth-child(3) {
-  background: #fff;
+  background: var(--accent-bright);
   animation: orb-beat 1.1s ease-in-out infinite;
 }
 
-/* Entraîné : les anneaux se ferment. Sans arc plus clair, leur arrêt ne se voit pas. */
+/* Entraîné : les anneaux se ferment. */
 .stage:not([data-state='idle'], [data-state='training']) .orb-mark span {
-  border-color: rgba(255, 255, 255, 0.5);
-  animation: none;
+  border-color: var(--line-strong);
 }
 
 .stage:not([data-state='idle'], [data-state='training']) .orb-mark span:nth-child(3) {
-  background: var(--lime);
-  box-shadow: 0 0 26px 4px rgba(200, 241, 105, 0.5);
+  background: var(--ink-3);
 }
 
 .stage:is([data-state='opening'], [data-state='promoted'], [data-state='passed']) .orb-mark span {
-  border-color: var(--lime);
+  border-color: var(--accent-bright);
+}
+
+.stage:is([data-state='opening'], [data-state='promoted'], [data-state='passed']) .orb-mark span:nth-child(3) {
+  background: var(--accent);
 }
 
 .stage[data-state='refused'] .orb-mark span {
@@ -369,8 +315,7 @@
 }
 
 .stage[data-state='refused'] .orb-mark span:nth-child(3) {
-  background: var(--reject-bright);
-  box-shadow: 0 0 26px 4px rgba(255, 106, 77, 0.5);
+  background: var(--reject);
 }
 
 @keyframes orb-beat {
@@ -389,22 +334,20 @@
 }
 
 .gate-mark span {
-  width: 10px;
+  width: 8px;
   height: 46%;
-  background: #fff;
-  box-shadow: 0 0 22px 2px rgba(200, 241, 105, 0.5);
+  background: var(--ink);
   transition:
     transform 0.5s var(--spring),
-    background 0.3s,
-    box-shadow 0.3s;
+    background 0.3s;
 }
 
 .gate-mark span:first-child {
-  border-radius: 5px 5px 0 0;
+  border-radius: 4px 4px 0 0;
 }
 
 .gate-mark span:last-child {
-  border-radius: 0 0 5px 5px;
+  border-radius: 0 0 4px 4px;
 }
 
 .stage[data-state='training'] .gate-mark span {
@@ -413,7 +356,6 @@
 
 .stage:is([data-state='opening'], [data-state='promoted'], [data-state='passed']) .gate-mark span {
   background: var(--accent-bright);
-  box-shadow: 0 0 26px 4px rgba(18, 194, 126, 0.7);
 }
 
 .stage:is([data-state='opening'], [data-state='promoted'], [data-state='passed']) .gate-mark span:first-child {
@@ -424,33 +366,13 @@
   transform: translateY(34%);
 }
 
-.stage[data-state='refused'] .gate-mark {
-  animation: gate-hit 0.55s cubic-bezier(0.3, 0.1, 0.3, 1);
-}
-
 .stage[data-state='refused'] .gate-mark span {
-  background: var(--reject-bright);
-  box-shadow: 0 0 26px 4px rgba(255, 106, 77, 0.7);
+  background: var(--reject);
 }
 
 @keyframes gate-wait {
   50% {
-    box-shadow: 0 0 34px 8px rgba(200, 241, 105, 0.85);
-  }
-}
-
-@keyframes gate-hit {
-  15% {
-    transform: translateX(12px);
-  }
-  35% {
-    transform: translateX(-8px);
-  }
-  55% {
-    transform: translateX(5px);
-  }
-  75% {
-    transform: translateX(-3px);
+    opacity: 0.45;
   }
 }
 
@@ -458,7 +380,7 @@
 .dock-mark span {
   position: absolute;
   inset: 14%;
-  border: 3px solid rgba(255, 255, 255, 0.34);
+  border: 3px solid var(--line-strong);
   border-radius: 50%;
 }
 
@@ -467,8 +389,7 @@
   position: absolute;
   inset: 24%;
   border-radius: 50%;
-  background: var(--lime);
-  animation: dock-live 2.6s ease-in-out infinite;
+  background: var(--accent-bright);
 }
 
 .dock-mark[data-empty] span {
@@ -480,28 +401,11 @@
 }
 
 .stage[data-state='promoted'] .dock-mark span {
-  border-color: var(--lime);
-  animation: dock-flash 1s ease-out;
+  border-color: var(--accent-bright);
 }
 
 .stage[data-state='promoted'] .dock-mark span::after {
   animation: dock-land 0.7s var(--spring);
-}
-
-@keyframes dock-live {
-  50% {
-    transform: scale(0.82);
-    opacity: 0.75;
-  }
-}
-
-@keyframes dock-flash {
-  from {
-    box-shadow: 0 0 0 0 rgba(200, 241, 105, 0.75);
-  }
-  to {
-    box-shadow: 0 0 0 46px rgba(200, 241, 105, 0);
-  }
 }
 
 @keyframes dock-land {
@@ -512,44 +416,32 @@
 
 /* Couleurs du verdict sur les valeurs. */
 .served-version {
-  color: var(--lime);
-  transform-origin: left center;
-}
-
-.stage[data-state='promoted'] .served-version {
-  animation: version-land 0.8s var(--spring);
+  color: var(--accent);
 }
 
 .stage:is([data-state='opening'], [data-state='promoted'], [data-state='passed']) .station-candidate .station-value {
-  color: var(--lime);
+  color: var(--accent);
 }
 
 .stage[data-state='refused'] .station-candidate .station-value {
-  color: var(--reject-bright);
-}
-
-@keyframes version-land {
-  from {
-    transform: scale(1.22);
-    text-shadow: 0 0 34px rgba(200, 241, 105, 0.9);
-  }
+  color: var(--reject);
 }
 
 .served-facts {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 28px;
-  margin-top: 10px;
+  gap: 6px 24px;
+  margin-top: 8px;
 }
 
 .served-facts dt {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 700;
-  color: var(--on-ink-2);
+  color: var(--ink-3);
 }
 
 .served-facts dd {
-  font-size: 19px;
+  font-size: 16px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
@@ -558,63 +450,77 @@
 .stage-verdict {
   animation: rise 0.6s var(--ease) backwards;
   position: relative;
-  z-index: 1;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
-  gap: 14px 40px;
-  padding-top: 26px;
-  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  gap: 12px 32px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
 }
 
 .stage-verdict-title {
   font-family: var(--font-display);
-  font-size: clamp(30px, 3.6vw, 48px);
+  font-size: clamp(22px, 2.4vw, 28px);
   font-weight: 800;
-  line-height: 1.05;
-  letter-spacing: -0.04em;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
 }
 
 .stage:is([data-state='opening'], [data-state='promoted'], [data-state='passed']) .stage-verdict-title {
-  color: var(--lime);
+  color: var(--accent);
 }
 
 .stage[data-state='refused'] .stage-verdict-title {
-  color: var(--reject-bright);
+  color: var(--reject);
 }
 
 .stage-verdict-text {
   max-width: 56ch;
-  margin-top: 8px;
-  font-size: 17px;
+  margin-top: 6px;
+  font-size: 15px;
   font-weight: 600;
+  color: var(--ink-2);
 }
 
-.stage-verdict .verdict-warning {
-  margin-top: 14px;
-  background: rgba(255, 255, 255, 0.1);
+/* Promotion que l'API n'a pas pu charger : ce que servent vraiment les demandes de prêt. */
+.verdict-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 56ch;
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--warn-soft);
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--warn);
+}
+
+.verdict-warning svg {
+  flex: none;
+  margin-top: 3px;
 }
 
 .stage-verdict .simulated-mark {
-  margin-top: 14px;
-  color: var(--on-ink-2);
+  margin-top: 12px;
 }
 
 .stage-verdict-facts {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 14px 32px;
+  gap: 12px 28px;
 }
 
 .stage-verdict-facts dt {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 700;
-  color: var(--on-ink-2);
+  color: var(--ink-3);
 }
 
 .stage-verdict-facts dd {
-  font-size: 19px;
+  font-size: 16px;
   font-weight: 800;
 }
 
@@ -622,33 +528,32 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 14px;
+  gap: 8px 12px;
 }
 
 .stage-run code {
   font-family: var(--font-mono);
   font-size: 12.5px;
   font-weight: 500;
+  color: var(--ink-2);
   overflow-wrap: anywhere;
 }
 
 .stage-verdict .copy-status {
   grid-column: 1 / -1;
   min-height: 0;
-  color: var(--on-ink-2);
 }
 
 /* État du système et actions. */
 .stage-foot {
   position: relative;
-  z-index: 1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 14px 24px;
-  padding-top: 22px;
-  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  gap: 12px 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
 }
 
 .stage-rows {
@@ -662,16 +567,17 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 600;
+  color: var(--ink-2);
 }
 
 .stage-rows li[data-state='ok'] svg {
-  color: var(--accent-bright);
+  color: var(--accent);
 }
 
 .stage-rows li:not([data-state='ok']) svg {
-  color: #ffd27a;
+  color: var(--warn);
 }
 
 .stage-actions {
@@ -897,7 +803,7 @@
    candidat en route ne sont plus dessinés ; les repères et les valeurs changent toujours. */
 @media (max-width: 860px) {
   .stage {
-    --mark: 64px;
+    --mark: 48px;
     scroll-margin-top: 136px;
   }
 
@@ -934,7 +840,7 @@
   }
 
   .orb-mark span {
-    border-width: 6px;
+    border-width: 4px;
   }
 
   .stage-verdict {

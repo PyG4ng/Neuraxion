@@ -5,128 +5,77 @@
 }
 
 /* Bandeau */
+/* En-tête de la visite : une carte claire et compacte, comme les autres. */
 .tour-hero {
-  position: relative;
-  isolation: isolate;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 20px;
-  padding: clamp(30px, 5vw, 68px);
-  overflow: hidden;
-  border-radius: clamp(28px, 3.6vw, 48px);
-  background: var(--ink);
-  color: var(--on-ink);
-  box-shadow: var(--shadow-lift);
-}
-
-.tour-hero .chip {
-  border-color: transparent;
-  background: rgba(255, 255, 255, 0.1);
-  color: var(--on-ink);
-}
-
-.tour-hero .chip::before {
-  background: var(--lime);
+  gap: 14px;
+  padding: clamp(22px, 3vw, 34px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
 }
 
 .tour-title {
-  max-width: 13ch;
   font-family: var(--font-display);
-  font-size: clamp(44px, 6.6vw, 96px);
+  font-size: clamp(28px, 3.2vw, 40px);
   font-weight: 800;
-  line-height: 0.98;
-  letter-spacing: -0.045em;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
 }
 
 .tour .tour-title em {
   background: none;
-  color: var(--lime);
+  color: var(--accent);
 }
 
 .tour-lead {
-  max-width: 54ch;
-  font-size: 19px;
-  color: var(--on-ink-2);
+  max-width: 62ch;
+  font-size: 17px;
+  color: var(--ink-2);
 }
 
 .tour-hero-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 16px 28px;
-  margin-top: 10px;
+  gap: 12px 24px;
+  margin-top: 4px;
 }
 
 .tour-finished {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  min-height: 58px;
-  padding: 0 26px;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
   border-radius: 999px;
-  background: var(--accent-bright);
-  color: var(--ink);
-  font-size: 17px;
-  font-weight: 800;
+  background: var(--approve-soft);
+  color: var(--approve);
+  font-size: 15px;
+  font-weight: 700;
 }
 
 .tour-chapters {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 22px;
-  font-size: 15.5px;
+  gap: 6px 20px;
+  font-size: 15px;
   font-weight: 700;
 }
 
 .tour-chapters a {
-  color: var(--on-ink-2);
-  text-decoration-color: rgba(255, 255, 255, 0.3);
+  color: var(--ink-2);
+  text-decoration-color: var(--line-strong);
   text-decoration-thickness: 2px;
   text-underline-offset: 5px;
 }
 
 .tour-chapters a:hover {
-  color: var(--lime);
-  text-decoration-color: var(--lime);
-}
-
-/* Les anneaux de la jauge, en grand, qui débordent du bandeau. */
-.tour-hero-rings,
-.tour-hero-rings::before,
-.tour-hero-rings::after {
-  position: absolute;
-  z-index: -1;
-  border-radius: 50%;
-  pointer-events: none;
-}
-
-.tour-hero-rings {
-  top: 50%;
-  right: -170px;
-  width: 620px;
-  height: 620px;
-  margin-top: -310px;
-  border: 46px solid rgba(255, 255, 255, 0.05);
-  border-top-color: var(--accent-bright);
-  border-right-color: var(--accent-bright);
-  animation: spin 30s linear infinite;
-}
-
-.tour-hero-rings::before,
-.tour-hero-rings::after {
-  content: '';
-  inset: 50px;
-  border: 40px solid rgba(255, 255, 255, 0.05);
-  border-bottom-color: var(--lime);
-  animation: spin 16s linear infinite reverse;
-}
-
-.tour-hero-rings::after {
-  inset: 190px;
-  border: 0;
-  background: var(--accent);
-  animation: none;
+  color: var(--accent);
+  text-decoration-color: var(--accent);
 }
 
 /* Chapitres */

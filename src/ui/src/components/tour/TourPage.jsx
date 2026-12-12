@@ -9,7 +9,7 @@ import { statusRows } from '../../health.js'
 import { prefersReducedMotion } from '../../scene/RiskField.jsx'
 import { CopyStatus, ScreenTitle } from '../common.jsx'
 import { ArrowRight, CheckIcon, PlayIcon } from '../icons.jsx'
-import { SplitText, magnetic } from '../motion.jsx'
+import { SplitText } from '../motion.jsx'
 
 /** Identifiant du bloc qui montre la commande psql, sélectionné si la copie est refusée. */
 export const COMMAND_ID = 'visite-commande-psql'
@@ -57,13 +57,7 @@ export default function TourPage({
         </p>
         <div className="tour-hero-actions">
           {next ? (
-            <button
-              type="button"
-              className="btn btn-lime btn-lg magnetic"
-              disabled={running !== null}
-              onClick={() => onActivate(next)}
-              {...magnetic}
-            >
+            <button type="button" className="btn btn-primary" disabled={running !== null} onClick={() => onActivate(next)}>
               <PlayIcon size={16} />
               {done === 0 ? 'Lancer la démonstration' : 'Reprendre la démonstration'}
             </button>
@@ -85,7 +79,6 @@ export default function TourPage({
             <a href="#visite-demo">La démonstration</a>
           </nav>
         </div>
-        <div className="tour-hero-rings" aria-hidden="true" />
       </section>
 
       <section id="visite-role" className="tour-section" aria-labelledby="titre-role">
