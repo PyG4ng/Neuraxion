@@ -1,6 +1,6 @@
 // Ce qui entoure les écrans : la barre du haut (marque, parties de l'agent, voyant d'état, visite
 // guidée, accès à l'Espace technique), les bandeaux d'état, et le pied de page.
-import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { formatTime } from '../format.js'
 import { BANNER_TEXTS, HEALTH_LABELS, statusRows } from '../health.js'
 import { Chevron, LockIcon, PlayIcon, RefreshIcon, StatusIcon, WarningIcon } from './icons.jsx'
@@ -231,23 +231,76 @@ export function SimulatedRibbon() {
 }
 
 /**
- * Pied de page : version du contrat de données (GET /schema), origine des données, et rappel
- * que l'application est un projet étudiant.
+ * Pied de page, sur tous les écrans : ce que fait Neuraxion, les mêmes accès que la barre du haut,
+ * l'origine des données et la version du contrat de données (GET /schema), et le rappel que
+ * l'application est un projet étudiant. Les accès sont de vrais liens (#demande…), comme dans la
+ * barre.
+ * @param {object} props
+ * @param {{id: string, label: string}[]} props.tabs  parties de l'agent
+ * @param {string} props.tour       identifiant de la visite guidée
+ * @param {string} props.technical  identifiant de l'Espace technique
+ * @param {(id: string) => void} props.onOpen
+ * @param {string|null} props.contractVersion
  */
-export function Footer({ contractVersion }) {
-  const parts = [
-    contractVersion ? `Contrat de données\u00a0: version ${contractVersion}` : null,
-    'Données publiques de LendingClub, prêts de 36 mois accordés de juin 2007 à décembre 2015',
-    'Projet étudiant, pas un service bancaire',
-  ].filter(Boolean)
+export function Footer({ tabs, tour, technical, onOpen, contractVersion }) {
+  const id = useId()
+  const link = (target, content) => (
+    <a href={`#${target}`} className="footer-link" onClick={plainClick(() => onOpen(target))}>
+      {content}
+    </a>
+  )
   return (
     <footer className="footer">
-      {parts.map((part, position) => (
-        <Fragment key={part}>
-          {position > 0 && <span aria-hidden="true">·</span>}
-          <span>{part}</span>
-        </Fragment>
-      ))}
+      <div className="footer-main">
+        <div className="footer-brand">
+          <p className="footer-name">
+            <Logo size={30} />
+            Neuraxion
+          </p>
+          <p className="footer-pitch">
+            Neuraxion estime le risque qu’un prêt ne soit pas remboursé. La décision reste à l’agent.
+          </p>
+        </div>
+        <nav className="footer-column" aria-labelledby={`${id}-agent`}>
+          <h2 id={`${id}-agent`} className="footer-title">
+            Espace de l’agent
+          </h2>
+          <ul className="footer-list">
+            {tabs.map((tab) => (
+              <li key={tab.id}>{link(tab.id, tab.label)}</li>
+            ))}
+            <li>{link(tour, 'Visite guidée')}</li>
+          </ul>
+        </nav>
+        <nav className="footer-column" aria-labelledby={`${id}-technique`}>
+          <h2 id={`${id}-technique`} className="footer-title">
+            Équipe technique
+          </h2>
+          <ul className="footer-list">
+            <li>
+              {link(
+                technical,
+                <>
+                  <LockIcon size={14} />
+                  Espace technique
+                </>,
+              )}
+            </li>
+            <li>Modèle en service et entraînements.</li>
+          </ul>
+        </nav>
+        <section className="footer-column" aria-labelledby={`${id}-donnees`}>
+          <h2 id={`${id}-donnees`} className="footer-title">
+            Données
+          </h2>
+          <ul className="footer-list">
+            <li>Données publiques de LendingClub</li>
+            <li>Prêts de 36&nbsp;mois accordés de juin 2007 à décembre 2015</li>
+            {contractVersion && <li>Contrat de données&nbsp;: version {contractVersion}</li>}
+          </ul>
+        </section>
+      </div>
+      <p className="footer-bottom">Projet étudiant, pas un service bancaire.</p>
     </footer>
   )
 }

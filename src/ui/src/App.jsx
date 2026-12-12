@@ -297,7 +297,13 @@ export default function App() {
             />
           </div>
         </main>
-        <Footer contractVersion={schema.contractVersion} />
+        <Footer
+          tabs={TABS}
+          tour={TOUR}
+          technical={TECHNICAL}
+          onOpen={openTab}
+          contractVersion={schema.contractVersion}
+        />
       </div>
       {showPresenter && (
         <PresenterBar
