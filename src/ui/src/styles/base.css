@@ -116,9 +116,9 @@ h2:focus {
 .screen-title {
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: clamp(34px, 4vw, 56px);
-  line-height: 1.04;
-  letter-spacing: -0.035em;
+  font-size: clamp(28px, 3vw, 40px);
+  line-height: 1.1;
+  letter-spacing: -0.03em;
   text-wrap: balance;
 }
 
@@ -370,6 +370,31 @@ h2:focus {
   line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* Référence d'un résultat : l'identifiant en police de code, puis son bouton Copier. */
+.reference {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.reference-code {
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.reference .copy-status {
+  min-height: 0;
 }
 
 /* Marque « réponse simulée », à côté d'un verdict qui ne vient d'aucun modèle. */

@@ -1,8 +1,6 @@
 // Écran 2 de la demande de prêt : le dossier, rempli par un exemple ou vierge. À gauche les
 // champs (les obligatoires visibles, les facultatifs repliés), à droite l'avancement et l'envoi.
-// Le corps de la requête, mis à jour à chaque saisie, est replié sous « Détail technique ».
 // Tout vient de GET /schema, dans l'ordre du contrat.
-import { useId, useState } from 'react'
 import { plural } from '../../format.js'
 import { exampleLabel, layoutFields } from '../../schema.js'
 import { checkField } from '../../validation.js'
@@ -52,10 +50,8 @@ export default function LoanFile({
   const { numbers, choices, optional } = layoutFields(fields)
   const errorCount = Object.keys(errors).length
   const name = profile === null ? null : exampleLabel(profile)
-  const outgoing = outgoingBody(fields, values)
-  const done = outgoing.requiredDone / Math.max(1, outgoing.requiredTotal)
-  const [requestOpen, setRequestOpen] = useState(false)
-  const requestId = useId()
+  const required = requiredProgress(fields, values)
+  const done = required.done / Math.max(1, required.total)
 
   const render = (field) =>
     field.kind === 'select' ? (
@@ -160,8 +156,8 @@ export default function LoanFile({
             </svg>
             <p className="send-count">
               <b>
-                {outgoing.requiredDone}
-                <span>/{outgoing.requiredTotal}</span>
+                {required.done}
+                <span>/{required.total}</span>
               </b>
               champs obligatoires remplis
             </p>
@@ -192,59 +188,21 @@ export default function LoanFile({
               <span className="kbd">Ctrl</span> + <span className="kbd">Entrée</span> pour envoyer
             </span>
           </div>
-
-          <div className="send-request">
-            <button
-              type="button"
-              className="fold"
-              aria-expanded={requestOpen}
-              aria-controls={requestId}
-              onClick={() => setRequestOpen(!requestOpen)}
-            >
-              <span>Détail technique</span>
-              <span className="fold-note">la requête envoyée</span>
-              <Chevron open={requestOpen} />
-            </button>
-            <div id={requestId} hidden={!requestOpen}>
-              <p className="send-route">
-                <code>POST /predict</code>
-              </p>
-              <pre className="code-box send-body" aria-label="Corps de la requête">
-                {'{\n'}
-                {Object.entries(outgoing.body).map(([key, value], index, all) => (
-                  <span key={key} className="send-line">
-                    {'  '}
-                    <span className="json-key">"{key}"</span>: <span className="json-value">{JSON.stringify(value)}</span>
-                    {index < all.length - 1 ? ',' : ''}
-                    {'\n'}
-                  </span>
-                ))}
-                {'}'}
-              </pre>
-            </div>
-          </div>
         </aside>
       </div>
     </form>
   )
 }
 
-// Le corps que POST /predict recevrait maintenant : les valeurs déjà valables, converties comme à
-// l'envoi (validation.js). Un champ vide ou refusé n'y figure pas.
-function outgoingBody(fields, values) {
-  const body = {}
-  let requiredDone = 0
-  let requiredTotal = 0
-  for (const field of fields) {
+// Champs obligatoires déjà valables, contrôlés comme à l'envoi (validation.js) : un champ vide ou
+// refusé ne compte pas.
+function requiredProgress(fields, values) {
+  const required = fields.filter((field) => field.required)
+  const done = required.filter((field) => {
     const { value, error } = checkField(field, values[field.name])
-    const usable = !error && value !== undefined
-    if (usable) body[field.name] = value
-    if (field.required) {
-      requiredTotal += 1
-      if (usable) requiredDone += 1
-    }
-  }
-  return { body, requiredDone, requiredTotal }
+    return !error && value !== undefined
+  }).length
+  return { done, total: required.length }
 }
 
 // Petite note à côté du bouton replié : ce qui attend derrière.

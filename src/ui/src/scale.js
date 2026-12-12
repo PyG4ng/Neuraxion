@@ -3,12 +3,6 @@
 //
 // Ce module ne dépend ni de React ni de Vite : les tests l'importent tel quel.
 
-const NBSP = ' '
-// Assez pour ne jamais écrire « 0 point » quand la valeur et le seuil diffèrent.
-const MAX_MARGIN_DIGITS = 4
-// Deux décimales, comme la probabilité de défaut (explain.js).
-const MARGIN_DIGITS = 2
-
 /**
  * Place d'une valeur sur la règle, en pourcentage de sa largeur. Une valeur hors de la règle
  * est ramenée à son bord.
@@ -27,28 +21,6 @@ export function scaleTicks(min, max, count) {
     const value = min + ((max - min) * index) / count
     return { at: scalePosition(value, min, max), value }
   })
-}
-
-/**
- * Écart entre la probabilité de défaut et le seuil de décision, en points de pourcentage :
- * « 28,90 points sous la limite ». Le côté suit la règle de l'API : au seuil, la demande est refusée.
- * @returns {{below: boolean, text: string}}
- */
-export function marginToThreshold(probability, threshold) {
-  const below = probability < threshold
-  if (probability === threshold) return { below, text: 'exactement à la limite' }
-  const gap = Math.abs(threshold - probability) * 100
-  let digits = MARGIN_DIGITS
-  while (digits < MAX_MARGIN_DIGITS && Number(gap.toFixed(digits)) === 0) digits += 1
-  const side = below ? 'sous la limite' : 'au-dessus de la limite'
-  // Écart trop petit pour s'écrire : il n'est jamais affiché comme nul.
-  if (Number(gap.toFixed(digits)) === 0) return { below, text: `moins de 0,0001${NBSP}point ${side}` }
-  const amount = new Intl.NumberFormat('fr-FR', {
-    minimumFractionDigits: MARGIN_DIGITS,
-    maximumFractionDigits: digits,
-  }).format(gap)
-  const unit = Number(gap.toFixed(digits)) < 2 ? 'point' : 'points'
-  return { below, text: `${amount}${NBSP}${unit} ${side}` }
 }
 
 /** Fin de course douce : la valeur ralentit en approchant de sa place. progress de 0 à 1. */

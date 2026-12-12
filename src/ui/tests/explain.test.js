@@ -21,18 +21,18 @@ const RESPONSE = {
   model_version: '1',
 }
 
-test('prêt accordé : une phrase sans vocabulaire technique, avec le risque estimé et la limite', () => {
+test('risque de défaut faible : des mots simples, sans « prêt accordé », avec le risque estimé et le seuil', () => {
   const decision = explainDecision(RESPONSE)
   assert.equal(decision.approved, true)
-  assert.equal(decision.title, 'Prêt accordé')
+  assert.equal(decision.title, 'Risque de défaut faible')
   assert.equal(plain(decision.probability), '9,10 %')
   assert.equal(plain(decision.threshold), '38 %')
-  assert.equal(plain(decision.reason), 'Le risque estimé, 9,10 %, est sous la limite acceptée, 38 %.')
+  assert.equal(plain(decision.reason), 'Le risque estimé est sous le seuil de 38 %.')
   assert.equal(decision.inferenceId, RESPONSE.inference_id)
   assert.equal(decision.createdAt.toISOString(), '2026-11-27T09:15:42.120Z')
 })
 
-test('prêt refusé : probabilité au-dessus du seuil, ou égale au seuil', () => {
+test('risque de défaut élevé : probabilité au-dessus du seuil, ou égale au seuil', () => {
   const above = explainDecision({
     ...RESPONSE,
     default_probability: 0.708,
@@ -40,18 +40,20 @@ test('prêt refusé : probabilité au-dessus du seuil, ou égale au seuil', () =
     decision_threshold: 0.31,
   })
   assert.equal(above.approved, false)
-  assert.equal(above.title, 'Prêt refusé')
-  assert.equal(plain(above.reason), 'Le risque estimé, 70,80 %, atteint ou dépasse la limite acceptée, 31 %.')
+  assert.equal(above.title, 'Risque de défaut élevé')
+  assert.equal(plain(above.probability), '70,80 %')
+  assert.equal(plain(above.reason), 'Le risque estimé atteint ou dépasse le seuil de 31 %.')
 
   const equal = explainDecision({ ...RESPONSE, default_probability: 0.38, decision: 'reject' })
-  assert.equal(plain(equal.reason), 'Le risque estimé, 38,00 %, atteint ou dépasse la limite acceptée, 38 %.')
+  assert.equal(plain(equal.probability), '38,00 %')
+  assert.equal(plain(equal.reason), 'Le risque estimé atteint ou dépasse le seuil de 38 %.')
 })
 
 test('le verdict vient de la décision de l’API, pas d’un calcul de l’interface', () => {
   // Réponse que checkPrediction aurait refusée : explainDecision ne la corrige pas.
   const decision = explainDecision({ ...RESPONSE, decision: 'reject' })
   assert.equal(decision.approved, false)
-  assert.equal(decision.title, 'Prêt refusé')
+  assert.equal(decision.title, 'Risque de défaut élevé')
 })
 
 test('deux valeurs proches ne s’affichent jamais pareil : assez de décimales pour les départager', () => {

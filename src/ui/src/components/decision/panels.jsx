@@ -1,76 +1,17 @@
-// Sous la décision : le modèle et la ligne créée en base, l'avis sur la décision, et le dossier
-// envoyé.
+// Sous le résultat : l'avis de l'agent, et le dossier envoyé. Le modèle qui a répondu n'y est
+// pas : c'est l'affaire de l'Espace technique.
 // L'avis : d'accord ou pas d'accord, et un commentaire facultatif, envoyés ensemble à
 // POST /feedback. Un nouvel avis remplace le précédent, commentaire compris : le texte de la zone
 // part donc avec chaque clic, et la zone reprend le commentaire enregistré.
 import { useId, useState } from 'react'
 import { sendFeedback } from '../../api.js'
 import { COMMENT_MAX, commentChanged, commentError, feedbackStatus } from '../../feedback.js'
-import { formatDayTime, formatFieldValue, readDate } from '../../format.js'
+import { formatFieldValue } from '../../format.js'
 import { isInferenceId } from '../../inference.js'
 import { errorMessage } from '../../messages.js'
 import { exampleLabel } from '../../schema.js'
-import { CopyButton, CopyStatus, useCopy } from '../common.jsx'
 import { CheckIcon, Chevron } from '../icons.jsx'
 import { FieldError } from '../loan/fields.jsx'
-
-
-/**
- * La version du modèle qui a pris la décision, et l'identifiant de la décision : celui de sa ligne
- * dans la table inferences. La commande psql qui montre ces lignes est dans la visite guidée.
- * @param {object} props
- * @param {object} props.response       réponse de POST /predict
- * @param {string} props.thresholdText  seuil écrit comme sur la décision (« 31 % »)
- */
-export function ModelPanel({ response, thresholdText }) {
-  const id = useId()
-  const inferenceId = isInferenceId(response.inference_id) ? response.inference_id : null
-  const createdAt = readDate(response.created_at)
-  const { copied, message, copy } = useCopy()
-  return (
-    <section className="card panel model-panel" aria-labelledby={`${id}-titre`}>
-      <h2 id={`${id}-titre`} className="label">
-        Détail technique&nbsp;: le modèle qui a décidé
-      </h2>
-      <dl className="facts">
-        <div>
-          <dt>Modèle</dt>
-          <dd>{response.model_name}</dd>
-        </div>
-        <div>
-          <dt>Version</dt>
-          <dd>{response.model_version}</dd>
-        </div>
-        <div>
-          <dt>Seuil de décision</dt>
-          <dd>{thresholdText}</dd>
-        </div>
-        <div>
-          <dt>Heure de la demande</dt>
-          <dd>{createdAt ? formatDayTime(createdAt) : 'Non renvoyée par l’API'}</dd>
-        </div>
-      </dl>
-      <h3 className="label">Identifiant de la décision, enregistrée en base</h3>
-      {inferenceId ? (
-        <>
-          <p id={`${id}-uuid`} className="code-box">
-            {inferenceId}
-          </p>
-          <div className="panel-actions">
-            <CopyButton
-              label="Copier l’identifiant"
-              copied={copied === 'id'}
-              onClick={() => copy('id', inferenceId, `${id}-uuid`)}
-            />
-          </div>
-          <CopyStatus message={message} />
-        </>
-      ) : (
-        <p className="muted">L’API n’a pas renvoyé d’identifiant d’inférence lisible.</p>
-      )}
-    </section>
-  )
-}
 
 /**
  * D'accord ou pas d'accord avec la décision, envoyé à POST /feedback. Un nouvel avis remplace le
@@ -113,7 +54,7 @@ export function FeedbackPanel({ inferenceId, saved, onSaved }) {
     <section className="card panel feedback-panel" aria-labelledby={questionId}>
       <h2 className="label">Votre avis</h2>
       <p id={questionId} className="feedback-question">
-        Cette décision vous paraît-elle juste&nbsp;?
+        Êtes-vous d’accord avec cette évaluation&nbsp;?
       </p>
       <div role="group" aria-labelledby={questionId} className="feedback-choices">
         {['agree', 'disagree'].map((feedback) => (
@@ -188,8 +129,8 @@ export function FeedbackPanel({ inferenceId, saved, onSaved }) {
         </p>
       )}
       <p className="field-hint">
-        L’avis ne sert jamais à entraîner le modèle&nbsp;: il mesure seulement l’accord des utilisateurs avec les
-        décisions.
+        L’avis ne sert jamais à entraîner le modèle&nbsp;: il mesure seulement l’accord des utilisateurs avec
+        les évaluations.
       </p>
     </section>
   )

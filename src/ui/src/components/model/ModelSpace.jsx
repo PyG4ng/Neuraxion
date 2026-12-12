@@ -8,7 +8,6 @@ import { SIMULATED, train } from '../../api.js'
 import { formatElapsed, formatMetric, formatPercent, formatTime } from '../../format.js'
 import { servedModel, statusRows } from '../../health.js'
 import { errorMessage } from '../../messages.js'
-import { burst } from '../../scene/burst.js'
 import { prefersReducedMotion, pulseField } from '../../scene/RiskField.jsx'
 import {
   DEFAULT_PRESET,
@@ -254,16 +253,13 @@ function Stage({
   const gate = useRef(null)
   const dock = useRef(null)
   useEffect(() => {
-    // Décor du verdict : une onde part de la barre, puis des éclats du modèle mis en service.
+    // Décor du verdict : une onde discrète part de la barre, ou du modèle mis en service.
     if (!active || prefersReducedMotion()) return
     const atGate = state === 'opening' || state === 'passed' || state === 'refused'
     const mark = state === 'promoted' ? dock.current : atGate ? gate.current : null
     if (!mark) return
     const box = mark.getBoundingClientRect()
-    const x = box.left + box.width / 2
-    const y = box.top + box.height / 2
-    pulseField(x, y)
-    if (state === 'promoted') burst(x, y)
+    pulseField(box.left + box.width / 2, box.top + box.height / 2)
   }, [state])
 
   // Le seuil de promotion n'est pas dans GET /health : il vient du verdict affiché, sinon du dernier

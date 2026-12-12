@@ -1,6 +1,7 @@
-// Petits éléments partagés par les écrans : titre d'écran, bouton Copier, marque « réponse
-// simulée », encadré d'erreur.
-import { useEffect, useRef, useState } from 'react'
+// Petits éléments partagés par les écrans : titre d'écran, bouton Copier, référence d'un résultat,
+// marque « réponse simulée », encadré d'erreur.
+import { useEffect, useId, useRef, useState } from 'react'
+import { isInferenceId } from '../inference.js'
 import { CheckIcon, CopyIcon, WarningIcon } from './icons.jsx'
 
 /**
@@ -84,6 +85,31 @@ export function CopyStatus({ message }) {
     <p role="status" className="copy-status">
       {message}
     </p>
+  )
+}
+
+/**
+ * Référence d'un résultat : l'identifiant de sa ligne dans la table inferences, à donner à l'équipe
+ * technique pour retrouver la demande, et son bouton Copier. Le libellé est écrit à côté, par
+ * l'écran, dans un bloc (div, dd) : le message de copie est un paragraphe. La commande psql qui
+ * montre ces lignes est dans la visite guidée.
+ * @param {object} props
+ * @param {string|null} props.inferenceId
+ */
+export function Reference({ inferenceId }) {
+  const id = useId()
+  const { copied, message, copy } = useCopy()
+  if (!isInferenceId(inferenceId)) {
+    return <span className="muted">L’API n’a pas renvoyé de référence lisible.</span>
+  }
+  return (
+    <div className="reference">
+      <code id={id} className="reference-code">
+        {inferenceId}
+      </code>
+      <CopyButton label="Copier" copied={copied === 'reference'} onClick={() => copy('reference', inferenceId, id)} />
+      <CopyStatus message={message} />
+    </div>
   )
 }
 

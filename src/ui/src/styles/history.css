@@ -16,75 +16,87 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 12px;
-  padding: clamp(28px, 5vw, 56px);
+  gap: 8px;
+  padding: clamp(20px, 2.6vw, 28px);
 }
 
 .history-empty-title {
   font-family: var(--font-display);
-  font-size: 30px;
+  font-size: 20px;
   font-weight: 800;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.02em;
 }
 
 .history-empty .btn {
-  margin-top: 8px;
+  margin-top: 6px;
 }
 
-/* Chiffres de la séance */
+/* Chiffres de la séance : des pastilles à la taille de leur contenu, sur une ligne. La couleur du
+   niveau de risque est sur le chiffre et sur le point, comme dans la légende du graphique. */
 .totals {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 .total {
-  display: flex;
-  flex-direction: column-reverse;
-  justify-content: flex-end;
-  gap: 2px;
-  padding: 20px 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-md);
   background: var(--surface);
-  box-shadow: var(--shadow);
 }
 
+/* Le chiffre se lit avant le libellé ; dans le code, le libellé (dt) précède sa valeur (dd). */
 .total dd {
+  order: -1;
   font-family: var(--font-display);
-  font-size: 56px;
+  font-size: 20px;
   font-weight: 800;
-  line-height: 1;
-  letter-spacing: -0.05em;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
 
 .total dt {
-  font-size: 15px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 600;
   color: var(--ink-2);
 }
 
-.total[data-tone='approve'] {
-  border-color: transparent;
+.total[data-tone]::before {
+  content: '';
+  flex: none;
+  order: -2;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.total[data-tone='approve']::before {
   background: var(--accent-bright);
 }
 
-.total[data-tone='reject'] {
-  border-color: transparent;
+.total[data-tone='reject']::before {
   background: var(--reject-bright);
 }
 
-.total[data-tone] dt {
-  color: var(--ink);
+.total[data-tone='approve'] dd {
+  color: var(--approve);
+}
+
+.total[data-tone='reject'] dd {
+  color: var(--reject);
 }
 
 /* Graphique */
 .session-chart {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 26px 26px 14px;
+  gap: 8px;
+  padding: 20px 22px 10px;
 }
 
 .session-chart-legend {
@@ -127,12 +139,6 @@
 
 .legend-item[data-kind='rejected']::before {
   background: var(--reject-bright);
-}
-
-.legend-item[data-kind='training']::before {
-  border-radius: 3px;
-  background: var(--ink);
-  transform: rotate(45deg) scale(0.85);
 }
 
 .session-chart svg {
@@ -202,24 +208,6 @@
   stroke: var(--ink);
 }
 
-.chart-training {
-  stroke: var(--line-strong);
-  stroke-width: 2;
-  stroke-dasharray: 3 5;
-}
-
-.chart-training-mark {
-  fill: var(--ink);
-}
-
-.chart-training-mark[data-promoted='true'] {
-  fill: var(--accent);
-}
-
-.chart-column[data-chosen] .chart-training {
-  stroke: var(--ink);
-}
-
 .chart-hit {
   fill: transparent;
   cursor: pointer;
@@ -250,23 +238,10 @@
 }
 
 .journal {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
   padding: 24px 14px;
 }
 
-.journal-band {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.journal-band .label {
-  padding: 0 12px;
-}
-
-.journal-band ol {
+.journal ol {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -312,13 +287,11 @@
   font-weight: 800;
 }
 
-.journal-row[data-marker='approved'] .journal-number,
-.journal-row[data-marker='promoted'] .journal-number {
+.journal-row[data-marker='approved'] .journal-number {
   background: var(--accent-bright);
 }
 
-.journal-row[data-marker='rejected'] .journal-number,
-.journal-row[data-marker='model-rejected'] .journal-number {
+.journal-row[data-marker='rejected'] .journal-number {
   background: var(--reject-bright);
 }
 
@@ -347,32 +320,82 @@
   opacity: 0.78;
 }
 
+/* Détail de la demande choisie : un en-tête discret, le niveau de risque en pastille, puis les
+   valeurs en lignes, comme une fiche. */
 .point-detail {
   position: sticky;
   top: 96px;
-  border-top: 8px solid var(--ink);
+  gap: 12px;
 }
 
-.point-detail[data-good='true'] {
-  border-top-color: var(--accent-bright);
+.point-detail-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
 }
 
-.point-detail[data-good='false'] {
-  border-top-color: var(--reject-bright);
+.point-detail-time {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
 }
 
 .point-detail-title {
   font-family: var(--font-display);
-  font-size: 30px;
+  font-size: 22px;
   font-weight: 800;
-  line-height: 1.08;
-  letter-spacing: -0.035em;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
 }
 
-.point-detail-code {
-  display: flex;
-  flex-direction: column;
+.level-badge {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
   gap: 6px;
+  padding: 4px 11px 4px 8px;
+  border-radius: 999px;
+  background: var(--approve-soft);
+  color: var(--approve);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.level-badge[data-approved='false'] {
+  background: var(--reject-soft);
+  color: var(--reject);
+}
+
+.point-detail-facts {
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+}
+
+.point-detail-facts > div {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.point-detail-facts dt {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
+.point-detail-facts dd {
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.point-detail .panel-actions {
+  margin-top: 4px;
 }
 
 @media (max-width: 900px) {

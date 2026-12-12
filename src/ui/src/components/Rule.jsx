@@ -1,6 +1,7 @@
-// La jauge : une barre graduée, un seuil, et une valeur qui vient s'y placer.
-// Elle sert à la décision (probabilité de défaut contre seuil de décision). Les places viennent de
-// scale.js. useReveal sert aussi à l'Espace technique, pour la métrique d'un candidat.
+// La jauge : une barre graduée en deux zones (sous le seuil, à partir du seuil), un trait au seuil,
+// et une valeur qui vient s'y placer. Elle sert au résultat d'une demande (probabilité de défaut
+// contre seuil). Les places viennent de scale.js. useReveal sert aussi à l'Espace technique, pour
+// la métrique d'un candidat.
 import { useEffect, useState } from 'react'
 import { easeOut } from '../scale.js'
 
@@ -69,8 +70,7 @@ export default function Rule({
       <div className="rule-threshold" style={{ left: `${threshold.at}%` }} data-align={alignment(threshold.at)}>
         <span className="rule-threshold-label">{threshold.label}</span>
       </div>
-      <div className="rule-track">
-        <span className="rule-trail" style={{ width: `${markerAt}%` }} />
+      <div className="rule-track" style={{ '--threshold': `${threshold.at}%` }}>
         <span className="rule-pin" style={{ left: `${threshold.at}%` }} />
         <span ref={markerRef} className="rule-marker" style={{ left: `${markerAt}%` }} />
       </div>

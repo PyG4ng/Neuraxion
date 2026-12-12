@@ -23,19 +23,21 @@
 
 /* Parcours */
 .stage {
-  --gap: clamp(20px, 3.4vw, 48px);
-  --mark: 96px;
+  --gap: clamp(18px, 2.6vw, 36px);
+  --mark: 56px;
+  /* Hauteur de l'intitulé d'une station, marge comprise : la voie passe au milieu des repères. */
+  --step: 34px;
   position: relative;
   /* La page remonte jusqu'ici au lancement : le bandeau du haut ne doit pas couvrir le parcours. */
   scroll-margin-top: 112px;
   display: flex;
   flex-direction: column;
-  gap: 28px;
-  padding: clamp(26px, 3.6vw, 44px);
+  gap: 20px;
+  padding: clamp(20px, 2.6vw, 28px);
   overflow: hidden;
-  border-radius: clamp(28px, 3.2vw, 40px);
+  border-radius: var(--radius);
   background:
-    radial-gradient(560px circle at var(--glow-x) 150px, var(--glow), transparent 70%),
+    radial-gradient(420px circle at var(--glow-x) 90px, var(--glow), transparent 70%),
     var(--ink);
   color: var(--on-ink);
   box-shadow: var(--shadow-lift);
@@ -100,8 +102,8 @@
 
 .station-step {
   height: 20px;
-  margin-bottom: 18px;
-  font-size: 13px;
+  margin-bottom: calc(var(--step) - 20px);
+  font-size: 12.5px;
   font-weight: 800;
   line-height: 20px;
   letter-spacing: 0.06em;
@@ -111,7 +113,7 @@
 }
 
 .station-step b {
-  margin-right: 10px;
+  margin-right: 8px;
   font-family: var(--font-mono);
   font-weight: 700;
   color: var(--lime);
@@ -122,45 +124,45 @@
   flex: none;
   width: var(--mark);
   height: var(--mark);
-  margin-bottom: 20px;
+  margin-bottom: 14px;
 }
 
 .station-body {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   min-width: 0;
 }
 
 .station-label {
   overflow-wrap: anywhere;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--on-ink-2);
 }
 
 .station-value {
   font-family: var(--font-display);
-  font-size: clamp(34px, 4.1vw, 56px);
+  font-size: clamp(24px, 2.4vw, 30px);
   font-weight: 800;
-  line-height: 1.02;
-  letter-spacing: -0.045em;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   transition: color 0.35s;
 }
 
 /* Une valeur en mots (préréglage, modèle absent) : plus petite, elle peut tenir sur deux lignes. */
 .station-value[data-text] {
-  font-size: clamp(24px, 2.7vw, 36px);
-  line-height: 1.1;
-  letter-spacing: -0.035em;
+  font-size: clamp(18px, 1.8vw, 21px);
+  line-height: 1.2;
+  letter-spacing: -0.01em;
   text-wrap: balance;
 }
 
 .station-sub {
   max-width: 36ch;
-  margin-top: 6px;
-  font-size: 14.5px;
+  margin-top: 4px;
+  font-size: 14px;
   line-height: 1.45;
   color: var(--on-ink-2);
 }
@@ -169,7 +171,7 @@
    est en son milieu. */
 .stage-track {
   position: absolute;
-  top: calc(38px + var(--mark) / 2 - 1px);
+  top: calc(var(--step) + var(--mark) / 2 - 1px);
   left: calc(var(--mark) + 10px);
   width: calc((100% + var(--gap)) * 2 / 3 - var(--mark) - 20px);
   height: 2px;
@@ -236,14 +238,14 @@
   position: absolute;
   top: 50%;
   left: calc(-10px - var(--mark) / 2);
-  width: 16px;
-  height: 16px;
-  margin: -8px 0 0 -8px;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
   border-radius: 50%;
   background: var(--lime);
   box-shadow:
-    0 0 0 6px rgba(200, 241, 105, 0.2),
-    0 0 28px 8px rgba(200, 241, 105, 0.6);
+    0 0 0 5px rgba(200, 241, 105, 0.2),
+    0 0 18px 5px rgba(200, 241, 105, 0.55);
   opacity: 0;
 }
 
@@ -258,8 +260,8 @@
 .stage[data-state='refused'] .stage-token {
   background: var(--reject-bright);
   box-shadow:
-    0 0 0 6px rgba(255, 106, 77, 0.2),
-    0 0 28px 8px rgba(255, 106, 77, 0.55);
+    0 0 0 5px rgba(255, 106, 77, 0.2),
+    0 0 18px 5px rgba(255, 106, 77, 0.5);
   animation: token-bounce 0.7s ease-out forwards;
 }
 
@@ -297,11 +299,11 @@
     opacity: 1;
   }
   45% {
-    left: calc(50% - 96px);
+    left: calc(50% - 64px);
     opacity: 1;
   }
   to {
-    left: calc(50% - 78px);
+    left: calc(50% - 52px);
     opacity: 0;
   }
 }
@@ -310,7 +312,7 @@
 .orb-mark span {
   position: absolute;
   inset: 0;
-  border: 9px solid rgba(255, 255, 255, 0.1);
+  border: 5px solid rgba(255, 255, 255, 0.1);
   border-top-color: rgba(255, 255, 255, 0.42);
   border-radius: 50%;
   animation: spin 9s linear infinite;
@@ -357,7 +359,7 @@
 
 .stage:not([data-state='idle'], [data-state='training']) .orb-mark span:nth-child(3) {
   background: var(--lime);
-  box-shadow: 0 0 26px 4px rgba(200, 241, 105, 0.5);
+  box-shadow: 0 0 16px 3px rgba(200, 241, 105, 0.5);
 }
 
 .stage:is([data-state='opening'], [data-state='promoted'], [data-state='passed']) .orb-mark span {
@@ -370,7 +372,7 @@
 
 .stage[data-state='refused'] .orb-mark span:nth-child(3) {
   background: var(--reject-bright);
-  box-shadow: 0 0 26px 4px rgba(255, 106, 77, 0.5);
+  box-shadow: 0 0 16px 3px rgba(255, 106, 77, 0.5);
 }
 
 @keyframes orb-beat {
@@ -389,10 +391,10 @@
 }
 
 .gate-mark span {
-  width: 10px;
+  width: 8px;
   height: 46%;
   background: #fff;
-  box-shadow: 0 0 22px 2px rgba(200, 241, 105, 0.5);
+  box-shadow: 0 0 14px 2px rgba(200, 241, 105, 0.5);
   transition:
     transform 0.5s var(--spring),
     background 0.3s,
@@ -400,11 +402,11 @@
 }
 
 .gate-mark span:first-child {
-  border-radius: 5px 5px 0 0;
+  border-radius: 4px 4px 0 0;
 }
 
 .gate-mark span:last-child {
-  border-radius: 0 0 5px 5px;
+  border-radius: 0 0 4px 4px;
 }
 
 .stage[data-state='training'] .gate-mark span {
@@ -424,10 +426,6 @@
   transform: translateY(34%);
 }
 
-.stage[data-state='refused'] .gate-mark {
-  animation: gate-hit 0.55s cubic-bezier(0.3, 0.1, 0.3, 1);
-}
-
 .stage[data-state='refused'] .gate-mark span {
   background: var(--reject-bright);
   box-shadow: 0 0 26px 4px rgba(255, 106, 77, 0.7);
@@ -436,21 +434,6 @@
 @keyframes gate-wait {
   50% {
     box-shadow: 0 0 34px 8px rgba(200, 241, 105, 0.85);
-  }
-}
-
-@keyframes gate-hit {
-  15% {
-    transform: translateX(12px);
-  }
-  35% {
-    transform: translateX(-8px);
-  }
-  55% {
-    transform: translateX(5px);
-  }
-  75% {
-    transform: translateX(-3px);
   }
 }
 
@@ -500,7 +483,7 @@
     box-shadow: 0 0 0 0 rgba(200, 241, 105, 0.75);
   }
   to {
-    box-shadow: 0 0 0 46px rgba(200, 241, 105, 0);
+    box-shadow: 0 0 0 28px rgba(200, 241, 105, 0);
   }
 }
 
@@ -538,18 +521,18 @@
 .served-facts {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 28px;
-  margin-top: 10px;
+  gap: 6px 24px;
+  margin-top: 8px;
 }
 
 .served-facts dt {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--on-ink-2);
 }
 
 .served-facts dd {
-  font-size: 19px;
+  font-size: 16px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
@@ -562,17 +545,17 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
-  gap: 14px 40px;
-  padding-top: 26px;
+  gap: 12px 32px;
+  padding-top: 18px;
   border-top: 1px solid rgba(255, 255, 255, 0.14);
 }
 
 .stage-verdict-title {
   font-family: var(--font-display);
-  font-size: clamp(30px, 3.6vw, 48px);
+  font-size: clamp(22px, 2.4vw, 28px);
   font-weight: 800;
-  line-height: 1.05;
-  letter-spacing: -0.04em;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
 }
 
 .stage:is([data-state='opening'], [data-state='promoted'], [data-state='passed']) .stage-verdict-title {
@@ -585,18 +568,34 @@
 
 .stage-verdict-text {
   max-width: 56ch;
-  margin-top: 8px;
-  font-size: 17px;
+  margin-top: 6px;
+  font-size: 15px;
   font-weight: 600;
 }
 
-.stage-verdict .verdict-warning {
-  margin-top: 14px;
+/* Promotion que l'API n'a pas pu charger : ce que servent vraiment les demandes de prêt. */
+.verdict-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 56ch;
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
   background: rgba(255, 255, 255, 0.1);
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--on-ink);
+}
+
+.verdict-warning svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--lime);
 }
 
 .stage-verdict .simulated-mark {
-  margin-top: 14px;
+  margin-top: 12px;
   color: var(--on-ink-2);
 }
 
@@ -604,17 +603,17 @@
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 14px 32px;
+  gap: 12px 28px;
 }
 
 .stage-verdict-facts dt {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--on-ink-2);
 }
 
 .stage-verdict-facts dd {
-  font-size: 19px;
+  font-size: 16px;
   font-weight: 800;
 }
 
@@ -646,8 +645,8 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 14px 24px;
-  padding-top: 22px;
+  gap: 12px 24px;
+  padding-top: 16px;
   border-top: 1px solid rgba(255, 255, 255, 0.14);
 }
 
@@ -662,7 +661,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 600;
 }
 
@@ -712,15 +711,15 @@
 .preset-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 16px;
+  gap: 12px;
 }
 
 .preset-card {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 24px;
+  gap: 6px;
+  padding: 18px 20px;
   border: 2px solid transparent;
   border-radius: var(--radius);
   background: var(--surface);
@@ -757,10 +756,10 @@
 /* Rond en haut à droite : coché quand le préréglage est choisi. */
 .preset-check {
   position: absolute;
-  top: 22px;
-  right: 22px;
-  width: 26px;
-  height: 26px;
+  top: 18px;
+  right: 18px;
+  width: 22px;
+  height: 22px;
   border: 2px solid var(--line-strong);
   border-radius: 50%;
   transition:
@@ -777,9 +776,9 @@
 }
 
 .preset-name {
-  padding-right: 34px;
+  padding-right: 30px;
   font-family: var(--font-display);
-  font-size: 30px;
+  font-size: 22px;
   font-weight: 800;
   line-height: 1.1;
   letter-spacing: -0.035em;
@@ -812,7 +811,7 @@
   align-items: center;
   gap: 9px;
   margin-top: auto;
-  padding-top: 12px;
+  padding-top: 6px;
   font-size: 14px;
   font-weight: 700;
 }
@@ -897,7 +896,7 @@
    candidat en route ne sont plus dessinés ; les repères et les valeurs changent toujours. */
 @media (max-width: 860px) {
   .stage {
-    --mark: 64px;
+    --mark: 48px;
     scroll-margin-top: 136px;
   }
 
@@ -934,7 +933,7 @@
   }
 
   .orb-mark span {
-    border-width: 6px;
+    border-width: 4px;
   }
 
   .stage-verdict {

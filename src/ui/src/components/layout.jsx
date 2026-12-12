@@ -1,9 +1,9 @@
-// Ce qui entoure les écrans : la barre du haut (marque, parties du produit, voyant d'état, visite
-// guidée), les bandeaux d'état, et le pied de page.
-import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+// Ce qui entoure les écrans : la barre du haut (marque, parties de l'agent, voyant d'état, visite
+// guidée, accès à l'Espace technique), les bandeaux d'état, et le pied de page.
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { formatTime } from '../format.js'
 import { BANNER_TEXTS, HEALTH_LABELS, statusRows } from '../health.js'
-import { Chevron, PlayIcon, RefreshIcon, StatusIcon, WarningIcon } from './icons.jsx'
+import { Chevron, LockIcon, PlayIcon, RefreshIcon, StatusIcon, WarningIcon } from './icons.jsx'
 
 /**
  * Le logo : un N dont le dernier trait finit sur un point, la décision. Décoratif : le nom est
@@ -19,9 +19,19 @@ export function Logo({ size = 34 }) {
   )
 }
 
+// Clic simple sur un lien de la barre : la page change avec sa transition. Ctrl + clic, Maj + clic
+// ou clic du milieu gardent le comportement du lien.
+function plainClick(action) {
+  return (event) => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return
+    event.preventDefault()
+    action()
+  }
+}
+
 /**
- * Barre du haut, sur tous les écrans. Les parties sont de vrais liens (#demande, #suivi,
- * #modele) : le bouton Précédent du navigateur revient à la partie d'avant. Une pastille glisse
+ * Barre du haut, sur tous les écrans. Les parties de l'agent sont de vrais liens (#demande,
+ * #suivi) : le bouton Précédent du navigateur revient à la partie d'avant. Une pastille glisse
  * sous la partie affichée.
  * @param {object} props
  * @param {{id: string, label: string}[]} props.tabs
@@ -46,26 +56,13 @@ export function Header({ tabs, current, onOpen, onHome, children }) {
     return () => observer.disconnect()
   }, [current])
 
-  const open = (id) => (event) => {
-    // Clic simple : la partie change avec sa transition. Ctrl + clic garde le comportement du lien.
-    if (event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return
-    event.preventDefault()
-    onOpen(id)
-  }
-
-  const home = (event) => {
-    if (event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return
-    event.preventDefault()
-    onHome()
-  }
-
   return (
     <header className="topbar">
-      <a href={`#${tabs[0].id}`} className="brand" aria-label="Neuraxion, accueil" onClick={home}>
+      <a href={`#${tabs[0].id}`} className="brand" aria-label="Neuraxion, accueil" onClick={plainClick(onHome)}>
         <Logo />
         <span aria-hidden="true">Neuraxion</span>
       </a>
-      <nav ref={nav} className="tabs" aria-label="Parties de l’interface">
+      <nav ref={nav} className="tabs" aria-label="Parties de l’agent">
         <span
           className="tab-pill"
           aria-hidden="true"
@@ -77,7 +74,7 @@ export function Header({ tabs, current, onOpen, onHome, children }) {
             href={`#${tab.id}`}
             className="tab"
             aria-current={tab.id === current ? 'page' : undefined}
-            onClick={open(tab.id)}
+            onClick={plainClick(() => onOpen(tab.id))}
           >
             {tab.label}
           </a>
@@ -152,7 +149,7 @@ export function StatusLight({ health, checkedAt, checking, onRefresh }) {
               <span>{row.text}</span>
             </li>
           ))}
-          {threshold && <li className="status-threshold">Limite de risque acceptée&nbsp;: {threshold}</li>}
+          {threshold && <li className="status-threshold">Seuil de risque&nbsp;: {threshold}</li>}
         </ul>
         <div className="status-foot">
           <span className="field-hint" aria-live="polite">
@@ -168,21 +165,30 @@ export function StatusLight({ health, checkedAt, checking, onRefresh }) {
   )
 }
 
-/** Lien vers la visite guidée, à part des parties du produit. */
+/** Lien vers la visite guidée, à part des parties de l'agent. */
 export function TourLink({ current, onOpen }) {
   return (
-    <a
-      href="#visite"
-      className="tour-link"
-      aria-current={current ? 'page' : undefined}
-      onClick={(event) => {
-        if (event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return
-        event.preventDefault()
-        onOpen()
-      }}
-    >
+    <a href="#visite" className="tour-link" aria-current={current ? 'page' : undefined} onClick={plainClick(onOpen)}>
       <PlayIcon size={14} />
       Visite guidée
+    </a>
+  )
+}
+
+/**
+ * Lien vers l'Espace technique (modèle en service, entraînements), à part des parties de l'agent
+ * et marqué d'un cadenas : ce n'est pas l'espace de l'agent.
+ */
+export function TechnicalLink({ current, onOpen }) {
+  return (
+    <a
+      href="#modele"
+      className="technical-link"
+      aria-current={current ? 'page' : undefined}
+      onClick={plainClick(onOpen)}
+    >
+      <LockIcon size={15} />
+      Espace technique
     </a>
   )
 }
@@ -225,23 +231,76 @@ export function SimulatedRibbon() {
 }
 
 /**
- * Pied de page : version du contrat de données (GET /schema), origine des données, et rappel
- * que l'application est un projet étudiant.
+ * Pied de page, sur tous les écrans : ce que fait Neuraxion, les mêmes accès que la barre du haut,
+ * l'origine des données et la version du contrat de données (GET /schema), et le rappel que
+ * l'application est un projet étudiant. Les accès sont de vrais liens (#demande…), comme dans la
+ * barre.
+ * @param {object} props
+ * @param {{id: string, label: string}[]} props.tabs  parties de l'agent
+ * @param {string} props.tour       identifiant de la visite guidée
+ * @param {string} props.technical  identifiant de l'Espace technique
+ * @param {(id: string) => void} props.onOpen
+ * @param {string|null} props.contractVersion
  */
-export function Footer({ contractVersion }) {
-  const parts = [
-    contractVersion ? `Contrat de données\u00a0: version ${contractVersion}` : null,
-    'Données publiques de LendingClub, prêts de 36 mois accordés de juin 2007 à décembre 2015',
-    'Projet étudiant, pas un service bancaire',
-  ].filter(Boolean)
+export function Footer({ tabs, tour, technical, onOpen, contractVersion }) {
+  const id = useId()
+  const link = (target, content) => (
+    <a href={`#${target}`} className="footer-link" onClick={plainClick(() => onOpen(target))}>
+      {content}
+    </a>
+  )
   return (
     <footer className="footer">
-      {parts.map((part, position) => (
-        <Fragment key={part}>
-          {position > 0 && <span aria-hidden="true">·</span>}
-          <span>{part}</span>
-        </Fragment>
-      ))}
+      <div className="footer-main">
+        <div className="footer-brand">
+          <p className="footer-name">
+            <Logo size={30} />
+            Neuraxion
+          </p>
+          <p className="footer-pitch">
+            Neuraxion estime le risque qu’un prêt ne soit pas remboursé. La décision reste à l’agent.
+          </p>
+        </div>
+        <nav className="footer-column" aria-labelledby={`${id}-agent`}>
+          <h2 id={`${id}-agent`} className="footer-title">
+            Espace de l’agent
+          </h2>
+          <ul className="footer-list">
+            {tabs.map((tab) => (
+              <li key={tab.id}>{link(tab.id, tab.label)}</li>
+            ))}
+            <li>{link(tour, 'Visite guidée')}</li>
+          </ul>
+        </nav>
+        <nav className="footer-column" aria-labelledby={`${id}-technique`}>
+          <h2 id={`${id}-technique`} className="footer-title">
+            Équipe technique
+          </h2>
+          <ul className="footer-list">
+            <li>
+              {link(
+                technical,
+                <>
+                  <LockIcon size={14} />
+                  Espace technique
+                </>,
+              )}
+            </li>
+            <li>Modèle en service et entraînements.</li>
+          </ul>
+        </nav>
+        <section className="footer-column" aria-labelledby={`${id}-donnees`}>
+          <h2 id={`${id}-donnees`} className="footer-title">
+            Données
+          </h2>
+          <ul className="footer-list">
+            <li>Données publiques de LendingClub</li>
+            <li>Prêts de 36&nbsp;mois accordés de juin 2007 à décembre 2015</li>
+            {contractVersion && <li>Contrat de données&nbsp;: version {contractVersion}</li>}
+          </ul>
+        </section>
+      </div>
+      <p className="footer-bottom">Projet étudiant, pas un service bancaire.</p>
     </footer>
   )
 }
