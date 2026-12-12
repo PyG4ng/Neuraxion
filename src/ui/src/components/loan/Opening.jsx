@@ -1,8 +1,10 @@
-// Écran 1 de la demande de prêt : l'accueil du produit et un dossier à choisir.
+// Écran 1 de la demande de prêt : l'accueil du produit, un dossier à choisir, puis les trois temps
+// d'une demande (« Comment ça marche »).
 // Les dossiers d'exemple viennent de GET /schema ; les deux lignes de chaque carte sont les deux
 // premiers nombres obligatoires du contrat, lus dans l'exemple. Les trois pastilles autour de la
-// jauge viennent de GET /health et du contrat. Rien n'est inventé.
+// jauge viennent de GET /health et du contrat, comme les nombres des étapes. Rien n'est inventé.
 import { formatFieldValue, formatPercent, plural } from '../../format.js'
+import { openingSteps } from '../../opening.js'
 import { exampleLabel, layoutFields } from '../../schema.js'
 import { ScreenTitle } from '../common.jsx'
 import { ArrowRight } from '../icons.jsx'
@@ -139,7 +141,32 @@ export default function Opening({ examples, fields, health, onOpen, focus }) {
           </button>
         </div>
       </section>
+
+      <Steps fields={fields} model={health.model} start={8 + profiles.length} />
     </div>
+  )
+}
+
+// Les trois temps d'une demande, sous les dossiers d'exemple. La liste numérotée porte l'ordre :
+// le chiffre affiché n'est pas relu par les lecteurs d'écran.
+function Steps({ fields, model, start }) {
+  return (
+    <section className="opening-steps" aria-labelledby="titre-etapes">
+      <h2 id="titre-etapes" className="section-title rise" style={{ '--i': start }}>
+        Comment ça marche
+      </h2>
+      <ol className="steps">
+        {openingSteps(fields, model).map((step, index) => (
+          <li key={step.title} className="step rise" style={{ '--i': start + 1 + index }}>
+            <span className="step-number" aria-hidden="true">
+              {index + 1}
+            </span>
+            <h3 className="step-title">{step.title}</h3>
+            <p className="step-text">{step.text}</p>
+          </li>
+        ))}
+      </ol>
+    </section>
   )
 }
 
