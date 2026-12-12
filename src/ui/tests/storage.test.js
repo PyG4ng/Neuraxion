@@ -21,6 +21,11 @@ test('aucun stockage du navigateur : ni stockage local, ni cookie, ni cache, ni 
   }
 })
 
-test('le formulaire refuse la saisie automatique du navigateur', () => {
-  assert.match(read('src/App.jsx'), /<form[^>]* autoComplete="off"/)
+test('chaque formulaire refuse la saisie automatique du navigateur', () => {
+  const sources = readdirSync(new URL('src/', UI), { recursive: true })
+    .map((path) => `src/${path.replaceAll('\\', '/')}`)
+    .filter((path) => path.endsWith('.jsx'))
+  const forms = sources.flatMap((path) => (read(path).match(/<form\b[^>]*>/g) ?? []).map((form) => [path, form]))
+  assert.ok(forms.length > 0, 'au moins un formulaire est trouvé')
+  for (const [path, form] of forms) assert.match(form, /autoComplete="off"/, path)
 })

@@ -1,0 +1,465 @@
+/* Verdict (décision d'une demande, verdict d'un entraînement) : le panneau, la jauge, puis les
+   blocs sous la décision. */
+
+.decision-topline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 20px;
+}
+
+.decision-sent {
+  color: var(--ink-2);
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+/* Le panneau : sombre pendant que la valeur court, puis la couleur du verdict l'envahit depuis
+   la place de la valeur sur la jauge (--fx). */
+.verdict {
+  --flood: var(--approve-bright);
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(22px, 3.4vw, 38px);
+  padding: clamp(26px, 4vw, 54px);
+  overflow: hidden;
+  border-radius: clamp(28px, 3.4vw, 44px);
+  background: var(--ink);
+  color: var(--on-ink);
+  box-shadow: var(--shadow-lift);
+  transition: color 0.45s 0.18s;
+}
+
+.reveal[data-approved='false'] .verdict {
+  --flood: var(--reject-bright);
+}
+
+.verdict::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--flood);
+  clip-path: circle(0% at var(--fx, 50%) 62%);
+  transition: clip-path 1.15s cubic-bezier(0.3, 0.7, 0.1, 1);
+}
+
+.reveal[data-landed] .verdict {
+  color: var(--ink);
+}
+
+.reveal[data-landed] .verdict::before {
+  clip-path: circle(170% at var(--fx, 50%) 62%);
+}
+
+/* Refus : le panneau accuse le coup. */
+.reveal[data-landed][data-approved='false'] .verdict[data-animated] {
+  animation: shake 0.6s cubic-bezier(0.3, 0.1, 0.3, 1);
+}
+
+@keyframes shake {
+  15% {
+    transform: translateX(-14px) rotate(-0.6deg);
+  }
+  35% {
+    transform: translateX(11px) rotate(0.5deg);
+  }
+  55% {
+    transform: translateX(-7px);
+  }
+  75% {
+    transform: translateX(4px);
+  }
+}
+
+.verdict .label {
+  color: inherit;
+  opacity: 0.72;
+}
+
+.verdict-top {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: end;
+  gap: 12px clamp(24px, 5vw, 72px);
+}
+
+.verdict-figure {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.verdict-number {
+  font-family: var(--font-display);
+  font-size: clamp(76px, 12vw, 164px);
+  font-weight: 800;
+  line-height: 0.92;
+  letter-spacing: -0.06em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.verdict-text {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 8px;
+}
+
+.verdict-title {
+  font-family: var(--font-display);
+  font-size: clamp(38px, 5.2vw, 76px);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.045em;
+}
+
+.verdict-reason {
+  max-width: 46ch;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+/* Tant que la valeur court, le verdict reste caché ; il arrive quand elle s'arrête. */
+.reveal:not([data-landed]) :is(.verdict-text, .verdict-bottom) {
+  opacity: 0;
+}
+
+/* Un bouton qu'on ne voit pas encore ne se prend pas au clavier. */
+.reveal:not([data-landed]) .verdict-bottom {
+  visibility: hidden;
+}
+
+.reveal[data-landed] :is(.verdict-reason, .simulated-mark) {
+  animation: rise 0.6s var(--ease) 0.35s backwards;
+}
+
+.reveal[data-landed] .verdict-bottom {
+  animation: rise 0.6s var(--ease) 0.5s backwards;
+}
+
+/* Jauge */
+.rule {
+  position: relative;
+  padding-top: 46px;
+}
+
+.rule-threshold {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+}
+
+.rule-threshold[data-align='start'] {
+  transform: none;
+}
+
+.rule-threshold[data-align='end'] {
+  transform: translateX(-100%);
+}
+
+.rule-threshold-label {
+  display: inline-block;
+  padding: 5px 13px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  font-size: 13.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.rule-track {
+  position: relative;
+  height: 20px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 17%, transparent);
+}
+
+.rule-trail {
+  position: absolute;
+  inset: 0 auto 0 0;
+  min-width: 20px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.rule-pin {
+  position: absolute;
+  top: -11px;
+  bottom: -11px;
+  width: 4px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.rule-marker {
+  position: absolute;
+  top: 50%;
+  width: 38px;
+  height: 38px;
+  margin: -19px 0 0 -19px;
+  border: 6px solid currentColor;
+  border-radius: 50%;
+  background: var(--lime);
+  box-shadow: 0 0 0 8px color-mix(in srgb, var(--lime) 25%, transparent);
+}
+
+.reveal[data-landed] .rule-marker {
+  background: #fff;
+  box-shadow: 0 10px 20px -8px rgba(14, 21, 18, 0.5);
+  animation: marker-land 0.7s var(--spring);
+}
+
+@keyframes marker-land {
+  from {
+    transform: scale(1.9);
+  }
+}
+
+.rule-ticks {
+  position: relative;
+  height: 22px;
+  margin-top: 16px;
+  font-size: 12.5px;
+  font-weight: 700;
+  opacity: 0.72;
+}
+
+.rule-tick {
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+.rule-tick[data-align='start'] {
+  transform: none;
+}
+
+.rule-tick[data-align='end'] {
+  transform: translateX(-100%);
+}
+
+.rule-legend {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 6px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.verdict-bottom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px 32px;
+}
+
+.verdict-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px clamp(22px, 4vw, 52px);
+}
+
+.verdict-facts > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.verdict-facts dd {
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.verdict .btn {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.verdict .btn:hover:not(:disabled) {
+  border-color: var(--ink);
+  box-shadow: 0 18px 30px -14px rgba(14, 21, 18, 0.7);
+}
+
+
+/* Sous la décision */
+.decision-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  align-items: start;
+  gap: 22px;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 14px 18px;
+}
+
+.facts dt {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-3);
+}
+
+.facts dd {
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.feedback-question {
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+}
+
+.feedback-choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.feedback-choice {
+  min-height: 54px;
+}
+
+.feedback-choice[aria-pressed='true'][data-feedback='agree'] {
+  border-color: var(--accent-bright);
+  background: var(--accent-bright);
+  color: var(--ink);
+}
+
+.feedback-choice[aria-pressed='true'][data-feedback='disagree'] {
+  border-color: var(--reject-bright);
+  background: var(--reject-bright);
+  color: var(--ink);
+}
+
+.feedback-status {
+  min-height: 22px;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.file-panel-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 6px 34px;
+  padding-top: 6px;
+}
+
+.values-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14.5px;
+}
+
+.values-table th,
+.values-table td {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.values-table th {
+  color: var(--ink-2);
+  font-weight: 500;
+  text-align: left;
+}
+
+.values-table td {
+  font-weight: 800;
+  text-align: right;
+  white-space: nowrap;
+}
+
+@media (max-width: 860px) {
+  .verdict-top {
+    grid-template-columns: 1fr;
+  }
+
+  .decision-panels {
+    grid-template-columns: 1fr;
+  }
+
+  .rule-tick:nth-child(even) {
+    display: none;
+  }
+}
+
+/* Commentaire facultatif de l'avis. */
+.feedback-comment {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.feedback-comment-text {
+  height: auto;
+  min-height: 92px;
+  padding-block: 12px;
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.feedback-comment-help {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+}
+
+.feedback-comment-count {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.feedback-comment-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.feedback-comment-state {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--warn);
+}
+
+/* Promotion que l'API n'a pas pu charger : ce que servent vraiment les demandes de prêt. */
+.verdict-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 46ch;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  background: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--on-ink);
+}
+
+.verdict-warning svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--lime);
+}

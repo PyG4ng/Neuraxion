@@ -1,35 +1,31 @@
-// Textes de la carte affichée sous le formulaire : la décision de POST /predict, expliquée, ou
-// l'erreur qui l'a empêchée.
+// La décision de POST /predict écrite avec les phrases du kit de design, et les erreurs de
+// l'API expliquées.
 //
-// Les erreurs de l'API suivent le format commun {detail, code, errors} (docs/api.md). Le texte
-// affiché dépend de code, qui est stable, et non de detail, qui peut être reformulé : detail
-// n'est repris que là où il précise la cause (erreur interne, requête refusée). Chaque message
-// dit si la saisie est en cause, puis ce qu'il faut faire.
+// Les erreurs de l'API suivent le format commun {detail, code, errors} (docs/api.md). Les écrans
+// affichent detail tel quel (messages.js) ; explainError en tire ce que detail ne dit pas : les
+// champs refusés par un 422, placés sous les champs du dossier, et le conseil affiché quand le
+// formulaire ne se charge pas ou quand un 422 vise un champ que le formulaire ne connaît pas.
+// Chaque conseil dit si la saisie est en cause, puis quoi faire.
 //
 // Ce module ne dépend ni de React ni de Vite : les tests l'importent tel quel.
+import { formatPercent, readDate } from './format.js'
 
 // Champ des erreurs qui portent sur tout le corps de la requête (BODY_FIELD, src/api/errors.py).
 const BODY_FIELD = 'corps'
 const INPUT_NOT_AT_FAULT = "La saisie n'est pas en cause"
 // Assez pour départager deux valeurs proches, sans afficher le bruit des calculs.
 const MAX_PERCENT_DIGITS = 4
-
-const percentFormats = new Map()
-
-function formatPercent(value, digits) {
-  if (!percentFormats.has(digits)) {
-    percentFormats.set(digits, new Intl.NumberFormat('fr-FR', { style: 'percent', maximumFractionDigits: digits }))
-  }
-  return percentFormats.get(digits).format(value)
-}
+/** Décimales d'une probabilité de défaut à l'écran. */
+export const PROBABILITY_DIGITS = 2
 
 /**
- * Probabilité et seuil en pourcentages, avec une décimale, ou davantage s'il le faut pour que
- * deux valeurs différentes ne s'affichent pas pareil : 0,3096 et 0,31 donnent « 30,96 % » et
- * « 31 % », et non deux fois « 31 % » à côté de « Prêt accordé ».
+ * Probabilité et seuil en pourcentages. La probabilité a toujours deux décimales (« 9,10 % »),
+ * ou davantage s'il le faut pour que deux valeurs différentes ne s'affichent pas pareil : 0,30996
+ * et 0,31 donnent « 30,996 % » et « 31 % », et non « 31,00 % » à côté de « Prêt accordé ». Le
+ * seuil garde son écriture la plus courte.
  */
 export function formatPercentPair(probability, threshold) {
-  let digits = 1
+  let digits = PROBABILITY_DIGITS
   while (
     digits < MAX_PERCENT_DIGITS &&
     probability !== threshold &&
@@ -37,59 +33,54 @@ export function formatPercentPair(probability, threshold) {
   ) {
     digits += 1
   }
-  return { probability: formatPercent(probability, digits), threshold: formatPercent(threshold, digits) }
+  // Encore pareilles à la précision maximale : les deux s'affichent arrondies, sans rien inventer.
+  // La phrase de la décision et l'écart (marginToThreshold, scale.js) disent de quel côté on est.
+  return {
+    probability: formatPercent(probability, digits, PROBABILITY_DIGITS),
+    threshold: formatPercent(threshold, digits),
+  }
 }
 
 /**
- * Date ISO 8601 de l'API, en clair : « 10 décembre 2026 à 00:15:42 », dans le fuseau du
- * navigateur (ou dans timeZone). null si la date manque ou est illisible.
- */
-export function formatDateTime(text, timeZone) {
-  if (typeof text !== 'string') return null
-  // Python écrit des microsecondes (.120000) ; la norme de JavaScript ne prévoit que les millisecondes.
-  const date = new Date(text.replace(/(\.\d{3})\d+/, '$1'))
-  if (Number.isNaN(date.getTime())) return null
-  return new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'medium', timeZone }).format(date)
-}
-
-/**
- * Décision de POST /predict (PredictResponse, docs/api.md), expliquée.
- * La réponse a été contrôlée par checkPrediction (http.js) : la décision suit le seuil.
+ * Décision de POST /predict (PredictResponse, docs/api.md), expliquée avec les phrases du kit de
+ * design. La réponse a été contrôlée par checkPrediction (http.js) : la décision suit le seuil.
+ * Le verdict vient de l'API, jamais recalculé ici.
  * @param {object} response
- * @param {{timeZone?: string}} [options]  fuseau de la date affichée ; celui du navigateur par défaut
  */
-export function explainDecision(response, { timeZone } = {}) {
+export function explainDecision(response) {
   const probability = response.default_probability
   const threshold = response.decision_threshold
   const approved = response.decision === 'approve'
   const texts = formatPercentPair(probability, threshold)
-  let reason
-  if (approved) reason = 'La probabilité de défaut reste sous le seuil : le prêt est accordé.'
-  else if (probability > threshold) reason = 'La probabilité de défaut dépasse le seuil : le prêt est refusé.'
-  else reason = 'La probabilité de défaut atteint le seuil : le prêt est refusé.'
+  const reason = approved
+    ? `Le risque estimé, ${texts.probability}, est sous la limite acceptée, ${texts.threshold}.`
+    : `Le risque estimé, ${texts.probability}, atteint ou dépasse la limite acceptée, ${texts.threshold}.`
   return {
     approved,
     title: approved ? 'Prêt accordé' : 'Prêt refusé',
     probability: texts.probability,
     threshold: texts.threshold,
     reason,
-    // Positions sur la jauge, en pourcentage de sa largeur.
-    gauge: { probability: toPosition(probability), threshold: toPosition(threshold) },
     inferenceId: typeof response.inference_id === 'string' && response.inference_id ? response.inference_id : null,
-    recordedAt: formatDateTime(response.created_at, timeZone),
+    createdAt: readDate(response.created_at),
   }
 }
 
 /**
- * Erreur expliquée, pour la carte affichée à la place du résultat.
+ * Erreur expliquée : titre, message et conseil selon code, et champs refusés.
  * @param {Error} error  ApiError de http.js (code, status, detail, errors), ou toute autre erreur
  * @param {object} [options]
  * @param {import('./schema.js').Field[]} [options.fields]  champs du formulaire, pour nommer les champs refusés
  * @param {'predict'|'schema'} [options.during]  envoi de la demande, ou chargement du formulaire
  * @returns {{title: string, message: string, advice: string,
- *   details: {label: string, message: string}[], fieldErrors: Object<string, string>}}
- *   details : erreurs de champ listées dans la carte ; fieldErrors : celles qui portent sur un
- *   champ du formulaire, affichées aussi sous ce champ.
+ *   details: {label: string, message: string}[], fieldErrors: Object<string, string>,
+ *   formOnly: boolean}}
+ *   details : toutes les erreurs de champ, listées sur l'écran d'erreur ; fieldErrors : celles qui
+ *   portent sur un champ du formulaire, affichées sous ce champ ; formOnly : vrai quand toutes
+ *   portent sur un champ du formulaire, la saisie suffit alors et l'écran d'erreur n'est pas
+ *   montré. Si une erreur vise aussi un champ inconnu ou le corps, formOnly est faux : l'écran
+ *   d'erreur montre la liste et le conseil de recharger la page, en plus des messages sous les
+ *   champs.
  */
 export function explainError(error, { fields = [], during = 'predict' } = {}) {
   const sending = during === 'predict'
@@ -190,11 +181,12 @@ function explainRefusedFields(error, fields) {
       : 'Corrigez les champs signalés, puis renvoyez la demande.',
     details,
     fieldErrors,
+    formOnly: !outsideForm,
   })
 }
 
-function explanation({ title, message, advice = '', details = [], fieldErrors = {} }) {
-  return { title, message, advice, details, fieldErrors }
+function explanation({ title, message, advice = '', details = [], fieldErrors = {}, formOnly = false }) {
+  return { title, message, advice, details, fieldErrors, formOnly }
 }
 
 function detailOf(error, fallback) {
@@ -203,9 +195,4 @@ function detailOf(error, fallback) {
 
 function isFieldError(item) {
   return item !== null && typeof item === 'object' && typeof item.field === 'string' && typeof item.message === 'string'
-}
-
-// Une décimale de pourcentage suffit à placer un repère sur la jauge.
-function toPosition(value) {
-  return Math.min(100, Math.max(0, Math.round(value * 1000) / 10))
 }

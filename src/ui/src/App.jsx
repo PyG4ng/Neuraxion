@@ -1,33 +1,79 @@
-import { useEffect, useRef, useState } from 'react'
-import { getSchema, predict, SIMULATED } from './api.js'
-import FieldInput from './components/FieldInput.jsx'
-import Result from './components/Result.jsx'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { SIMULATED, getSchema } from './api.js'
+import { PSQL_COMMAND, demoProgress, demoSteps, nextStep } from './demo.js'
 import { explainError } from './explain.js'
-import { createRequestTracker } from './requests.js'
-import { exampleLabel, fieldId, parseFields } from './schema.js'
-import { checkField, emptyValues, validateForm, valuesFromExample } from './validation.js'
+import { predictionEntry, trainingEntry } from './history.js'
+import { errorMessage } from './messages.js'
+import { parseFields } from './schema.js'
+import { ErrorPanel, useCopy } from './components/common.jsx'
+import HistoryTab from './components/history/HistoryTab.jsx'
+import { Footer, Header, SimulatedRibbon, StatusBanner, StatusLight, TourLink } from './components/layout.jsx'
+import LoanRequest from './components/loan/LoanRequest.jsx'
+import { CursorAura, ScrollProgress, useClickRings } from './components/motion.jsx'
+import ModelSpace from './components/model/ModelSpace.jsx'
+import PresenterBar from './components/tour/PresenterBar.jsx'
+import TourPage, { COMMAND_ID } from './components/tour/TourPage.jsx'
+import RiskField, { prefersReducedMotion } from './scene/RiskField.jsx'
+import useHealth from './useHealth.js'
 
-// Page unique : le formulaire est construit à partir de GET /schema, puis envoyé à POST /predict.
-// Rien n'est gardé dans le navigateur : ni stockage local, ni cookie, ni saisie automatique.
+// Parties du produit, dans la barre. La visite guidée est une page à part, hors de cette liste.
+// L'adresse de la page en garde la trace (#demande...) : un rechargement ou le bouton Précédent
+// du navigateur retrouve la partie affichée.
+const TABS = [
+  { id: 'demande', label: 'Demande de prêt' },
+  { id: 'suivi', label: 'Suivi' },
+  { id: 'modele', label: 'Espace technique' },
+]
+const TOUR = 'visite'
+const PAGES = [...TABS.map((tab) => tab.id), TOUR]
+
+// Adresse de MLflow vue du navigateur : celle de Docker Compose (README), sauf réglage contraire.
+const MLFLOW_URL = import.meta.env.VITE_MLFLOW_URL || 'http://localhost:5050'
+
+function pageFromHash() {
+  const id = window.location.hash.slice(1)
+  // Les chapitres de la visite ont leur propre ancre (#visite-schema...) : elle reste dans la visite.
+  if (id.startsWith(`${TOUR}-`)) return TOUR
+  return PAGES.includes(id) ? id : TABS[0].id
+}
+
+// L'interface : le fond animé, la barre avec les parties du produit, la partie choisie, le pied
+// de page, et la barre de présentation pendant la visite guidée.
+// Rien n'est gardé dans le navigateur : ni stockage local, ni cookie, ni saisie automatique. Le
+// déroulé de la visite guidée repart donc de zéro au rechargement.
 export default function App() {
+  const [tab, setTab] = useState(pageFromHash)
   const [loadAttempt, setLoadAttempt] = useState(0)
-  const [form, setForm] = useState({ status: 'loading' })
-  const [values, setValues] = useState({})
-  const [errors, setErrors] = useState({})
-  const [sending, setSending] = useState(false)
-  // Réponse affichée sous le formulaire : {response}, ou {failure} (erreur expliquée par explain.js),
-  // avec focusField quand l'API a refusé des champs du formulaire.
-  const [outcome, setOutcome] = useState(null)
-  const [requests] = useState(createRequestTracker)
-  const resultRef = useRef(null)
+  const [schema, setSchema] = useState({ status: 'loading' })
+  const status = useHealth()
+  // Suivi de la séance : prédictions et entraînements, dans l'ordre d'arrivée.
+  const [history, setHistory] = useState([])
+  const lastEntryId = useRef(0)
+  // Avis enregistrés ({feedback, comment}), par identifiant d'inférence : l'écran de décision et le
+  // suivi les montrent, et la zone de commentaire reprend le commentaire enregistré.
+  const [feedbacks, setFeedbacks] = useState({})
+  // Décision à réafficher dans la partie Demande de prêt, demandée depuis le suivi.
+  const [reopen, setReopen] = useState(null)
+  // Change à chaque clic sur le logo : la demande de prêt revient au choix du dossier.
+  const [home, setHome] = useState(0)
+  // Ambiance du fond animé demandée par chaque partie : celle de la partie affichée est montrée.
+  const [moods, setMoods] = useState({ demande: 'idle', modele: 'idle' })
+  // Visite guidée : en cours (la barre de présentation suit), étape qui se joue, étapes montrées
+  // hors de l'interface.
+  const [presenting, setPresenting] = useState(false)
+  const [running, setRunning] = useState(null)
+  const [visited, setVisited] = useState(() => new Set())
+  const loan = useRef(null)
+  const model = useRef(null)
+  const command = useCopy()
+  useClickRings()
 
-  // Une réponse arrivée prend le focus : la page défile jusqu'à elle, et un lecteur d'écran la lit.
-  // Si l'API a refusé des champs, le focus va au premier, dont le message est sous la saisie.
   useEffect(() => {
-    if (!outcome) return
-    const target = outcome.focusField ? document.getElementById(fieldId(outcome.focusField)) : resultRef.current
-    target?.focus()
-  }, [outcome])
+    const onHashChange = () => setTab(pageFromHash())
+    window.addEventListener('hashchange', onHashChange)
+    return () => window.removeEventListener('hashchange', onHashChange)
+  }, [])
 
   useEffect(() => {
     let current = true
@@ -35,197 +81,257 @@ export default function App() {
       .then((response) => {
         const fields = parseFields(response.request_schema)
         if (!current) return
-        setForm({
+        setSchema({
           status: 'ready',
           fields,
           examples: response.examples ?? {},
           contractVersion: response.contract_version,
         })
-        setValues(emptyValues(fields))
       })
       .catch((error) => {
-        if (current) setForm({ status: 'error', error })
+        if (current) setSchema({ status: 'error', error })
       })
     return () => {
       current = false
     }
   }, [loadAttempt])
 
-  if (form.status === 'loading') {
-    return (
-      <Page>
-        <p className="card status">Chargement du formulaire…</p>
-      </Page>
-    )
+  const steps = useMemo(
+    () => (schema.status === 'ready' ? demoSteps(Object.keys(schema.examples), { simulated: SIMULATED }) : []),
+    [schema],
+  )
+  const progress = demoProgress(steps, history, visited)
+  const next = nextStep(steps, progress)
+
+  function reloadSchema() {
+    setSchema({ status: 'loading' })
+    setLoadAttempt((attempt) => attempt + 1)
+    status.refresh()
   }
 
-  if (form.status === 'error') {
-    const explanation = explainError(form.error, { during: 'schema' })
-    return (
-      <Page>
-        <div className="card result result-failed" role="alert">
-          <h2>Le formulaire n'a pas pu être chargé</h2>
-          <p>
-            <strong>{explanation.title}.</strong> {explanation.message}
-          </p>
-          {explanation.advice && <p>{explanation.advice}</p>}
-          <button
-            type="button"
-            onClick={() => {
-              setForm({ status: 'loading' })
-              setLoadAttempt((attempt) => attempt + 1)
-            }}
-          >
-            Réessayer
-          </button>
-        </div>
-      </Page>
-    )
+  // Change de partie. Quand le navigateur le permet, l'ancienne page s'efface et la nouvelle
+  // arrive (voir ::view-transition dans base.css). La partie change dans un seul rendu : le titre
+  // du nouvel écran peut prendre le focus.
+  function openTab(id) {
+    if (id === tab) return
+    const change = () => {
+      flushSync(() => setTab(id))
+      window.location.hash = id
+      window.scrollTo({ top: 0, behavior: 'instant' })
+    }
+    if (document.startViewTransition && !prefersReducedMotion()) document.startViewTransition(change)
+    else change()
   }
 
-  const { fields, examples, contractVersion } = form
-  const fieldNamed = (name) => fields.find((field) => field.name === name)
-  const errorCount = Object.keys(errors).length
-
-  function updateValue(name, text) {
-    setValues((previous) => ({ ...previous, [name]: text }))
-    // Un champ déjà signalé est revérifié à chaque frappe : le message part dès que c'est corrigé.
-    if (errors[name]) setErrors((previous) => withError(previous, name, checkField(fieldNamed(name), text).error))
-    // La réponse affichée ne correspond plus à la saisie.
-    setOutcome(null)
-    forgetPendingRequest()
+  function addToHistory(makeEntry) {
+    lastEntryId.current += 1
+    const entry = makeEntry(lastEntryId.current)
+    setHistory((previous) => [...previous, entry])
   }
 
-  function forgetPendingRequest() {
-    // Une demande encore en cours ne correspond plus à la saisie : sa réponse sera ignorée.
-    requests.invalidate()
-    setSending(false)
+  function clearHistory() {
+    setHistory([])
+    setVisited(new Set())
   }
 
-  function checkOnLeave(name) {
-    // Un champ vide n'est signalé qu'à l'envoi, pour ne pas gêner pendant la saisie.
-    if ((values[name] ?? '').trim() === '') return
-    setErrors((previous) => withError(previous, name, checkField(fieldNamed(name), values[name]).error))
+  function goHome() {
+    setHome((count) => count + 1)
+    if (tab === 'demande') window.scrollTo({ top: 0 })
+    else openTab('demande')
   }
 
-  function fillExample(profile) {
-    setValues(valuesFromExample(fields, examples[profile]))
-    setErrors({})
-    setOutcome(null)
-    forgetPendingRequest()
+  function reopenDecision(prediction) {
+    setReopen({ prediction })
+    openTab('demande')
   }
 
-  function clearForm() {
-    setValues(emptyValues(fields))
-    setErrors({})
-    setOutcome(null)
-    forgetPendingRequest()
+  function visit(stepId) {
+    setVisited((previous) => new Set(previous).add(stepId))
   }
 
-  async function handleSubmit(event) {
-    event.preventDefault()
-    const { payload, errors: found } = validateForm(fields, values)
-    setErrors(found)
-    setOutcome(null)
-    if (payload === null) {
-      const first = fields.find((field) => found[field.name])
-      document.getElementById(fieldId(first.name))?.focus()
+  // Joue une étape de la visite guidée. Une étape de prédiction ou d'entraînement n'est cochée
+  // que par sa réponse, quand elle arrive dans le suivi. La base et MLflow se montrent hors de
+  // l'interface : la commande est copiée, et la page de la visite s'ouvre là où elle est affichée ;
+  // MLflow s'ouvre dans son onglet.
+  async function activate(step) {
+    if (running !== null) return
+    setPresenting(true)
+    if (step.kind === 'database') {
+      command.copy('psql', PSQL_COMMAND, COMMAND_ID)
+      visit(step.id)
+      if (tab !== TOUR) {
+        openTab(TOUR)
+        // La page de la visite s'affiche d'abord, puis elle descend jusqu'à l'étape.
+        setTimeout(() => document.getElementById(`visite-etape-${step.id}`)?.scrollIntoView({ block: 'center' }), 500)
+      }
       return
     }
-    const request = requests.start()
-    setSending(true)
-    let result
-    try {
-      result = { response: await predict(payload) }
-    } catch (error) {
-      result = { failure: explainError(error, { fields }) }
+    if (step.kind === 'mlflow') {
+      window.open(mlflowLink(status.health), '_blank', 'noopener')
+      visit(step.id)
+      return
     }
-    // La saisie a changé pendant l'envoi : cette réponse ne la concerne plus.
-    if (!requests.isCurrent(request)) return
-    // Champs refusés par l'API (422) : leur message s'affiche sous la saisie, comme ceux du contrôle local.
-    const refused = result.failure?.fieldErrors ?? {}
-    const first = fields.find((field) => refused[field.name])
-    if (first) setErrors((previous) => ({ ...previous, ...refused }))
-    setOutcome(first ? { ...result, focusField: first.name } : result)
-    setSending(false)
+    setRunning(step.id)
+    try {
+      if (step.kind === 'health') {
+        // L'étape « L'application est prête » n'est cochée que si GET /health le dit.
+        if ((await status.refresh()).state === 'ok') visit(step.id)
+      } else if (step.kind === 'predict') {
+        openTab('demande')
+        await loan.current?.play(step.profile)
+      } else if (step.kind === 'train') {
+        openTab('modele')
+        model.current?.prepare(step.preset)
+      } else if (step.kind === 'history') {
+        openTab('suivi')
+        visit(step.id)
+      }
+    } finally {
+      setRunning(null)
+    }
   }
 
-  return (
-    <Page contractVersion={contractVersion}>
-      {Object.keys(examples).length > 0 && (
-        <section className="card" aria-labelledby="titre-exemples">
-          <h2 id="titre-exemples">Partir d'un exemple</h2>
-          <p className="muted">Chaque bouton remplit le formulaire avec une demande complète, fournie par l'API.</p>
-          <div className="buttons">
-            {Object.keys(examples).map((profile) => (
-              <button key={profile} type="button" className="secondary" onClick={() => fillExample(profile)}>
-                {exampleLabel(profile)}
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
+  // La touche Page suivante, celle d'une télécommande de présentation, joue l'étape suivante :
+  // sur la page de la visite, et partout pendant qu'elle est en cours.
+  useEffect(() => {
+    if (!next || (!presenting && tab !== TOUR)) return undefined
+    const onKey = (event) => {
+      if (event.key !== 'PageDown') return
+      // Dans un champ, la touche garde son rôle habituel.
+      if (event.target.closest?.('input, textarea, select')) return
+      event.preventDefault()
+      activate(next)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  })
 
-      <form className="card" onSubmit={handleSubmit} noValidate autoComplete="off" aria-labelledby="titre-demande">
-        <h2 id="titre-demande">Demande de prêt</h2>
-        <p className="muted">Tous les champs sont obligatoires, sauf mention « facultatif ».</p>
-        <div className="fields">
-          {fields.map((field) => (
-            <FieldInput
-              key={field.name}
-              field={field}
-              value={values[field.name] ?? ''}
-              error={errors[field.name]}
-              onChange={updateValue}
-              onBlur={checkOnLeave}
-            />
-          ))}
-        </div>
-        {errorCount > 0 && (
-          <p className="form-summary" role="alert">
-            {errorCount === 1 ? '1 champ à corriger' : `${errorCount} champs à corriger`} avant l'envoi.
-          </p>
-        )}
-        <div className="buttons">
-          <button type="submit" disabled={sending}>
-            {sending ? 'Envoi en cours…' : 'Estimer le risque'}
-          </button>
-          <button type="button" className="secondary" onClick={clearForm}>
-            Effacer
-          </button>
-        </div>
-      </form>
+  const showPresenter = presenting && tab !== TOUR && steps.length > 0
 
-      {outcome && <Result outcome={outcome} ref={resultRef} />}
-    </Page>
-  )
-}
-
-function Page({ children, contractVersion }) {
   return (
     <>
-      <header className="header">
-        <div className="container">
-          <p className="brand">Neuraxion</p>
-          <h1>Estimer le risque d'un prêt</h1>
-          <p className="lead">Prêt LendingClub de 36 mois : probabilité de défaut et décision d'octroi.</p>
-        </div>
-      </header>
-      {SIMULATED && (
-        <div className="banner" role="note">
-          <div className="container">
-            <strong>Mode simulé.</strong> Le formulaire vient d'un contrat d'illustration à quatre variables et la
-            réponse est calculée dans le navigateur : aucune API n'est contactée et les probabilités sont fictives.
+      <RiskField mood={moods[tab] ?? 'idle'} />
+      <ScrollProgress />
+      <div className="app" data-presenting={showPresenter || undefined}>
+        <Header tabs={TABS} current={tab} onOpen={openTab} onHome={goHome}>
+          <StatusLight
+            health={status.health}
+            checkedAt={status.checkedAt}
+            checking={status.checking}
+            onRefresh={status.refresh}
+          />
+          <TourLink current={tab === TOUR} onOpen={() => openTab(TOUR)} />
+        </Header>
+        <StatusBanner
+          health={status.health}
+          checking={status.checking}
+          onRefresh={status.refresh}
+          onOpenModel={() => openTab('modele')}
+        />
+        {SIMULATED && <SimulatedRibbon />}
+        <main className="page" id="contenu">
+          {/* Les parties restent montées quand on en change : chacune garde son écran et sa saisie. */}
+          <div hidden={tab !== 'demande'}>
+            <LoanTab
+              ref={loan}
+              schema={schema}
+              health={status.health}
+              onRetry={reloadSchema}
+              onServiceError={status.refresh}
+              onOpenModel={() => openTab('modele')}
+              onPrediction={(prediction) => addToHistory((id) => predictionEntry(id, prediction))}
+              feedbacks={feedbacks}
+              onFeedback={(inferenceId, value) => setFeedbacks((previous) => ({ ...previous, [inferenceId]: value }))}
+              reopen={reopen}
+              home={home}
+              onMood={(mood) => setMoods((previous) => ({ ...previous, demande: mood }))}
+            />
           </div>
-        </div>
+          <div hidden={tab !== 'suivi'}>
+            <HistoryTab
+              entries={history}
+              feedbacks={feedbacks}
+              onClear={clearHistory}
+              onReopen={reopenDecision}
+              onNew={() => openTab('demande')}
+              active={tab === 'suivi'}
+            />
+          </div>
+          <div hidden={tab !== 'modele'}>
+            <ModelSpace
+              ref={model}
+              health={status.health}
+              checking={status.checking}
+              onRefreshHealth={status.refresh}
+              onTrained={(run) => addToHistory((id) => trainingEntry(id, run))}
+              trainings={history.filter((entry) => entry.kind === 'training')}
+              mlflowUrl={SIMULATED ? null : mlflowLink(status.health)}
+              onMood={(mood) => setMoods((previous) => ({ ...previous, modele: mood }))}
+              active={tab === 'modele'}
+            />
+          </div>
+          <div hidden={tab !== TOUR}>
+            <TourPage
+              steps={steps}
+              progress={progress}
+              next={next}
+              running={running}
+              health={status.health}
+              fieldCount={schema.status === 'ready' ? schema.fields.length : null}
+              schemaStatus={schema.status}
+              simulated={SIMULATED}
+              onActivate={activate}
+              copyMessage={command.message}
+            />
+          </div>
+        </main>
+        <Footer contractVersion={schema.contractVersion} />
+      </div>
+      {showPresenter && (
+        <PresenterBar
+          steps={steps}
+          progress={progress}
+          next={next}
+          running={running}
+          onActivate={activate}
+          onOpenTour={() => openTab(TOUR)}
+          onClose={() => setPresenting(false)}
+        />
       )}
-      <main className="container">{children}</main>
-      {contractVersion && <footer className="container footer">Contrat de données : version {contractVersion}</footer>}
+      <CursorAura />
     </>
   )
 }
 
-function withError(errors, name, error) {
-  const { [name]: _previous, ...others } = errors
-  return error ? { ...others, [name]: error } : others
+function LoanTab({ schema, onRetry, ...requestProps }) {
+  if (schema.status === 'loading') {
+    return (
+      <div className="screen">
+        <p className="loading">Chargement du formulaire…</p>
+      </div>
+    )
+  }
+  if (schema.status === 'error') {
+    // GET /schema a échoué : sans schéma, pas de formulaire. Le message est celui de l'API ou de
+    // http.js, suivi d'un conseil.
+    return (
+      <div className="screen">
+        <ErrorPanel
+          title="Le formulaire n’a pas pu être chargé"
+          message={errorMessage(schema.error)}
+          advice={explainError(schema.error, { during: 'schema' }).advice}
+        >
+          <button type="button" className="btn btn-primary" onClick={onRetry}>
+            Réessayer
+          </button>
+        </ErrorPanel>
+      </div>
+    )
+  }
+  return <LoanRequest schema={schema} {...requestProps} />
+}
+
+// Page du modèle en service dans le Model Registry, ou l'accueil de MLflow sans modèle connu.
+function mlflowLink(health) {
+  return health.model ? `${MLFLOW_URL}/#/models/${encodeURIComponent(health.model.name)}` : MLFLOW_URL
 }
