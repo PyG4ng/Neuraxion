@@ -103,8 +103,9 @@ export default function TourPage({
             <span className="tour-card-number">2</span>
             <h3>Une règle lisible</h3>
             <p>
-              La demande est refusée dès que cette probabilité atteint le seuil de décision du modèle en service
-              {threshold ? `, aujourd’hui ${threshold}` : ''}. Sous le seuil, elle est accordée.
+              Le risque de défaut est dit élevé dès que cette probabilité atteint le seuil de décision du modèle en
+              service{threshold ? `, aujourd’hui ${threshold}` : ''}. Sous le seuil, il est dit faible. L’outil
+              n’accorde ni ne refuse de prêt&nbsp;: il estime un risque.
             </p>
           </article>
           <article className="card tour-card">
@@ -256,7 +257,7 @@ const FLOWS = {
         path: 'apiToUi',
         nodes: ['api', 'ui'],
         code: 'approve / reject',
-        text: 'La décision revient à l’écran\u00a0: accordé sous le seuil, refusé à partir du seuil.',
+        text: 'Le résultat revient à l’écran\u00a0: risque faible sous le seuil, élevé à partir du seuil.',
       },
     ],
   },

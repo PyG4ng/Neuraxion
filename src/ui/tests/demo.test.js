@@ -99,7 +99,7 @@ test('une étape de prédiction n’est cochée que par sa réponse, et montre c
   const progress = demoProgress(steps, history, new Set(['etat']))
   assert.deepEqual(progress['demande-moyen'], {
     done: true,
-    result: `Prêt accordé\u00a0: 9,10${NBSP}% pour un seuil de 38${NBSP}%.`,
+    result: `Risque de défaut faible\u00a0: 9,10${NBSP}% pour un seuil de 38${NBSP}%.`,
   })
   assert.equal(progress['demande-risque'].done, false)
   assert.equal(nextStep(steps, progress).id, 'demande-risque')
@@ -110,7 +110,7 @@ test('un dossier rejoué montre sa dernière réponse', () => {
   const history = [predictionEntry(1, 'risque', 0.2, 0.38), predictionEntry(2, 'risque', 0.606, 0.38)]
   assert.equal(
     demoProgress(steps, history, new Set())['demande-risque'].result,
-    `Prêt refusé\u00a0: 60,60${NBSP}% pour un seuil de 38${NBSP}%.`,
+    `Risque de défaut élevé\u00a0: 60,60${NBSP}% pour un seuil de 38${NBSP}%.`,
   )
 })
 

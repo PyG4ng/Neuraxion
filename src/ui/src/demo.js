@@ -90,7 +90,7 @@ export function demoSteps(profiles, { simulated = false } = {}) {
     id: 'historique',
     kind: 'history',
     title: 'La séance en un coup d’œil',
-    say: 'Le suivi reprend chaque décision et chaque entraînement, avec la version du modèle en service à ce moment.',
+    say: 'Le Suivi de l’agent reprend chaque demande de la séance et son niveau de risque. Les entraînements sont dans l’Espace technique.',
     action: 'Ouvrir',
   })
   return steps

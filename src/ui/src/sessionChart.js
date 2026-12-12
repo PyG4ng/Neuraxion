@@ -1,6 +1,6 @@
-// Géométrie du graphique de la séance (partie Suivi) : une colonne par point, dans l'ordre
-// d'arrivée ; chaque prédiction à la hauteur de sa probabilité de défaut, face au seuil de
-// décision du modèle qui a répondu ; chaque entraînement comme un trait vertical.
+// Géométrie du graphique de la séance (partie Suivi) : une colonne par demande, dans l'ordre
+// d'arrivée, chacune à la hauteur de sa probabilité de défaut, face au seuil du modèle qui a
+// répondu.
 //
 // Ce module ne dépend ni de React ni de Vite : les tests l'importent tel quel.
 
@@ -20,35 +20,26 @@ export function chartY(fraction) {
 }
 
 /**
- * Une colonne par point de la séance.
- * @param {object[]} entries  points de la séance (history.js)
- * @returns {{id: number, kind: string, x: number, from: number, to: number,
- *   pointY: number|null, thresholdY: number|null, approved: boolean|null, promoted: boolean|null}[]}
- *   from, to : bords de la colonne ; pointY : hauteur de la probabilité (prédiction) ;
- *   thresholdY : hauteur du seuil de décision en service à ce point, null s'il est inconnu
+ * Une colonne par demande de la séance.
+ * @param {import('./history.js').PredictionEntry[]} entries  demandes de la séance
+ * @returns {{id: number, x: number, from: number, to: number, pointY: number, thresholdY: number,
+ *   approved: boolean}[]}
+ *   from, to : bords de la colonne ; pointY : hauteur de la probabilité ; thresholdY : hauteur du
+ *   seuil du modèle qui a répondu
  */
 export function chartColumns(entries) {
   const width = (CHART.right - CHART.left) / Math.max(entries.length, MIN_COLUMNS)
   return entries.map((entry, index) => {
     const from = round(CHART.left + index * width)
-    const column = { id: entry.id, kind: entry.kind, x: round(from + width / 2), from, to: round(from + width) }
-    if (entry.kind === 'prediction') {
-      const { default_probability, decision_threshold, decision } = entry.prediction.response
-      return {
-        ...column,
-        pointY: chartY(default_probability),
-        thresholdY: chartY(decision_threshold),
-        approved: decision === 'approve',
-        promoted: null,
-      }
-    }
-    const threshold = entry.after?.decision_threshold
+    const { default_probability, decision_threshold, decision } = entry.prediction.response
     return {
-      ...column,
-      pointY: null,
-      thresholdY: typeof threshold === 'number' ? chartY(threshold) : null,
-      approved: null,
-      promoted: entry.response.status === 'promoted',
+      id: entry.id,
+      x: round(from + width / 2),
+      from,
+      to: round(from + width),
+      pointY: chartY(default_probability),
+      thresholdY: chartY(decision_threshold),
+      approved: decision === 'approve',
     }
   })
 }

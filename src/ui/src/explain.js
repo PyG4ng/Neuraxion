@@ -1,5 +1,5 @@
-// La décision de POST /predict écrite avec les phrases du kit de design, et les erreurs de
-// l'API expliquées.
+// Le résultat de POST /predict écrit en mots simples (risque de défaut faible ou élevé), et les
+// erreurs de l'API expliquées.
 //
 // Les erreurs de l'API suivent le format commun {detail, code, errors} (docs/api.md). Les écrans
 // affichent detail tel quel (messages.js) ; explainError en tire ce que detail ne dit pas : les
@@ -21,8 +21,8 @@ export const PROBABILITY_DIGITS = 2
 /**
  * Probabilité et seuil en pourcentages. La probabilité a toujours deux décimales (« 9,10 % »),
  * ou davantage s'il le faut pour que deux valeurs différentes ne s'affichent pas pareil : 0,30996
- * et 0,31 donnent « 30,996 % » et « 31 % », et non « 31,00 % » à côté de « Prêt accordé ». Le
- * seuil garde son écriture la plus courte.
+ * et 0,31 donnent « 30,996 % » et « 31 % », et non « 31,00 % » à côté de « Risque de défaut
+ * faible ». Le seuil garde son écriture la plus courte.
  */
 export function formatPercentPair(probability, threshold) {
   let digits = PROBABILITY_DIGITS
@@ -34,7 +34,7 @@ export function formatPercentPair(probability, threshold) {
     digits += 1
   }
   // Encore pareilles à la précision maximale : les deux s'affichent arrondies, sans rien inventer.
-  // La phrase de la décision et l'écart (marginToThreshold, scale.js) disent de quel côté on est.
+  // Le titre et la phrase du résultat disent de quel côté du seuil on est.
   return {
     probability: formatPercent(probability, digits, PROBABILITY_DIGITS),
     threshold: formatPercent(threshold, digits),
@@ -42,9 +42,11 @@ export function formatPercentPair(probability, threshold) {
 }
 
 /**
- * Décision de POST /predict (PredictResponse, docs/api.md), expliquée avec les phrases du kit de
- * design. La réponse a été contrôlée par checkPrediction (http.js) : la décision suit le seuil.
- * Le verdict vient de l'API, jamais recalculé ici.
+ * Résultat de POST /predict (PredictResponse, docs/api.md) en mots simples. L'outil estime un
+ * risque, il n'accorde ni ne refuse de prêt : la décision approve de l'API se lit « risque de
+ * défaut faible », reject « risque de défaut élevé ». La réponse a été contrôlée par
+ * checkPrediction (http.js) : la décision suit le seuil. Le niveau vient de l'API, jamais
+ * recalculé ici.
  * @param {object} response
  */
 export function explainDecision(response) {
@@ -53,11 +55,11 @@ export function explainDecision(response) {
   const approved = response.decision === 'approve'
   const texts = formatPercentPair(probability, threshold)
   const reason = approved
-    ? `Le risque estimé, ${texts.probability}, est sous la limite acceptée, ${texts.threshold}.`
-    : `Le risque estimé, ${texts.probability}, atteint ou dépasse la limite acceptée, ${texts.threshold}.`
+    ? `Le risque estimé est sous le seuil de ${texts.threshold}.`
+    : `Le risque estimé atteint ou dépasse le seuil de ${texts.threshold}.`
   return {
     approved,
-    title: approved ? 'Prêt accordé' : 'Prêt refusé',
+    title: approved ? 'Risque de défaut faible' : 'Risque de défaut élevé',
     probability: texts.probability,
     threshold: texts.threshold,
     reason,

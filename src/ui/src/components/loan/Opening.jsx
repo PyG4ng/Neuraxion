@@ -13,10 +13,10 @@ import { Marquee, SplitText, followsPointer, magnetic } from '../motion.jsx'
 const BAND = [
   'Risque estimé',
   'Réponse immédiate',
-  'Prêt accordé',
-  'Prêt refusé',
-  'Décision expliquée',
-  'Chaque décision tracée',
+  'Risque de défaut faible',
+  'Risque de défaut élevé',
+  'Résultat expliqué',
+  'Chaque demande tracée',
 ]
 
 // La carte penche vers le pointeur, et un reflet le suit (voir .file-card dans loan.css).
@@ -81,8 +81,8 @@ export default function Opening({ examples, fields, health, onOpen, focus }) {
             </span>
           </ScreenTitle>
           <p className="lead rise" style={{ '--i': 4 }}>
-            Ouvrez un dossier&nbsp;: Neuraxion estime le risque que le prêt ne soit pas remboursé, le compare à la
-            limite acceptée, et vous donne la décision avec ses raisons.
+            Ouvrez un dossier&nbsp;: Neuraxion estime le risque que le prêt ne soit pas remboursé, le compare au
+            seuil, et vous dit si le risque de défaut est faible ou élevé.
           </p>
           <div className="hero-actions rise" style={{ '--i': 5 }}>
             <button type="button" className="btn btn-primary btn-lg magnetic" onClick={() => onOpen(null)} {...magnetic}>
@@ -187,7 +187,7 @@ function HeroGauge({ health, fieldCount }) {
         </div>
         {model && (
           <div className="hero-chip" data-place="right">
-            <dt>Limite de risque acceptée</dt>
+            <dt>Seuil de risque</dt>
             <dd>{formatPercent(model.decision_threshold)}</dd>
           </div>
         )}

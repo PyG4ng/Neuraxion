@@ -30,7 +30,7 @@ Réponse attendue :
 {"status":"ok","database":"ok","model":{"name":"credit-default","version":"1","decision_threshold":0.38}}
 ```
 
-La version 1 est le premier modèle, entraîné au démarrage avec le préréglage `default`. `decision_threshold` est son seuil de décision : une demande dont la probabilité de défaut atteint 38 % est refusée.
+La version 1 est le premier modèle, entraîné au démarrage avec le préréglage `default`. `decision_threshold` est son seuil de décision : une demande dont la probabilité de défaut atteint 38 % reçoit la décision `reject`, que l'interface affiche « Risque de défaut élevé ».
 
 ## 2. Une prédiction depuis l'interface
 
@@ -40,13 +40,13 @@ La version 1 est le premier modèle, entraîné au démarrage avec le prérégla
 
 Un rideau « Analyse du dossier » passe, le risque estimé monte le long de la jauge, puis l'interface affiche :
 
-> **Prêt accordé**
+> **Risque de défaut faible**
 >
-> Le risque estimé, 9,10 %, est sous la limite acceptée, 38 %.
+> 9,10 % de risque estimé de non-remboursement. Le risque estimé est sous le seuil de 38 %.
 
-Les écrans de la demande parlent de « risque estimé » et de « limite acceptée » : ce sont la probabilité de défaut et le seuil de décision renvoyés par l'API. Sous la décision, l'encadré « Détail technique : le modèle qui a décidé » donne le modèle (credit-default, version 1) et l'identifiant de la décision, celui de sa ligne en base.
+Les écrans de l'agent parlent de « risque estimé » et de « seuil » : ce sont la probabilité de défaut et le seuil de décision renvoyés par l'API. L'outil estime un risque, il n'accorde ni ne refuse de prêt : la décision `approve` de l'API s'affiche « Risque de défaut faible », `reject` « Risque de défaut élevé ». Sous le résultat, la « Référence » est l'identifiant de sa ligne en base. Le modèle en service se voit dans l'Espace technique, à droite de la barre.
 
-Pour montrer aussi un refus, cliquer sur « Nouvelle demande », ouvrir le dossier « Risqué », puis cliquer sur « Estimer le risque » : « Prêt refusé », avec un risque estimé de 60,60 %.
+Pour montrer aussi un risque élevé, cliquer sur « Nouvelle demande », ouvrir le dossier « Risqué », puis cliquer sur « Estimer le risque » : « Risque de défaut élevé », avec un risque estimé de 60,60 %.
 
 ## 3. La ligne créée dans PostgreSQL
 
@@ -98,9 +98,9 @@ La réponse arrive à la fin de l'entraînement, après 35 à 45 secondes :
 {"status":"promoted","run_id":"063ecce8f7ba47f1ac1e645d0b8ceb45","metric_name":"roc_auc","metric_value":0.6690058855619985,"promotion_threshold":0.6502,"promoted":true,"model_version":"2","decision_threshold":0.38}
 ```
 
-Le modèle est promu : sa ROC-AUC (0,669) atteint le seuil de promotion (0,6502). L'API le recharge aussitôt, sans redémarrer : `/health` donne la version 2, une nouvelle prédiction dans l'interface affiche « version 2 » dans l'encadré « Détail technique », et dans MLflow l'alias `@champion` est passé sur la version 2.
+Le modèle est promu : sa ROC-AUC (0,669) atteint le seuil de promotion (0,6502). L'API le recharge aussitôt, sans redémarrer : `/health` donne la version 2, l'Espace technique de l'interface montre la version 2 en service, et dans MLflow l'alias `@champion` est passé sur la version 2.
 
-Le même entraînement peut aussi partir de l'« Espace technique » de l'interface : choisir « Complet » (`default`), taper la clé, puis cliquer sur « Lancer l'entraînement ». Le verdict s'affiche à la fin, et la partie « Suivi » garde la trace des prédictions et des entraînements de la séance, jusqu'au rechargement de la page.
+Le même entraînement peut aussi partir de l'« Espace technique » de l'interface : choisir « Complet » (`default`), taper la clé, puis cliquer sur « Lancer l'entraînement ». Le verdict s'affiche à la fin. Le tableau « Entraînements de la séance », dans l'Espace technique, garde la trace des entraînements, et la partie « Suivi » celle des demandes, jusqu'au rechargement de la page.
 
 ## 6. Un entraînement refusé
 

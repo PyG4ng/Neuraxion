@@ -615,39 +615,6 @@
   gap: 10px;
 }
 
-.send-request {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
-  font-size: 14.5px;
-}
-
-.send-route {
-  margin-bottom: 8px;
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--accent);
-}
-
-.send-body {
-  max-height: 300px;
-  overflow: auto;
-}
-
-.send-line {
-  animation: fade 0.4s;
-}
-
-.json-key {
-  color: #9be8c4;
-}
-
-.json-value {
-  color: var(--lime);
-}
-
 @media (max-width: 980px) {
   .hero {
     grid-template-columns: 1fr;

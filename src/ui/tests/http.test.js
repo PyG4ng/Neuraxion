@@ -55,7 +55,7 @@ test('GET /schema : le formulaire est demandé à /api/schema', async (t) => {
   assert.equal(calls[0].options.method, undefined)
 })
 
-test('une réponse 200 sans décision exploitable devient une erreur, pas un « Prêt refusé »', async (t) => {
+test('une réponse 200 sans décision exploitable devient une erreur, pas un « Risque de défaut élevé »', async (t) => {
   const inexploitables = [
     {},
     { ...PREDICTION, decision: undefined },

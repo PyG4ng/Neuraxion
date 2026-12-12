@@ -41,7 +41,7 @@ export async function fetchPrediction(payload) {
 
 /**
  * Refuse une réponse 200 qui ne permet pas d'afficher une décision (PredictResponse, docs/api.md) :
- * mieux vaut une erreur claire qu'un « Prêt refusé » avec des pourcentages NaN. La décision doit
+ * mieux vaut une erreur claire qu'un « Risque de défaut élevé » avec des pourcentages NaN. La décision doit
  * aussi suivre la règle de l'API (refus si probabilité >= seuil), que l'interface explique.
  */
 export function checkPrediction(body) {
