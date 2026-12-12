@@ -124,18 +124,6 @@
   align-items: center;
   gap: 6px 10px;
   min-width: 0;
-  font-size: 14px;
-}
-
-.result-reference-code {
-  font-family: var(--font-mono);
-  font-size: 13px;
-  color: var(--ink-2);
-  overflow-wrap: anywhere;
-}
-
-.result-reference .copy-status:empty {
-  display: none;
 }
 
 /* Jauge : la zone sous le seuil en vert pâle, la zone à partir du seuil en rouge pâle, un trait au

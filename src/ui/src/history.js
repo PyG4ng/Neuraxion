@@ -64,23 +64,32 @@ export function pointSummary(entry, feedback) {
 }
 
 /**
- * Détail de la demande choisie dans le Suivi.
+ * Détail de la demande choisie dans le Suivi : chaque valeur à part, l'écran met les libellés.
  * @param {PredictionEntry} entry
- * @param {string} time  heure de la demande, déjà écrite
  * @param {{feedback: 'agree'|'disagree', comment: string|null}} [feedback]  avis enregistré
+ * @returns {{approved: boolean, file: string, level: string, probability: string,
+ *   threshold: string, reference: string|null, feedback: string}}
  */
-export function pointDetail(entry, time, feedback) {
+export function pointDetail(entry, feedback) {
   const { response, profile } = entry.prediction
   const decision = explainDecision(response)
   return {
     approved: decision.approved,
-    title: `${fileTitle(profile)} · ${decision.title} · ${time}`,
-    text: `Risque estimé ${decision.probability}, pour un seuil de ${decision.threshold}.`,
+    file: fileTitle(profile),
+    level: decision.title,
+    probability: decision.probability,
+    threshold: decision.threshold,
     reference: decision.inferenceId,
-    feedback: feedback
-      ? `Avis\u00a0: ${FEEDBACK_WORDS[feedback.feedback]}${feedback.comment ? ', avec un commentaire' : ''}`
-      : 'Avis\u00a0: aucun',
+    feedback: feedbackText(feedback),
   }
+}
+
+// Avis enregistré, tel que le détail l'écrit : « D’accord », « Pas d’accord, avec un
+// commentaire », « Aucun ». Le commentaire lui-même n'est pas recopié.
+function feedbackText(feedback) {
+  if (!feedback) return 'Aucun'
+  const word = FEEDBACK_WORDS[feedback.feedback]
+  return word.charAt(0).toUpperCase() + word.slice(1) + (feedback.comment ? ', avec un commentaire' : '')
 }
 
 function fileTitle(profile) {

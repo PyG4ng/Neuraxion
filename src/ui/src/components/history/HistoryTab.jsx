@@ -5,8 +5,8 @@ import { useId, useState } from 'react'
 import { formatPercent, formatTime } from '../../format.js'
 import { pointDetail, pointSummary } from '../../history.js'
 import { CHART, chartColumns, chartY } from '../../sessionChart.js'
-import { CopyButton, CopyStatus, ScreenTitle, useCopy } from '../common.jsx'
-import { ArrowRight } from '../icons.jsx'
+import { Reference, ScreenTitle } from '../common.jsx'
+import { ArrowRight, CheckCircleIcon, WarningIcon } from '../icons.jsx'
 import { Count, SplitText } from '../motion.jsx'
 
 /**
@@ -64,7 +64,13 @@ export default function HistoryTab({ entries, feedbacks, onClear, onReopen, onNe
           <SessionChart entries={entries} chosenId={chosen.id} onChoose={setChosenId} />
           <div className="history-body">
             <Journal entries={entries} feedbackOf={feedbackOf} chosenId={chosen.id} onChoose={setChosenId} />
-            <PointDetail key={chosen.id} entry={chosen} feedback={feedbackOf(chosen)} onReopen={onReopen} />
+            <PointDetail
+              key={chosen.id}
+              entry={chosen}
+              number={entries.indexOf(chosen) + 1}
+              feedback={feedbackOf(chosen)}
+              onReopen={onReopen}
+            />
           </div>
         </>
       )}
@@ -175,37 +181,44 @@ function Journal({ entries, feedbackOf, chosenId, onChoose }) {
   )
 }
 
-function PointDetail({ entry, feedback, onReopen }) {
-  const detail = pointDetail(entry, formatTime(entry.at), feedback)
-  const { copied, message, copy } = useCopy()
-  const referenceId = useId()
-
+function PointDetail({ entry, number, feedback, onReopen }) {
+  const detail = pointDetail(entry, feedback)
   return (
-    <section className="card panel point-detail rise" aria-label="Détail de la demande choisie" data-good={detail.approved}>
-      <h2 className="point-detail-title">{detail.title}</h2>
-      <p>{detail.text}</p>
-      {detail.reference && (
-        <p className="point-detail-code">
-          <span className="label">Référence</span>
-          <code id={referenceId} className="code-box">
-            {detail.reference}
-          </code>
-        </p>
-      )}
-      <p className="muted">{detail.feedback}</p>
+    <section className="card panel point-detail rise" aria-label="Détail de la demande choisie">
+      <div className="point-detail-head">
+        <span className="label">Demande n°&nbsp;{number}</span>
+        <span className="point-detail-time">{formatTime(entry.at)}</span>
+      </div>
+      <h2 className="point-detail-title">{detail.file}</h2>
+      <p className="level-badge" data-approved={detail.approved}>
+        {detail.approved ? <CheckCircleIcon size={16} /> : <WarningIcon size={16} />}
+        {detail.level}
+      </p>
+      <dl className="point-detail-facts">
+        <div>
+          <dt>Risque estimé</dt>
+          <dd>{detail.probability}</dd>
+        </div>
+        <div>
+          <dt>Seuil</dt>
+          <dd>{detail.threshold}</dd>
+        </div>
+        <div>
+          <dt>Avis</dt>
+          <dd>{detail.feedback}</dd>
+        </div>
+        <div>
+          <dt>Référence</dt>
+          <dd>
+            <Reference inferenceId={detail.reference} />
+          </dd>
+        </div>
+      </dl>
       <div className="panel-actions">
         <button type="button" className="btn btn-sm btn-primary" onClick={() => onReopen(entry.prediction)}>
           Rouvrir le résultat
         </button>
-        {detail.reference && (
-          <CopyButton
-            label="Copier la référence"
-            copied={copied === 'reference'}
-            onClick={() => copy('reference', detail.reference, referenceId)}
-          />
-        )}
       </div>
-      <CopyStatus message={message} />
     </section>
   )
 }

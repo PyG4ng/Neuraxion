@@ -6,18 +6,7 @@ import { formatFieldValue, formatPercent, plural } from '../../format.js'
 import { exampleLabel, layoutFields } from '../../schema.js'
 import { ScreenTitle } from '../common.jsx'
 import { ArrowRight } from '../icons.jsx'
-import { Marquee, SplitText, followsPointer, magnetic } from '../motion.jsx'
-
-// Mots du bandeau qui défile sous l'accueil : ce que fait le produit, dans les mots de tout le
-// monde, sans aucune mesure.
-const BAND = [
-  'Risque estimé',
-  'Réponse immédiate',
-  'Risque de défaut faible',
-  'Risque de défaut élevé',
-  'Résultat expliqué',
-  'Chaque demande tracée',
-]
+import { SplitText, followsPointer, magnetic } from '../motion.jsx'
 
 // La carte penche vers le pointeur, et un reflet le suit (voir .file-card dans loan.css).
 const tilt = {
@@ -96,8 +85,6 @@ export default function Opening({ examples, fields, health, onOpen, focus }) {
         </div>
         <HeroGauge health={health} fieldCount={fields.length} />
       </section>
-
-      <Marquee words={BAND} />
 
       <section id="dossiers" className="opening-files" aria-labelledby="titre-dossiers">
         <h2 id="titre-dossiers" className="section-title rise" style={{ '--i': 6 }}>

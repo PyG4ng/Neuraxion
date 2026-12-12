@@ -9,10 +9,10 @@ import { formatPercent, formatTime } from '../../format.js'
 import { scalePosition, scaleTicks } from '../../scale.js'
 import { exampleLabel } from '../../schema.js'
 import { prefersReducedMotion, pulseField } from '../../scene/RiskField.jsx'
-import { ScreenTitle, SimulatedMark } from '../common.jsx'
+import { Reference, ScreenTitle, SimulatedMark } from '../common.jsx'
 import { ArrowLeft, ArrowRight, CheckCircleIcon, WarningIcon } from '../icons.jsx'
 import Rule, { useReveal } from '../Rule.jsx'
-import { FeedbackPanel, FilePanel, Reference } from './panels.jsx'
+import { FeedbackPanel, FilePanel } from './panels.jsx'
 
 // Résultats déjà révélés : la probabilité ne court le long de la jauge qu'à la première arrivée
 // sur un résultat, pas quand on y revient depuis le suivi.
@@ -109,7 +109,10 @@ export default function Decision({ prediction, fields, onEdit, onNew, feedback, 
           markerRef={marker}
         />
         <div className="result-foot">
-          <Reference inferenceId={decision.inferenceId} />
+          <div className="result-reference">
+            <span className="label">Référence</span>
+            <Reference inferenceId={decision.inferenceId} />
+          </div>
           <button type="button" className="btn btn-primary" onClick={onNew}>
             Nouvelle demande
             <ArrowRight />

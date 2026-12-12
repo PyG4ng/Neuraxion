@@ -68,19 +68,22 @@ test('point d’une prédiction : heure de la ligne en base, sinon heure d’env
   assert.equal(pointSummary(predictionEntry(9, noDate)).title, 'Nouveau dossier')
 })
 
-test('détail d’une demande : niveau de risque, risque estimé, seuil et référence, sans détail technique', () => {
-  assert.deepEqual(pointDetail(requests[2], '10:17:08'), {
+test('détail d’une demande : chaque valeur à part, sans détail technique', () => {
+  assert.deepEqual(pointDetail(requests[2]), {
     approved: false,
-    title: 'Risqué · Risque de défaut élevé · 10:17:08',
-    text: 'Risque estimé 70,84\u00a0%, pour un seuil de 31\u00a0%.',
+    file: 'Risqué',
+    level: 'Risque de défaut élevé',
+    probability: '70,84 %',
+    threshold: '31 %',
     reference: 'b3e9d0c4-7a21-4f6e-8d53-2c9a1e0f4b77',
-    feedback: 'Avis\u00a0: aucun',
+    feedback: 'Aucun',
   })
-  const disagree = { feedback: 'disagree', comment: null }
-  assert.equal(pointDetail(requests[1], '10:15:42', disagree).feedback, 'Avis\u00a0: pas d’accord')
+  assert.equal(pointDetail(requests[0]).level, 'Risque de défaut faible')
+  assert.equal(pointDetail(requests[1], { feedback: 'agree', comment: null }).feedback, 'D’accord')
+  assert.equal(pointDetail(requests[1], { feedback: 'disagree', comment: null }).feedback, 'Pas d’accord')
   // Le commentaire n'est pas recopié dans le Suivi : il dit seulement qu'il y en a un.
   const commented = { feedback: 'disagree', comment: 'Revenus stables depuis dix ans.' }
-  assert.equal(pointDetail(requests[1], '10:15:42', commented).feedback, 'Avis\u00a0: pas d’accord, avec un commentaire')
+  assert.equal(pointDetail(requests[1], commented).feedback, 'Pas d’accord, avec un commentaire')
 })
 
 test('version d’un entraînement : celle relue dans GET /health après la réponse', () => {

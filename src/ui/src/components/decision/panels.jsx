@@ -1,5 +1,5 @@
-// Autour du résultat : sa référence (la ligne créée en base), l'avis de l'agent, et le dossier
-// envoyé. Le modèle qui a répondu n'y est pas : c'est l'affaire de l'Espace technique.
+// Sous le résultat : l'avis de l'agent, et le dossier envoyé. Le modèle qui a répondu n'y est
+// pas : c'est l'affaire de l'Espace technique.
 // L'avis : d'accord ou pas d'accord, et un commentaire facultatif, envoyés ensemble à
 // POST /feedback. Un nouvel avis remplace le précédent, commentaire compris : le texte de la zone
 // part donc avec chaque clic, et la zone reprend le commentaire enregistré.
@@ -10,34 +10,8 @@ import { formatFieldValue } from '../../format.js'
 import { isInferenceId } from '../../inference.js'
 import { errorMessage } from '../../messages.js'
 import { exampleLabel } from '../../schema.js'
-import { CopyButton, CopyStatus, useCopy } from '../common.jsx'
 import { CheckIcon, Chevron } from '../icons.jsx'
 import { FieldError } from '../loan/fields.jsx'
-
-/**
- * Référence du résultat : l'identifiant de sa ligne dans la table inferences, à donner à l'équipe
- * technique pour retrouver la demande. La commande psql qui montre ces lignes est dans la visite
- * guidée.
- * @param {object} props
- * @param {string|null} props.inferenceId
- */
-export function Reference({ inferenceId }) {
-  const id = useId()
-  const { copied, message, copy } = useCopy()
-  if (!isInferenceId(inferenceId)) {
-    return <p className="result-reference muted">L’API n’a pas renvoyé de référence lisible.</p>
-  }
-  return (
-    <div className="result-reference">
-      <span className="label">Référence</span>
-      <code id={id} className="result-reference-code">
-        {inferenceId}
-      </code>
-      <CopyButton label="Copier" copied={copied === 'reference'} onClick={() => copy('reference', inferenceId, id)} />
-      <CopyStatus message={message} />
-    </div>
-  )
-}
 
 /**
  * D'accord ou pas d'accord avec la décision, envoyé à POST /feedback. Un nouvel avis remplace le

@@ -1,6 +1,6 @@
 // Le mouvement de l'interface : texte qui arrive lettre par lettre, chiffres qui défilent jusqu'à
-// leur valeur, boutons aimantés, bandeau défilant. Tout s'efface quand le système demande moins
-// d'animations (voir aussi base.css).
+// leur valeur, boutons aimantés. Tout s'efface quand le système demande moins d'animations (voir
+// aussi base.css).
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { letterUnits } from '../letters.js'
 import { easeOut } from '../scale.js'
@@ -113,31 +113,4 @@ export const magnetic = {
 /** Trait fin, en haut de la page, qui grandit avec le défilement (voir motion.css). Décor. */
 export function ScrollProgress() {
   return <div className="scroll-progress" aria-hidden="true" />
-}
-
-/**
- * Bandeau de mots qui défile sans fin. Décor : caché des lecteurs d'écran.
- * @param {object} props
- * @param {string[]} props.words
- */
-export function Marquee({ words }) {
-  const run = (
-    <span className="marquee-run">
-      {words.map((word) => (
-        <span key={word} className="marquee-word">
-          {word}
-          <span className="marquee-mark" />
-        </span>
-      ))}
-    </span>
-  )
-  return (
-    <div className="marquee" aria-hidden="true">
-      <div className="marquee-track">
-        {run}
-        {run}
-        {run}
-      </div>
-    </div>
-  )
 }

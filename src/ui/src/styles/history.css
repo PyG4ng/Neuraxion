@@ -308,32 +308,82 @@
   opacity: 0.78;
 }
 
+/* Détail de la demande choisie : un en-tête discret, le niveau de risque en pastille, puis les
+   valeurs en lignes, comme une fiche. */
 .point-detail {
   position: sticky;
   top: 96px;
-  border-top: 8px solid var(--ink);
+  gap: 12px;
 }
 
-.point-detail[data-good='true'] {
-  border-top-color: var(--accent-bright);
+.point-detail-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
 }
 
-.point-detail[data-good='false'] {
-  border-top-color: var(--reject-bright);
+.point-detail-time {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
 }
 
 .point-detail-title {
   font-family: var(--font-display);
-  font-size: 30px;
+  font-size: 22px;
   font-weight: 800;
-  line-height: 1.08;
-  letter-spacing: -0.035em;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
 }
 
-.point-detail-code {
-  display: flex;
-  flex-direction: column;
+.level-badge {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
   gap: 6px;
+  padding: 4px 11px 4px 8px;
+  border-radius: 999px;
+  background: var(--approve-soft);
+  color: var(--approve);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.level-badge[data-approved='false'] {
+  background: var(--reject-soft);
+  color: var(--reject);
+}
+
+.point-detail-facts {
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+}
+
+.point-detail-facts > div {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.point-detail-facts dt {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
+.point-detail-facts dd {
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.point-detail .panel-actions {
+  margin-top: 4px;
 }
 
 @media (max-width: 900px) {
