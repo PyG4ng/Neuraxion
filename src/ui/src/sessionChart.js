@@ -5,7 +5,7 @@
 // Ce module ne dépend ni de React ni de Vite : les tests l'importent tel quel.
 
 /** Boîte du dessin (viewBox du SVG) et zone du tracé à l'intérieur. */
-export const CHART = { width: 1000, height: 300, left: 64, right: 980, top: 22, bottom: 246 }
+export const CHART = { width: 1000, height: 230, left: 64, right: 980, top: 18, bottom: 186 }
 
 // En dessous de ce nombre de points, les colonnes gardent cette largeur : deux points ne
 // s'étalent pas sur tout le graphique.

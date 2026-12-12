@@ -389,7 +389,7 @@ function Stage({
               <ExternalIcon size={14} />
             </a>
           )}
-          <button type="button" className="btn btn-sm" onClick={() => onRefresh()} disabled={checking}>
+          <button type="button" className="btn btn-sm btn-lime" onClick={() => onRefresh()} disabled={checking}>
             <RefreshIcon size={14} />
             Actualiser
           </button>
