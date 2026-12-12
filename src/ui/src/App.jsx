@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { SIMULATED, getSchema } from './api.js'
-import { PSQL_COMMAND, demoProgress, demoSteps, nextStep } from './demo.js'
+import { PSQL_COMMAND, demoProgress, demoStatus, demoSteps, newRun, nextStep } from './demo.js'
 import { explainError } from './explain.js'
 import { predictionEntry, trainingEntry } from './history.js'
 import { errorMessage } from './messages.js'
@@ -69,11 +69,11 @@ export default function App() {
   const [home, setHome] = useState(0)
   // Ambiance du fond animé demandée par chaque partie : celle de la partie affichée est montrée.
   const [moods, setMoods] = useState({ demande: 'idle', [TECHNICAL]: 'idle' })
-  // Visite guidée : en cours (la barre de présentation suit), étape qui se joue, étapes montrées
-  // hors de l'interface.
+  // Visite guidée : en cours (la barre de présentation suit), étape qui se joue, et le déroulé
+  // (étapes jouées, étapes montrées hors de l'interface, réponses qui comptent : voir demo.js).
   const [presenting, setPresenting] = useState(false)
   const [running, setRunning] = useState(null)
-  const [visited, setVisited] = useState(() => new Set())
+  const [demoRun, setDemoRun] = useState(() => newRun())
   const loan = useRef(null)
   const model = useRef(null)
   const command = useCopy()
@@ -109,8 +109,9 @@ export default function App() {
     () => (schema.status === 'ready' ? demoSteps(Object.keys(schema.examples), { simulated: SIMULATED }) : []),
     [schema],
   )
-  const progress = demoProgress(steps, history, visited)
-  const next = nextStep(steps, progress)
+  const progress = demoProgress(steps, history, demoRun)
+  const next = nextStep(steps, progress, demoRun)
+  const tourStatus = demoStatus(demoRun, next)
 
   function reloadSchema() {
     setSchema({ status: 'loading' })
@@ -139,10 +140,11 @@ export default function App() {
   }
 
   // Vider le Suivi retire les demandes de la séance ; les entraînements restent dans l'Espace
-  // technique.
+  // technique. La visite guidée repart aussi de zéro : le nouveau déroulé ne compte que ce qui
+  // arrive ensuite.
   function clearRequests() {
     setHistory((previous) => previous.filter((entry) => entry.kind !== 'prediction'))
-    setVisited(new Set())
+    setDemoRun(newRun(lastEntryId.current))
   }
 
   function goHome() {
@@ -156,8 +158,12 @@ export default function App() {
     openTab('demande')
   }
 
+  function markPlayed(stepId) {
+    setDemoRun((current) => ({ ...current, played: new Set(current.played).add(stepId) }))
+  }
+
   function visit(stepId) {
-    setVisited((previous) => new Set(previous).add(stepId))
+    setDemoRun((current) => ({ ...current, visited: new Set(current.visited).add(stepId) }))
   }
 
   // Joue une étape de la visite guidée. Une étape de prédiction ou d'entraînement n'est cochée
@@ -167,6 +173,7 @@ export default function App() {
   async function activate(step) {
     if (running !== null) return
     setPresenting(true)
+    markPlayed(step.id)
     if (step.kind === 'database') {
       command.copy('psql', PSQL_COMMAND, COMMAND_ID)
       visit(step.id)
@@ -200,6 +207,15 @@ export default function App() {
     } finally {
       setRunning(null)
     }
+  }
+
+  // Relance la démonstration terminée : un nouveau déroulé, qui ne compte que les réponses à venir.
+  // Le suivi de la séance reste tel quel. La première étape se joue tout de suite, comme au
+  // lancement.
+  function restartTour() {
+    if (running !== null || steps.length === 0) return
+    setDemoRun(newRun(lastEntryId.current))
+    activate(steps[0])
   }
 
   // La touche Page suivante, celle d'une télécommande de présentation, joue l'étape suivante :
@@ -287,12 +303,14 @@ export default function App() {
               steps={steps}
               progress={progress}
               next={next}
+              status={tourStatus}
               running={running}
               health={status.health}
               fieldCount={schema.status === 'ready' ? schema.fields.length : null}
               schemaStatus={schema.status}
               simulated={SIMULATED}
               onActivate={activate}
+              onRestart={restartTour}
               copyMessage={command.message}
             />
           </div>
@@ -312,6 +330,7 @@ export default function App() {
           next={next}
           running={running}
           onActivate={activate}
+          onRestart={restartTour}
           onOpenTour={() => openTab(TOUR)}
           onClose={() => setPresenting(false)}
         />

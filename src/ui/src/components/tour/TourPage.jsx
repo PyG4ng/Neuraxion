@@ -8,7 +8,7 @@ import { formatPercent, plural } from '../../format.js'
 import { statusRows } from '../../health.js'
 import { prefersReducedMotion } from '../../scene/RiskField.jsx'
 import { CopyStatus, ScreenTitle } from '../common.jsx'
-import { ArrowRight, CheckIcon, PlayIcon } from '../icons.jsx'
+import { ArrowRight, CheckIcon, PlayIcon, RefreshIcon } from '../icons.jsx'
 import { SplitText } from '../motion.jsx'
 
 /** Identifiant du bloc qui montre la commande psql, sélectionné si la copie est refusée. */
@@ -18,25 +18,29 @@ export const COMMAND_ID = 'visite-commande-psql'
  * @param {object} props
  * @param {import('../../demo.js').DemoStep[]} props.steps
  * @param {Object<string, {done: boolean, result: string|null}>} props.progress
- * @param {import('../../demo.js').DemoStep|null} props.next  première étape pas encore faite
+ * @param {import('../../demo.js').DemoStep|null} props.next  étape à jouer (demo.js, nextStep)
+ * @param {'idle'|'started'|'finished'} props.status  démonstration pas commencée, en cours ou terminée
  * @param {string|null} props.running   étape en train de se jouer
  * @param {import('../../health.js').Health} props.health
  * @param {number|null} props.fieldCount  nombre de variables d'un dossier (GET /schema), null s'il n'est pas lu
  * @param {'loading'|'ready'|'error'} props.schemaStatus  sans GET /schema, la démonstration n'a pas d'étapes
  * @param {boolean} props.simulated     mode simulé : ni base ni MLflow à montrer
  * @param {(step: import('../../demo.js').DemoStep) => void} props.onActivate  joue une étape
+ * @param {() => void} props.onRestart  relance la démonstration terminée, depuis la première étape
  * @param {string} props.copyMessage    message de la dernière copie de la commande
  */
 export default function TourPage({
   steps,
   progress,
   next,
+  status,
   running,
   health,
   fieldCount,
   schemaStatus,
   simulated,
   onActivate,
+  onRestart,
   copyMessage,
 }) {
   const done = steps.filter((step) => progress[step.id]?.done).length
@@ -56,22 +60,28 @@ export default function TourPage({
           le vrai écran du produit.
         </p>
         <div className="tour-hero-actions">
-          {next ? (
-            <button type="button" className="btn btn-primary" disabled={running !== null} onClick={() => onActivate(next)}>
-              <PlayIcon size={16} />
-              {done === 0 ? 'Lancer la démonstration' : 'Reprendre la démonstration'}
-            </button>
-          ) : schemaStatus !== 'ready' ? (
+          {schemaStatus !== 'ready' ? (
             <span className="muted">
               {schemaStatus === 'loading'
                 ? 'Chargement de la démonstration…'
                 : 'La démonstration n’a pas pu être chargée\u00a0: ouvrez Demande de prêt pour réessayer.'}
             </span>
+          ) : status === 'finished' ? (
+            <>
+              <button type="button" className="btn btn-primary" disabled={running !== null} onClick={onRestart}>
+                <RefreshIcon size={16} />
+                Relancer la démonstration
+              </button>
+              <span className="tour-finished">
+                <CheckIcon size={16} />
+                Démonstration terminée
+              </span>
+            </>
           ) : (
-            <span className="tour-finished">
-              <CheckIcon size={18} />
-              Démonstration terminée
-            </span>
+            <button type="button" className="btn btn-primary" disabled={running !== null} onClick={() => onActivate(next)}>
+              <PlayIcon size={16} />
+              {status === 'idle' ? 'Lancer la démonstration' : 'Reprendre la démonstration'}
+            </button>
           )}
           <nav className="tour-chapters" aria-label="Chapitres de la visite">
             <a href="#visite-role">Ce que fait Neuraxion</a>
