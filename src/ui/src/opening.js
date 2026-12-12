@@ -1,4 +1,4 @@
-// Les trois temps d'une demande, montrés sous les dossiers d'exemple de l'accueil
+// Les trois temps d'une demande, montrés sur l'accueil avant les dossiers d'exemple
 // (« Comment ça marche »). Les nombres viennent du contrat (GET /schema) et du modèle en service
 // (GET /health) : aucun n'est écrit à la main.
 import { formatPercent } from './format.js'

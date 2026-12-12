@@ -1,5 +1,5 @@
-// Écran 1 de la demande de prêt : l'accueil du produit, un dossier à choisir, puis les trois temps
-// d'une demande (« Comment ça marche »).
+// Écran 1 de la demande de prêt : l'accueil du produit, les trois temps d'une demande
+// (« Comment ça marche »), puis un dossier à choisir.
 // Les dossiers d'exemple viennent de GET /schema ; les deux lignes de chaque carte sont les deux
 // premiers nombres obligatoires du contrat, lus dans l'exemple. Les trois pastilles autour de la
 // jauge viennent de GET /health et du contrat, comme les nombres des étapes. Rien n'est inventé.
@@ -56,6 +56,9 @@ const parallax = {
 export default function Opening({ examples, fields, health, onOpen, focus }) {
   const facts = layoutFields(fields).numbers.slice(0, 2)
   const profiles = Object.entries(examples)
+  const steps = openingSteps(fields, health.model)
+  // Les blocs arrivent l'un après l'autre, de haut en bas (--i, voir .rise dans base.css).
+  const filesStart = 7 + steps.length
   return (
     <div className="screen opening">
       <section className="hero" {...parallax}>
@@ -88,8 +91,10 @@ export default function Opening({ examples, fields, health, onOpen, focus }) {
         <HeroGauge health={health} fieldCount={fields.length} />
       </section>
 
+      <Steps steps={steps} start={6} />
+
       <section id="dossiers" className="opening-files" aria-labelledby="titre-dossiers">
-        <h2 id="titre-dossiers" className="section-title rise" style={{ '--i': 6 }}>
+        <h2 id="titre-dossiers" className="section-title rise" style={{ '--i': filesStart }}>
           Dossiers d’exemple
         </h2>
         <div className="file-cards">
@@ -98,7 +103,7 @@ export default function Opening({ examples, fields, health, onOpen, focus }) {
               key={profile}
               type="button"
               className="file-card rise"
-              style={{ '--i': 7 + index }}
+              style={{ '--i': filesStart + 1 + index }}
               onClick={() => onOpen(profile)}
               {...tilt}
             >
@@ -123,7 +128,7 @@ export default function Opening({ examples, fields, health, onOpen, focus }) {
           <button
             type="button"
             className="file-card file-card-blank rise"
-            style={{ '--i': 7 + profiles.length }}
+            style={{ '--i': filesStart + 1 + profiles.length }}
             onClick={() => onOpen(null)}
             {...tilt}
           >
@@ -141,22 +146,20 @@ export default function Opening({ examples, fields, health, onOpen, focus }) {
           </button>
         </div>
       </section>
-
-      <Steps fields={fields} model={health.model} start={8 + profiles.length} />
     </div>
   )
 }
 
-// Les trois temps d'une demande, sous les dossiers d'exemple. La liste numérotée porte l'ordre :
+// Les trois temps d'une demande, avant les dossiers d'exemple. La liste numérotée porte l'ordre :
 // le chiffre affiché n'est pas relu par les lecteurs d'écran.
-function Steps({ fields, model, start }) {
+function Steps({ steps, start }) {
   return (
     <section className="opening-steps" aria-labelledby="titre-etapes">
       <h2 id="titre-etapes" className="section-title rise" style={{ '--i': start }}>
         Comment ça marche
       </h2>
       <ol className="steps">
-        {openingSteps(fields, model).map((step, index) => (
+        {steps.map((step, index) => (
           <li key={step.title} className="step rise" style={{ '--i': start + 1 + index }}>
             <span className="step-number" aria-hidden="true">
               {index + 1}
