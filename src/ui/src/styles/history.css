@@ -31,56 +31,55 @@
   margin-top: 8px;
 }
 
-/* Chiffres de la séance : des cartes claires et compactes ; la couleur du niveau de risque est sur
-   le chiffre et sur la pastille du libellé, comme dans la légende du graphique. */
+/* Chiffres de la séance : des pastilles à la taille de leur contenu, sur une ligne. La couleur du
+   niveau de risque est sur le chiffre et sur le point, comme dans la légende du graphique. */
 .totals {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 .total {
-  display: flex;
-  flex-direction: column-reverse;
-  justify-content: flex-end;
-  gap: 2px;
-  padding: 14px 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface);
-  box-shadow: var(--shadow);
 }
 
+/* Le chiffre se lit avant le libellé ; dans le code, le libellé (dt) précède sa valeur (dd). */
 .total dd {
+  order: -1;
   font-family: var(--font-display);
-  font-size: 30px;
+  font-size: 20px;
   font-weight: 800;
-  line-height: 1.1;
+  line-height: 1.2;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
 
 .total dt {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
   font-size: 14px;
   font-weight: 600;
   color: var(--ink-2);
 }
 
-.total[data-tone] dt::before {
+.total[data-tone]::before {
   content: '';
+  flex: none;
+  order: -2;
   width: 9px;
   height: 9px;
   border-radius: 50%;
 }
 
-.total[data-tone='approve'] dt::before {
+.total[data-tone='approve']::before {
   background: var(--accent-bright);
 }
 
-.total[data-tone='reject'] dt::before {
+.total[data-tone='reject']::before {
   background: var(--reject-bright);
 }
 

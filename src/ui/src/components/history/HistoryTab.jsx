@@ -90,10 +90,10 @@ function Totals({ entries, active }) {
     <dl className="totals rise" style={{ '--i': 1 }}>
       {tiles.map((tile) => (
         <div key={tile.label} className="total" data-tone={tile.tone}>
+          <dt>{tile.label}</dt>
           <dd>
             <Count value={tile.value} active={active} />
           </dd>
-          <dt>{tile.label}</dt>
         </div>
       ))}
     </dl>
