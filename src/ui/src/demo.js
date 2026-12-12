@@ -104,31 +104,71 @@ function demoProfiles(profiles) {
 }
 
 /**
- * Où en est chaque étape, d'après la séance.
+ * Un déroulé de la démonstration, du lancement à la fin. Relancer la démonstration en commence
+ * un nouveau sans toucher au suivi de la séance : seules les réponses arrivées après `since`
+ * comptent pour lui.
+ * @typedef {object} DemoRun
+ * @property {number} since  identifiant de la dernière entrée de la séance avant le déroulé
+ * @property {Set<string>} played   étapes jouées pendant le déroulé
+ * @property {Set<string>} visited  étapes sans réponse d'API montrées (état, base, MLflow, suivi)
+ */
+
+/**
+ * Un déroulé neuf, qui commence après l'entrée `since` de la séance.
+ * @param {number} [since]
+ * @returns {DemoRun}
+ */
+export function newRun(since = 0) {
+  return { since, played: new Set(), visited: new Set() }
+}
+
+/**
+ * Où en est chaque étape du déroulé, d'après la séance.
  * @param {DemoStep[]} steps
  * @param {object[]} history  points de la séance (history.js)
- * @param {Set<string>} visited  étapes sans réponse d'API déjà jouées (état, base, MLflow, suivi)
+ * @param {DemoRun} run
  * @returns {Object<string, {done: boolean, result: string|null}>}
  */
-export function demoProgress(steps, history, visited) {
+export function demoProgress(steps, history, run) {
+  const answers = history.filter((entry) => entry.id > run.since)
   const progress = {}
   for (const step of steps) {
     if (step.kind === 'predict') {
-      const entry = history.findLast((item) => item.kind === 'prediction' && item.prediction.profile === step.profile)
+      const entry = answers.findLast((item) => item.kind === 'prediction' && item.prediction.profile === step.profile)
       progress[step.id] = { done: Boolean(entry), result: entry ? predictionResult(entry) : null }
     } else if (step.kind === 'train') {
-      const entry = history.findLast((item) => item.kind === 'training' && item.preset === step.preset)
+      const entry = answers.findLast((item) => item.kind === 'training' && item.preset === step.preset)
       progress[step.id] = { done: Boolean(entry), result: entry ? trainingResult(entry) : null }
     } else {
-      progress[step.id] = { done: visited.has(step.id), result: null }
+      progress[step.id] = { done: run.visited.has(step.id), result: null }
     }
   }
   return progress
 }
 
-/** Première étape pas encore faite, ou null quand tout est joué. */
-export function nextStep(steps, progress) {
-  return steps.find((step) => !progress[step.id]?.done) ?? null
+/**
+ * Étape à jouer. La démonstration avance comme une présentation : à partir de l'étape jouée la
+ * plus loin, la première pas encore faite. Une étape sautée reste à faire, mais ne retient pas la
+ * suite. Null quand il ne reste plus rien à jouer.
+ * @param {DemoStep[]} steps
+ * @param {Object<string, {done: boolean}>} progress
+ * @param {DemoRun} [run]
+ * @returns {DemoStep|null}
+ */
+export function nextStep(steps, progress, run = newRun()) {
+  const reached = steps.findLastIndex((step) => run.played.has(step.id))
+  return steps.find((step, index) => index >= reached && !progress[step.id]?.done) ?? null
+}
+
+/**
+ * Pas commencé (aucune étape jouée), en cours, ou terminé (plus rien à jouer).
+ * @param {DemoRun} run
+ * @param {DemoStep|null} next  étape à jouer (nextStep)
+ * @returns {'idle'|'started'|'finished'}
+ */
+export function demoStatus(run, next) {
+  if (next === null) return 'finished'
+  return run.played.size > 0 ? 'started' : 'idle'
 }
 
 function predictionResult(entry) {
