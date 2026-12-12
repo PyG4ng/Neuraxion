@@ -35,7 +35,7 @@ La version 1 est le premier modèle, entraîné au démarrage avec le prérégla
 ## 2. Une prédiction depuis l'interface
 
 1. Ouvrir <http://localhost:8080>.
-2. Dans la carte « Moyen », sous « Dossiers d'exemple », cliquer sur « Ouvrir le dossier » : le dossier s'ouvre, déjà rempli.
+2. Dans le tableau « Dossiers d'exemple », sur la ligne « Moyen », cliquer sur « Ouvrir le dossier » : le dossier s'ouvre, déjà rempli.
 3. Cliquer sur « Estimer le risque ».
 
 Un rideau « Analyse du dossier » passe, le risque estimé monte le long de la jauge, puis l'interface affiche :

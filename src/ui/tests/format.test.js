@@ -15,7 +15,7 @@ import {
   readDate,
   unitFor,
 } from '../src/format.js'
-import { valueLabel } from '../src/labels.js'
+import { shortLabel, valueLabel } from '../src/labels.js'
 import { parseFields } from '../src/schema.js'
 
 const schema = JSON.parse(readFileSync(new URL('../src/mock/schema.json', import.meta.url), 'utf8'))
@@ -110,6 +110,16 @@ test('une valeur ou une variable inconnue garde son code', () => {
   assert.equal(valueLabel('purpose', 'toString'), 'toString')
   assert.equal(valueLabel('constructor', 'name'), 'name')
   assert.equal(valueLabel('purpose', '__proto__'), '__proto__')
+})
+
+test('nom court d’un champ pour un en-tête de tableau, ou son nom complet s’il n’en a pas', () => {
+  assert.equal(shortLabel({ name: 'dti', label: 'Endettement hors prêt immobilier et prêt demandé' }), 'Endettement')
+  assert.equal(shortLabel({ name: 'fico_range_low', label: 'Score FICO (borne basse de la tranche)' }), 'Score FICO')
+  assert.equal(
+    shortLabel({ name: 'revol_bal', label: 'Encours des crédits renouvelables' }),
+    'Encours des crédits renouvelables',
+  )
+  assert.equal(shortLabel({ name: 'toString', label: 'Libellé du contrat' }), 'Libellé du contrat')
 })
 
 test('pourcentages : sans zéro inutile, avec la même espace insécable partout', () => {
