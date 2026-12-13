@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neuraxion · Présentation finale</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* ---------- Palette et typographie ---------- */
+:root {
+  --bg: #F6F7F9;
+  --card: #FFFFFF;
+  --line: #E2E6EC;
+  --ink: #14213D;
+  --body: #4A5568;
+  --muted: #7A8597;
+  --accent: #2F5FB3;
+  --accent-soft: #EAF0FA;
+  --warn: #B4561C;
+  --warn-soft: #FBEFE6;
+  --ok: #1F7A5C;
+  --ok-soft: #E6F4EE;
+  --night: #101A30;
+}
+* { box-sizing: border-box; }
+section {
+  width: 1920px; height: 1080px;
+  position: relative; overflow: hidden;
+  background: var(--bg);
+  padding: 96px 128px 150px;
+  font-family: 'Inter', Arial, sans-serif;
+  color: var(--body);
+  display: flex; flex-direction: column;
+}
+p, h1, h2, h3, li, td, th { margin: 0; text-wrap: pretty; }
+.eyebrow {
+  display: flex; align-items: center; gap: 16px;
+  font-size: 22px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase;
+  color: var(--accent);
+}
+.eyebrow::before { content: ""; width: 40px; height: 4px; border-radius: 2px; background: var(--accent); }
+h2 {
+  font-family: 'Space Grotesk', Arial, sans-serif;
+  font-size: 66px; font-weight: 600; line-height: 1.08; letter-spacing: -0.5px;
+  color: var(--ink); margin-top: 18px;
+}
+.code { font-family: 'JetBrains Mono', Consolas, monospace; font-size: 0.92em; }
+.pied {
+  position: absolute; left: 128px; right: 128px; bottom: 44px;
+  display: flex; justify-content: flex-end; align-items: baseline; gap: 48px;
+  padding-top: 18px; border-top: 1px solid var(--line);
+  font-size: 18px; color: var(--muted);
+}
+.pied .src { flex: 1; }
+.pied .num { font-family: 'Space Grotesk', Arial, sans-serif; font-weight: 600; color: var(--ink); letter-spacing: 1px; }
+aside { display: none; }
+/* Le contenu se centre entre le titre et le pied de page */
+section:not(.nuit) > h2 + * { margin-top: auto !important; }
+section:not(.nuit) > :nth-last-child(3) { margin-bottom: auto; }
+
+/* ---------- Composants ---------- */
+.carte { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 30px 34px; }
+.carte h3 { font-family: 'Space Grotesk', Arial, sans-serif; font-size: 32px; font-weight: 600; line-height: 1.2; color: var(--ink); }
+.carte p { font-size: 25px; line-height: 1.42; margin-top: 10px; }
+.carte.bleu { background: var(--accent-soft); border-color: #C9D7EF; }
+.carte.orange { background: var(--warn-soft); border-color: #EFCFB8; }
+.carte.orange h3 { color: var(--warn); }
+.carte.vert { background: var(--ok-soft); border-color: #BFE0D2; }
+.carte.vert h3 { color: var(--ok); }
+
+/* Flux horizontal */
+.flux { display: grid; align-items: stretch; margin-top: 48px; }
+.flux .etape { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 26px 24px; min-height: 190px; }
+.flux .etape h3 { font-family: 'Space Grotesk', Arial, sans-serif; font-size: 29px; font-weight: 600; line-height: 1.15; color: var(--ink); }
+.flux .etape p { font-size: 24px; line-height: 1.35; margin-top: 10px; }
+.flux .etape.bleu { background: var(--accent-soft); border-color: #C9D7EF; }
+.flux .etape.orange { background: var(--warn-soft); border-color: #EFCFB8; }
+.flux .etape.orange h3 { color: var(--warn); }
+.fl { align-self: center; justify-self: center; width: 26px; height: 2px; background: var(--ink); position: relative; }
+.fl::after { content: ""; position: absolute; right: -2px; top: -5px; border: 6px solid transparent; border-left: 9px solid var(--ink); border-right: 0; }
+
+/* Chiffres clés */
+.kpis { display: grid; gap: 24px; }
+.kpi { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 32px 34px; }
+.kpi .n { font-family: 'Space Grotesk', Arial, sans-serif; font-size: 72px; font-weight: 600; line-height: 1; color: var(--ink); letter-spacing: -1px; }
+.kpi .n small { font-size: 0.5em; font-weight: 500; color: var(--muted); letter-spacing: 0; }
+.kpi .l { font-size: 24px; line-height: 1.38; margin-top: 14px; }
+.kpi.fonce { background: var(--ink); border-color: var(--ink); }
+.kpi.fonce .n { color: #FFFFFF; }
+.kpi.fonce .l { color: #C5CEDC; }
+
+/* Tableaux */
+table.t { width: 100%; border-collapse: collapse; }
+table.t th { font-size: 19px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); text-align: left; padding: 0 12px 12px; border-bottom: 2px solid var(--ink); }
+table.t td { font-size: 26px; line-height: 1.3; padding: 20px 12px; border-bottom: 1px solid var(--line); color: var(--body); }
+table.t td.v { font-family: 'Space Grotesk', Arial, sans-serif; font-weight: 600; color: var(--ink); text-align: right; white-space: nowrap; }
+table.t th.v { text-align: right; }
+table.t tr.choix td { color: var(--ink); font-weight: 600; background: var(--accent-soft); }
+
+.titre-col { font-family: 'Space Grotesk', Arial, sans-serif; font-size: 29px; font-weight: 600; color: var(--ink); margin-bottom: 18px; }
+.note-bas { font-size: 25px; line-height: 1.45; margin-top: 34px; }
+.note-bas b { color: var(--ink); font-weight: 600; }
+.tag { display: inline-block; font-size: 16px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; padding: 5px 12px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+
+/* ---------- Couverture et fin ---------- */
+section.nuit { background: var(--night); color: #C5CEDC; padding: 0 128px; justify-content: center; }
+section.nuit .eyebrow { color: #8FB0E8; }
+section.nuit .eyebrow::before { background: #8FB0E8; }
+section.nuit h1 { font-family: 'Space Grotesk', Arial, sans-serif; font-size: 140px; font-weight: 700; letter-spacing: -3px; line-height: 1; color: #FFFFFF; margin-top: 28px; }
+section.nuit .sous { font-size: 38px; line-height: 1.3; color: #E4E9F2; margin-top: 28px; max-width: 1300px; }
+section.nuit .equipe { position: absolute; left: 128px; right: 128px; bottom: 96px; display: flex; gap: 0; border-top: 1px solid #2A3A5C; padding-top: 32px; }
+section.nuit .equipe div { flex: 1; }
+section.nuit .equipe b { display: block; font-family: 'Space Grotesk', Arial, sans-serif; font-size: 26px; font-weight: 600; color: #FFFFFF; }
+section.nuit .equipe span { font-size: 19px; color: #8E9BB3; }
+section.nuit .coin { position: absolute; right: 128px; top: 96px; font-size: 20px; letter-spacing: 2px; text-transform: uppercase; color: #8E9BB3; }
+
+/* ---------- Lecteur ---------- */
+html, body { margin: 0; height: 100%; background: #0B1222; overflow: hidden; }
+#scene { position: absolute; left: 50%; top: 50%; width: 1920px; height: 1080px; transform-origin: center center; }
+#scene > section { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity 0.35s ease, visibility 0.35s; }
+#scene > section.active { opacity: 1; visibility: visible; }
+#barre { position: fixed; left: 0; bottom: 0; height: 3px; background: #5B8BDB; transition: width 0.35s ease; }
+#notes { position: fixed; left: 0; right: 0; bottom: 0; max-height: 38vh; overflow: auto; background: #14213D; color: #EEF2F8; font: 18px/1.55 Inter, Arial, sans-serif; padding: 18px 28px; display: none; }
+#notes.on { display: block; }
+#aide { position: fixed; right: 14px; bottom: 10px; color: #5E6B82; font: 13px Inter, Arial, sans-serif; }
+@media (prefers-reduced-motion: reduce) { #scene > section { transition: none; } }
+/* Planche : toutes les diapositives l'une sous l'autre (impression, export PDF) */
+body.planche { overflow: auto; height: auto; background: #FFFFFF; }
+body.planche #scene { position: static; transform: none !important; width: 1920px; height: auto; }
+body.planche #scene > section { position: relative; opacity: 1; visibility: visible; }
+body.planche #notes, body.planche #aide, body.planche #barre { display: none !important; }
+@page { size: 1920px 1080px; margin: 0; }
+@media print {
+  html, body { overflow: visible; height: auto; background: none; }
+  #scene { position: static; transform: none !important; width: 1920px; height: auto; }
+  #scene > section { position: relative; opacity: 1; visibility: visible; break-after: page; }
+  #notes, #aide, #barre { display: none !important; }
+}
+
+/* Zoom du schéma d'architecture */
+#zoom { position: fixed; inset: 0; background: #0B1222; overflow: auto; display: none; z-index: 10; cursor: zoom-out; }
+#zoom.on { display: block; }
+#zoom img { display: block; width: min(100vw, 1460px); margin: 0 auto; background: #FFFFFF; }
+</style>
+</head>
+<body>
+<div id="scene">
+
+<!-- 1 · Couverture -->
+<section id="couverture" class="nuit">
+<p class="coin">M2 Machine learning · Décembre 2026</p>
+<p class="eyebrow">Soutenance du projet</p>
+<h1>Neuraxion</h1>
+<p class="sous">Prédire le défaut de paiement d'un prêt, et servir ce modèle en production : des données au modèle suivi dans MLflow, jusqu'à la prédiction tracée.</p>
+<div class="equipe">
+  <div><b>Rudy</b><span>P1 · Données et exploration</span></div>
+  <div><b>Daniel</b><span>P2 · Pipeline et modèle</span></div>
+  <div><b>Vaneck</b><span>P3 · MLflow et promotion</span></div>
+  <div><b>Alain</b><span>P4 · API et base</span></div>
+  <div><b>Maïmouna</b><span>P5 · Interface et intégration</span></div>
+</div>
+<aside>Bonjour. Nous vous présentons Neuraxion : un service qui prédit si un prêt finira en défaut de paiement ou sera remboursé, et qui sert ce modèle en production. Accorder le prêt reste la décision de la banque. Nous sommes cinq, et chacun a porté un lot : les données, le pipeline, MLflow, l'API et l'interface. Nous suivrons le chemin d'une donnée, du fichier brut jusqu'à la prédiction tracée en base, puis nous montrerons le résultat final sur 2015 et une démonstration.</aside>
+</section>
+
+<!-- 2 · Le problème -->
+<section id="probleme">
+<p class="eyebrow">Le problème</p>
+<h2>Prédire le défaut de paiement</h2>
+<div style="display:grid; grid-template-columns: 1fr 1fr; gap: 64px; margin-top: 56px;">
+  <div>
+    <p style="font-size: 30px; line-height: 1.45; color: var(--ink);">À partir des informations connues au moment de la demande, estimer la probabilité qu'un prêt finisse en défaut de paiement plutôt qu'en remboursement complet.</p>
+    <div style="display:flex; flex-direction:column; gap: 20px; margin-top: 44px;">
+      <div class="carte"><h3>Les données</h3><p>Prêts LendingClub de 36 mois, accordés de juin 2007 à 2015, dont l'issue est connue.</p></div>
+      <div class="carte"><h3>Deux règles, fixées avant les résultats</h3><p>La ROC-AUC décide si un modèle est promu. Le profit fixe le seuil au-delà duquel un défaut est prédit.</p></div>
+    </div>
+  </div>
+  <div class="kpis" style="grid-template-columns: 1fr 1fr; align-content: start;">
+    <div class="kpi"><p class="n">337 996</p><p class="l">prêts de 2007 à 2014, pour l'entraînement et la validation</p></div>
+    <div class="kpi"><p class="n">283 026</p><p class="l">prêts de 2015, gardés pour un seul test final</p></div>
+    <div class="kpi"><p class="n">13,2 %</p><p class="l">de défauts : 6,6 prêts remboursés pour un défaut</p></div>
+    <div class="kpi fonce"><p class="n">0,650</p><p class="l">ROC-AUC du grade de LendingClub seul en 2014 : la référence à battre</p></div>
+  </div>
+</div>
+<div class="pied"><span class="num"></span></div>
+<aside>Le problème est simple à dire : à partir de ce qu'on sait au moment de la demande, estimer la probabilité qu'un prêt finisse en défaut de paiement plutôt qu'en remboursement complet. Nous n'accordons pas de prêt : nous prédisons le défaut, et la banque décide. Nous travaillons sur les prêts LendingClub de 36 mois, accordés de 2007 à 2015, dont l'issue est connue. Les prêts de 2007 à 2014 servent à entraîner et à valider. Ceux de 2015 sont gardés à part, pour un seul test final. Environ 13 % des prêts sont en défaut. Deux règles ont été fixées avant de voir les résultats : un modèle est promu sur sa ROC-AUC, et le seuil au-delà duquel un défaut est prédit est choisi sur le profit. La référence à battre est le grade de LendingClub : 0,650 de ROC-AUC en 2014.</aside>
+</section>
+
+<!-- 3 · Architecture -->
+<section id="architecture" style="padding: 0;">
+<img class="schema-archi" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMDAlIiB2aWV3Qm94PSIwIDAgMTQ2MCAxNjAwIiBmb250LWZhbWlseT0iU2Vnb2UgVUksIEludGVyLCBBcmlhbCwgc2Fucy1zZXJpZiI+Cjx0aXRsZT5BcmNoaXRlY3R1cmUgZGUgTmV1cmF4aW9uIDogc2VydmljZXMgZXQgZmx1eCBkdSBtb2TDqGxlPC90aXRsZT4KPCEtLSBHcmlsbGUgOiBjb2xvbm5lcyBBIDgwLTM2MCDCtyBCIDQ4MC05MjAgwrcgQyAxMDQwLTEzODAgOyByYW5nw6llcyBSMSAzMDAtNDEwIMK3IFIyIDQ1MC01NjAgwrcgUjMgNjAwLTcxMCDCtyBSNCA3OTAtOTAwIC0tPgo8ZGVmcz4KICA8bWFya2VyIGlkPSJtYiIgdmlld0JveD0iMCAwIDEwIDEwIiByZWZYPSI5IiByZWZZPSI1IiBtYXJrZXJXaWR0aD0iNyIgbWFya2VySGVpZ2h0PSI3IiBvcmllbnQ9ImF1dG8tc3RhcnQtcmV2ZXJzZSI+PHBhdGggZD0iTTAsMCBMMTAsNSBMMCwxMCB6IiBmaWxsPSIjMmY1ZmIzIi8+PC9tYXJrZXI+CiAgPG1hcmtlciBpZD0ibW8iIHZpZXdCb3g9IjAgMCAxMCAxMCIgcmVmWD0iOSIgcmVmWT0iNSIgbWFya2VyV2lkdGg9IjciIG1hcmtlckhlaWdodD0iNyIgb3JpZW50PSJhdXRvLXN0YXJ0LXJldmVyc2UiPjxwYXRoIGQ9Ik0wLDAgTDEwLDUgTDAsMTAgeiIgZmlsbD0iI2MyNjMxYSIvPjwvbWFya2VyPgogIDxtYXJrZXIgaWQ9Im1nIiB2aWV3Qm94PSIwIDAgMTAgMTAiIHJlZlg9IjkiIHJlZlk9IjUiIG1hcmtlcldpZHRoPSI3IiBtYXJrZXJIZWlnaHQ9IjciIG9yaWVudD0iYXV0by1zdGFydC1yZXZlcnNlIj48cGF0aCBkPSJNMCwwIEwxMCw1IEwwLDEwIHoiIGZpbGw9IiM2YjcyODAiLz48L21hcmtlcj4KICA8bWFya2VyIGlkPSJtdiIgdmlld0JveD0iMCAwIDEwIDEwIiByZWZYPSI5IiByZWZZPSI1IiBtYXJrZXJXaWR0aD0iNyIgbWFya2VySGVpZ2h0PSI3IiBvcmllbnQ9ImF1dG8tc3RhcnQtcmV2ZXJzZSI+PHBhdGggZD0iTTAsMCBMMTAsNSBMMCwxMCB6IiBmaWxsPSIjMWY3ZjYzIi8+PC9tYXJrZXI+CiAgPHN0eWxlPgogICAgLnQgICB7IGZvbnQtc2l6ZTogMThweDsgZm9udC13ZWlnaHQ6IDcwMDsgZmlsbDogIzFmMmEzYzsgfQogICAgLmIgICB7IGZvbnQtc2l6ZTogMTVweDsgZmlsbDogIzFmMmEzYzsgfQogICAgLnMgICB7IGZvbnQtc2l6ZTogMTNweDsgZmlsbDogIzViNjU3NjsgfQogICAgLmhkICB7IGZvbnQtc2l6ZTogMTRweDsgZm9udC13ZWlnaHQ6IDcwMDsgZmlsbDogIzJmNWZiMzsgbGV0dGVyLXNwYWNpbmc6IDAuOHB4OyB9CiAgICAudGFnIHsgZm9udC1zaXplOiAxMnB4OyBmaWxsOiAjN2Q4Nzk2OyBsZXR0ZXItc3BhY2luZzogMC41cHg7IH0KICAgIC5sYiAgeyBmb250LXNpemU6IDEzcHg7IGZpbGw6ICMyZjVmYjM7IH0KICAgIC5sbyAgeyBmb250LXNpemU6IDEzcHg7IGZpbGw6ICNjMjYzMWE7IH0KICAgIC5sZyAgeyBmb250LXNpemU6IDEzcHg7IGZpbGw6ICM1YjY1NzY7IH0KICAgIC5sdiAgeyBmb250LXNpemU6IDEzcHg7IGZpbGw6ICMxZjdmNjM7IH0KICAgIC5jdHIgeyBmaWxsOiAjZmZmZmZmOyBzdHJva2U6ICMyZjVmYjM7IHN0cm9rZS13aWR0aDogMi41OyB9CiAgICAuaW5iIHsgZmlsbDogI2U5ZjBmYjsgc3Ryb2tlOiAjYjNjNmU2OyB9CiAgICAuaW5vIHsgZmlsbDogI2ZkZjFlNjsgc3Ryb2tlOiAjZTNiODhmOyB9CiAgICAuaW5nIHsgZmlsbDogI2YyZjRmNzsgc3Ryb2tlOiAjY2RkM2RjOyB9CiAgICAuZXh0IHsgZmlsbDogI2YyZjRmNzsgc3Ryb2tlOiAjYTNhYmI4OyBzdHJva2Utd2lkdGg6IDEuNTsgfQogICAgLmFiICB7IGZpbGw6IG5vbmU7IHN0cm9rZTogIzJmNWZiMzsgc3Ryb2tlLXdpZHRoOiAyOyBtYXJrZXItZW5kOiB1cmwoI21iKTsgfQogICAgLmFvICB7IGZpbGw6IG5vbmU7IHN0cm9rZTogI2MyNjMxYTsgc3Ryb2tlLXdpZHRoOiAyOyBtYXJrZXItZW5kOiB1cmwoI21vKTsgfQogICAgLmFnICB7IGZpbGw6IG5vbmU7IHN0cm9rZTogIzZiNzI4MDsgc3Ryb2tlLXdpZHRoOiAyOyBtYXJrZXItZW5kOiB1cmwoI21nKTsgfQogICAgLmF2ICB7IGZpbGw6IG5vbmU7IHN0cm9rZTogIzFmN2Y2Mzsgc3Ryb2tlLXdpZHRoOiAyOyBtYXJrZXItZW5kOiB1cmwoI212KTsgfQogIDwvc3R5bGU+CjwvZGVmcz4KPHJlY3Qgd2lkdGg9IjEwMCUiIGhlaWdodD0iMTAwJSIgZmlsbD0iI2ZmZmZmZiIvPgoKPCEtLSBUaXRyZSAtLT4KPHRleHQgeD0iNDAiIHk9IjUyIiBmb250LXNpemU9IjMwIiBmb250LXdlaWdodD0iNzAwIiBmaWxsPSIjMWYyYTNjIj5OZXVyYXhpb24gwrcgYXJjaGl0ZWN0dXJlIGV0IGN5Y2xlIGR1IG1vZMOobGU8L3RleHQ+Cjx0ZXh0IHg9IjQwIiB5PSI4MiIgZm9udC1zaXplPSIxNyIgZmlsbD0iIzViNjU3NiI+TGUgQmFja2VuZCBleMOpY3V0ZSBsZSBNTCA7IE1MZmxvdyBzdWl0IGxlcyBlc3NhaXMsIGNvbnNlcnZlIGxlcyB2ZXJzaW9ucyBldCBleHBvc2UgbOKAmWFsaWFzIEBjaGFtcGlvbi48L3RleHQ+Cgo8IS0tIEFjdGV1cnMgLS0+CjxyZWN0IHg9IjExMCIgeT0iMTEwIiB3aWR0aD0iMjIwIiBoZWlnaHQ9IjQ4IiByeD0iMjQiIGNsYXNzPSJleHQiLz4KPHRleHQgeD0iMjIwIiB5PSIxNDAiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGNsYXNzPSJ0IiBzdHlsZT0iZm9udC1zaXplOjE2cHgiPlV0aWxpc2F0ZXVyPC90ZXh0Pgo8cmVjdCB4PSI2MDAiIHk9IjExMCIgd2lkdGg9IjMyMCIgaGVpZ2h0PSI0OCIgcng9IjI0IiBmaWxsPSIjZmRmMWU2IiBzdHJva2U9IiNkYmE4NzgiIHN0cm9rZS13aWR0aD0iMS41Ii8+Cjx0ZXh0IHg9Ijc2MCIgeT0iMTQwIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBjbGFzcz0idCIgc3R5bGU9ImZvbnQtc2l6ZToxNnB4Ij5VdGlsaXNhdGV1ciBhdXRvcmlzw6kgwrcgY2zDqSBBUEk8L3RleHQ+Cgo8IS0tID09PT09PT09PT09PT09PT09IFBST0RVQ1RJT04gPT09PT09PT09PT09PT09PT0gLS0+CjxyZWN0IHg9IjQwIiB5PSIyMDAiIHdpZHRoPSIxMzgwIiBoZWlnaHQ9Ijc1MCIgcng9IjE0IiBmaWxsPSIjZjNmNmZjIiBzdHJva2U9IiNhOWJkZTIiIHN0cm9rZS13aWR0aD0iMS41Ii8+Cjx0ZXh0IHg9IjEzODAiIHk9IjI0MiIgdGV4dC1hbmNob3I9ImVuZCIgZm9udC1zaXplPSIyMiIgZm9udC13ZWlnaHQ9IjcwMCIgZmlsbD0iIzJmNWZiMyI+UFJPRFVDVElPTiAvIFRFU1RFVVI8L3RleHQ+Cjx0ZXh0IHg9IjEzODAiIHk9IjI2OCIgdGV4dC1hbmNob3I9ImVuZCIgY2xhc3M9InMiIHN0eWxlPSJmaWxsOiMyZjVmYjMiPkRvY2tlciBDb21wb3NlIMK3IC5lbnYucHJvZHVjdGlvbjwvdGV4dD4KCjwhLS0gQ29sb25uZSBBIC0tPgo8cmVjdCB4PSI4MCIgeT0iMzAwIiB3aWR0aD0iMjgwIiBoZWlnaHQ9IjExMCIgcng9IjgiIGNsYXNzPSJjdHIiLz4KPHRleHQgeD0iMTAwIiB5PSIzMjkiIGNsYXNzPSJ0Ij5VSSDCtyBSZWFjdDwvdGV4dD4KPHRleHQgeD0iMzQwIiB5PSIzMjkiIHRleHQtYW5jaG9yPSJlbmQiIGNsYXNzPSJ0YWciPmNvbnRlbmV1cjwvdGV4dD4KPHRleHQgeD0iMTAwIiB5PSIzNTUiIGNsYXNzPSJiIj5Gb3JtdWxhaXJlIGRlIGNyw6lkaXQ8L3RleHQ+Cjx0ZXh0IHg9IjEwMCIgeT0iMzc2IiBjbGFzcz0iYiI+UsOpc3VsdGF0IGRlIHByw6lkaWN0aW9uPC90ZXh0Pgo8dGV4dCB4PSIxMDAiIHk9IjM5NyIgY2xhc3M9ImIiPlNhaXNpZSBkdSBmZWVkYmFjazwvdGV4dD4KCjxyZWN0IHg9IjgwIiB5PSI2MDAiIHdpZHRoPSIyODAiIGhlaWdodD0iMTEwIiByeD0iOCIgY2xhc3M9ImV4dCIvPgo8dGV4dCB4PSIxMDAiIHk9IjY0MSIgY2xhc3M9InQiIHN0eWxlPSJmb250LXNpemU6MTdweCI+RG9ubsOpZXMgS2FnZ2xlPC90ZXh0Pgo8dGV4dCB4PSIxMDAiIHk9IjY2NyIgY2xhc3M9ImIiPkxlbmRpbmdDbHViLCB0w6lsw6ljaGFyZ8OpZXM8L3RleHQ+Cjx0ZXh0IHg9IjEwMCIgeT0iNjg4IiBjbGFzcz0icyI+b3UgZMOpcG9zw6llcyBkYW5zIGRhdGEvcmF3LywgaG9ycyBHaXQ8L3RleHQ+Cgo8cmVjdCB4PSI4MCIgeT0iNzkwIiB3aWR0aD0iMjgwIiBoZWlnaHQ9IjExMCIgcng9IjgiIGZpbGw9IiNmZmZmZmYiIHN0cm9rZT0iIzZiNzI4MCIgc3Ryb2tlLXdpZHRoPSIxLjgiLz4KPHRleHQgeD0iMTAwIiB5PSI4MTkiIGNsYXNzPSJ0IiBzdHlsZT0iZm9udC1zaXplOjE3cHgiPlNjcmlwdCBk4oCZaW5pdGlhbGlzYXRpb248L3RleHQ+Cjx0ZXh0IHg9IjEwMCIgeT0iODQyIiBjbGFzcz0icyI+YXUgZMOpbWFycmFnZSBkdSBiYWNrZW5kPC90ZXh0Pgo8dGV4dCB4PSIxMDAiIHk9Ijg2NCIgY2xhc3M9ImIiIHN0eWxlPSJmb250LXNpemU6MTRweCI+Y2hhcmdlIGxlcyBkb25uw6llcywgY3LDqWUgbGUgc2Now6ltYTwvdGV4dD4KPHRleHQgeD0iMTAwIiB5PSI4ODUiIGNsYXNzPSJiIiBzdHlsZT0iZm9udC1zaXplOjE0cHgiPmVudHJhw65uZSBzaSBhdWN1biBAY2hhbXBpb248L3RleHQ+Cgo8IS0tIENvbG9ubmUgQiA6IEJhY2tlbmQgLS0+CjxyZWN0IHg9IjQ4MCIgeT0iMjYwIiB3aWR0aD0iNDQwIiBoZWlnaHQ9IjQ3MCIgcng9IjEwIiBjbGFzcz0iY3RyIi8+Cjx0ZXh0IHg9IjUwMCIgeT0iMjg3IiBjbGFzcz0iaGQiPkJBQ0tFTkQ8L3RleHQ+Cjx0ZXh0IHg9IjkwMCIgeT0iMjg3IiB0ZXh0LWFuY2hvcj0iZW5kIiBjbGFzcz0idGFnIj51biBzZXVsIGNvbnRlbmV1cjwvdGV4dD4KCjxyZWN0IHg9IjUwMCIgeT0iMzAwIiB3aWR0aD0iNDAwIiBoZWlnaHQ9IjExMCIgcng9IjYiIGNsYXNzPSJpbmIiLz4KPHRleHQgeD0iNTIwIiB5PSIzMzIiIGNsYXNzPSJ0Ij5BUEkgwrcgRmFzdEFQSSAvIFB5ZGFudGljPC90ZXh0Pgo8dGV4dCB4PSI1MjAiIHk9IjM2MCIgY2xhc3M9ImIiPlBPU1QgL3ByZWRpY3QgwrcgUE9TVCAvZmVlZGJhY2s8L3RleHQ+Cjx0ZXh0IHg9IjUyMCIgeT0iMzg1IiBjbGFzcz0iYiI+UE9TVCAvdHJhaW4gwrcgR0VUIC9zY2hlbWEgwrcgR0VUIC9oZWFsdGg8L3RleHQ+Cgo8cmVjdCB4PSI1NDAiIHk9IjQ1MCIgd2lkdGg9IjMyMCIgaGVpZ2h0PSIxMTAiIHJ4PSI2IiBjbGFzcz0iaW5iIi8+Cjx0ZXh0IHg9IjU2MCIgeT0iNDgyIiBjbGFzcz0idCI+TW9kw6hsZSBhY3RpZjwvdGV4dD4KPHRleHQgeD0iNTYwIiB5PSI1MTAiIGNsYXNzPSJiIj5jaGFyZ8OpIGRlcHVpcyBNTGZsb3cgdmlhIEBjaGFtcGlvbjwvdGV4dD4KPHRleHQgeD0iNTYwIiB5PSI1MzQiIGNsYXNzPSJiIj5jYWxjdWxlIGxhIHByw6lkaWN0aW9uIMOgIGxhIGRlbWFuZGU8L3RleHQ+Cgo8cmVjdCB4PSI1NDAiIHk9IjYwMCIgd2lkdGg9IjMyMCIgaGVpZ2h0PSIxMTAiIHJ4PSI2IiBjbGFzcz0iaW5vIi8+Cjx0ZXh0IHg9IjU2MCIgeT0iNjMyIiBjbGFzcz0idCI+4pGhIFBpcGVsaW5lIMK3IHNjaWtpdC1sZWFybjwvdGV4dD4KPHRleHQgeD0iNTYwIiB5PSI2NjAiIGNsYXNzPSJiIj5uZXR0b3lhZ2Ug4oaSIGVudHJhw65uZW1lbnQg4oaSIHZhbGlkYXRpb248L3RleHQ+Cjx0ZXh0IHg9IjU2MCIgeT0iNjg0IiBjbGFzcz0iYiI+Uk9DLUFVQyBjb21wYXLDqWUgYXUgc2V1aWwgZGUgcHJvbW90aW9uPC90ZXh0PgoKPCEtLSBDb2xvbm5lIEMgOiBNTGZsb3cgLS0+CjxyZWN0IHg9IjEwNDAiIHk9IjQxMCIgd2lkdGg9IjM0MCIgaGVpZ2h0PSIzMjAiIHJ4PSIxMCIgY2xhc3M9ImN0ciIvPgo8dGV4dCB4PSIxMDYwIiB5PSI0MzciIGNsYXNzPSJoZCI+TUxGTE9XPC90ZXh0Pgo8dGV4dCB4PSIxMzYwIiB5PSI0MzciIHRleHQtYW5jaG9yPSJlbmQiIGNsYXNzPSJ0YWciPmNvbnRlbmV1ciDCtyBu4oCZZW50cmHDrm5lIHBhczwvdGV4dD4KCjxyZWN0IHg9IjEwNjAiIHk9IjQ1MCIgd2lkdGg9IjMwMCIgaGVpZ2h0PSIxMTAiIHJ4PSI2IiBjbGFzcz0iaW5iIi8+Cjx0ZXh0IHg9IjEwODAiIHk9IjQ4MiIgY2xhc3M9InQiPk1vZGVsIFJlZ2lzdHJ5PC90ZXh0Pgo8dGV4dCB4PSIxMDgwIiB5PSI1MTAiIGNsYXNzPSJiIj52ZXJzaW9ucyBkdSBtb2TDqGxlPC90ZXh0Pgo8dGV4dCB4PSIxMDgwIiB5PSI1MzQiIGNsYXNzPSJiIj5hbGlhcyBAY2hhbXBpb248L3RleHQ+Cgo8cmVjdCB4PSIxMDYwIiB5PSI2MDAiIHdpZHRoPSIzMDAiIGhlaWdodD0iMTEwIiByeD0iNiIgY2xhc3M9ImluYiIvPgo8dGV4dCB4PSIxMDgwIiB5PSI2MzIiIGNsYXNzPSJ0Ij5UcmFja2luZzwvdGV4dD4KPHRleHQgeD0iMTA4MCIgeT0iNjYwIiBjbGFzcz0iYiI+cnVucyDCtyBwYXJhbcOodHJlcyDCtyBtw6l0cmlxdWVzPC90ZXh0Pgo8dGV4dCB4PSIxMDgwIiB5PSI2ODQiIGNsYXNzPSJiIj5jaGFxdWUgcnVuLCBwcm9tdSBvdSByZWZ1c8OpPC90ZXh0PgoKPCEtLSBSYW5nw6llIFI0IDogUG9zdGdyZVNRTCAtLT4KPHJlY3QgeD0iNDgwIiB5PSI3OTAiIHdpZHRoPSI5MDAiIGhlaWdodD0iMTEwIiByeD0iMTAiIGNsYXNzPSJjdHIiLz4KPHJlY3QgeD0iNTAwIiB5PSI4MDUiIHdpZHRoPSIxOTAiIGhlaWdodD0iODAiIHJ4PSI1IiBjbGFzcz0iaW5iIi8+Cjx0ZXh0IHg9IjUxNSIgeT0iODM1IiBjbGFzcz0iYiIgZm9udC13ZWlnaHQ9IjcwMCI+SW5mw6lyZW5jZXM8L3RleHQ+Cjx0ZXh0IHg9IjUxNSIgeT0iODU3IiBjbGFzcz0icyI+ZW50csOpZSDCtyBwcsOpZGljdGlvbjwvdGV4dD4KPHRleHQgeD0iNTE1IiB5PSI4NzUiIGNsYXNzPSJzIj52ZXJzaW9uIMK3IGZlZWRiYWNrPC90ZXh0Pgo8cmVjdCB4PSI3MTAiIHk9IjgwNSIgd2lkdGg9IjE5MCIgaGVpZ2h0PSI4MCIgcng9IjUiIGNsYXNzPSJpbm8iLz4KPHRleHQgeD0iNzI1IiB5PSI4MzUiIGNsYXNzPSJiIiBmb250LXdlaWdodD0iNzAwIj5FbnRyYcOubmVtZW50PC90ZXh0Pgo8dGV4dCB4PSI3MjUiIHk9Ijg1NyIgY2xhc3M9InMiPnZhcmlhYmxlcyArIGNpYmxlPC90ZXh0Pgo8cmVjdCB4PSIxMDYwIiB5PSI4MDUiIHdpZHRoPSIzMDAiIGhlaWdodD0iODAiIHJ4PSI1IiBjbGFzcz0iaW5nIi8+Cjx0ZXh0IHg9IjEwODAiIHk9IjgzNSIgY2xhc3M9ImIiIGZvbnQtd2VpZ2h0PSI3MDAiPk3DqXRhZG9ubsOpZXMgTUxmbG93PC90ZXh0Pgo8dGV4dCB4PSIxMDgwIiB5PSI4NTciIGNsYXNzPSJzIj5ydW5zIMK3IE1vZGVsIFJlZ2lzdHJ5PC90ZXh0Pgo8dGV4dCB4PSI5ODAiIHk9Ijg0MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgY2xhc3M9ImhkIj5QT1NUR1JFU1FMPC90ZXh0Pgo8dGV4dCB4PSI5ODAiIHk9Ijg2MiIgdGV4dC1hbmNob3I9Im1pZGRsZSIgY2xhc3M9InRhZyI+Y29udGVuZXVyPC90ZXh0PgoKPCEtLSBGbHV4IGJsZXVzIDogaW5mw6lyZW5jZSAtLT4KPHBhdGggY2xhc3M9ImFiIiBkPSJNMjIwLDE1OCBWMjk4Ii8+Cjx0ZXh0IHg9IjIzMiIgeT0iMjQwIiBjbGFzcz0ibGIiPuKRpCByZW1wbGl0IGxlIGZvcm11bGFpcmU8L3RleHQ+CjxwYXRoIGNsYXNzPSJhYiIgZD0iTTM2MCwzMzUgSDQ5OCIvPgo8dGV4dCB4PSI0MjUiIHk9IjMyNyIgdGV4dC1hbmNob3I9Im1pZGRsZSIgY2xhc3M9ImxiIj7ikaQgL3ByZWRpY3Qgwrcg4pGmPC90ZXh0Pgo8cGF0aCBjbGFzcz0iYWIiIGQ9Ik01MDAsMzcwIEgzNjIiLz4KPHRleHQgeD0iNDI1IiB5PSIzNjIiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGNsYXNzPSJsYiI+4pGlIHByw6lkaWN0aW9uPC90ZXh0Pgo8cGF0aCBjbGFzcz0iYWIiIGQ9Ik03MDAsNDEwIFY0NDgiIG1hcmtlci1zdGFydD0idXJsKCNtYikiLz4KPHRleHQgeD0iNzEyIiB5PSI0MzQiIGNsYXNzPSJsYiI+YXBwZWwgLyByw6lzdWx0YXQ8L3RleHQ+CjxwYXRoIGNsYXNzPSJhYiIgZD0iTTEwNjAsNTA1IEg4NjIiLz4KPHRleHQgeD0iOTgwIiB5PSI0OTciIHRleHQtYW5jaG9yPSJtaWRkbGUiIGNsYXNzPSJsYiI+4pGlIEBjaGFtcGlvbjwvdGV4dD4KPHBhdGggY2xhc3M9ImFiIiBkPSJNNTEyLDQxMCBWODAzIi8+Cjx0ZXh0IHg9IjUyNCIgeT0iNzY1IiBjbGFzcz0ibGIiPuKRpSBpbmbDqXJlbmNlIMK3IOKRpiBmZWVkYmFjazwvdGV4dD4KCjwhLS0gRmx1eCBvcmFuZ2UgOiBlbnRyYcOubmVtZW50IC0tPgo8cGF0aCBjbGFzcz0iYW8iIGQ9Ik03NjAsMTU4IFYyOTgiLz4KPHRleHQgeD0iNzcyIiB5PSIyNDAiIGNsYXNzPSJsbyI+4pGgIFBPU1QgL3RyYWluPC90ZXh0Pgo8cGF0aCBjbGFzcz0iYW8iIGQ9Ik01MjgsNDEwIFY2NTUgSDUzOCIvPgo8cGF0aCBjbGFzcz0iYW8iIGQ9Ik0zNjAsODE1IEg0MjAgVjQ0MCBINDc4Ii8+Cjx0ZXh0IHg9IjQwOCIgeT0iNDk3IiB0ZXh0LWFuY2hvcj0iZW5kIiBjbGFzcz0ibG8iPuKTqiBwcmVtaWVyIGVudHJhw65uZW1lbnQ8L3RleHQ+Cjx0ZXh0IHg9IjQwOCIgeT0iNTE1IiB0ZXh0LWFuY2hvcj0iZW5kIiBjbGFzcz0ibG8iPnNpIGF1Y3VuIEBjaGFtcGlvbjwvdGV4dD4KPHBhdGggY2xhc3M9ImFvIiBkPSJNODA1LDgwNSBWNzEyIi8+Cjx0ZXh0IHg9IjgxNyIgeT0iNzY1IiBjbGFzcz0ibG8iPuKRoSBsZWN0dXJlPC90ZXh0Pgo8cGF0aCBjbGFzcz0iYW8iIGQ9Ik04NjAsNjU1IEgxMDU4Ii8+Cjx0ZXh0IHg9Ijk4MCIgeT0iNjQ3IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBjbGFzcz0ibG8iPuKRoiBsb2cgZHUgcnVuPC90ZXh0Pgo8cGF0aCBjbGFzcz0iYW8iIGQ9Ik0xMjEwLDYwMCBWNTYyIi8+Cjx0ZXh0IHg9IjEyMjIiIHk9IjU4NiIgY2xhc3M9ImxvIj7ikaMgc2kgc2V1aWwgYXR0ZWludDwvdGV4dD4KCjwhLS0gRmx1eCBncmlzIDogaW5pdGlhbGlzYXRpb24gZXQgbcOpdGFkb25uw6llcyAtLT4KPHBhdGggY2xhc3M9ImFnIiBkPSJNMjIwLDcxMCBWNzg4Ii8+CjxwYXRoIGNsYXNzPSJhZyIgZD0iTTM2MCw4NjUgSDQ3OCIvPgo8dGV4dCB4PSI0MjAiIHk9Ijg1NyIgdGV4dC1hbmNob3I9Im1pZGRsZSIgY2xhc3M9ImxnIj7ik6ogY2hhcmdlPC90ZXh0Pgo8cGF0aCBjbGFzcz0iYWciIGQ9Ik0xMjEwLDczMyBWODAzIi8+Cjx0ZXh0IHg9IjEyMjIiIHk9Ijc3MiIgY2xhc3M9ImxnIj5tw6l0YWRvbm7DqWVzPC90ZXh0PgoKPCEtLSA9PT09PT09PT09PT09PT09PSBEw4lQw5RUIEdJVEhVQiA9PT09PT09PT09PT09PT09PSAtLT4KPHJlY3QgeD0iNDAiIHk9IjEwMTAiIHdpZHRoPSIxMzgwIiBoZWlnaHQ9IjkyIiByeD0iMTIiIGNsYXNzPSJleHQiLz4KPHRleHQgeD0iNzMwIiB5PSIxMDQzIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBmb250LXNpemU9IjE3IiBmaWxsPSIjMWYyYTNjIj48dHNwYW4gZm9udC13ZWlnaHQ9IjcwMCI+RMOpcMO0dCBHaXRIdWIgY29tbXVuPC90c3Bhbj4gwrcgc2V1bCBsaWVuIGVudHJlIGzigJnDqXF1aXBlIGV0IGxhIG1hY2hpbmUgZHUgdGVzdGV1cjwvdGV4dD4KPHRleHQgeD0iNzMwIiB5PSIxMDY4IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBjbGFzcz0iYiI+c3JjLyDCtyBub3RlYm9va3MgwrcgZG9ja2VyLWNvbXBvc2UueW1sIMK3IERvY2tlcmZpbGUgwrcgcHlwcm9qZWN0LnRvbWwgwrcgdXYubG9jayDCtyAuZW52LmV4YW1wbGUgwrcgUkVBRE1FPC90ZXh0Pgo8dGV4dCB4PSI3MzAiIHk9IjEwODkiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGNsYXNzPSJzIj5Ib3JzIEdpdCA6IGRvbm7DqWVzIChDU1YsIFBhcnF1ZXQpLCBhcnRlZmFjdHMgTUxmbG93LCB2b2x1bWVzLCAudmVudiwgc2VjcmV0cyBldCBmaWNoaWVycyAuZW52IHLDqWVsczwvdGV4dD4KPHBhdGggY2xhc3M9ImFnIiBkPSJNMjIwLDEwMTAgVjkwMiIvPgo8dGV4dCB4PSIyMzIiIHk9Ijk2MCIgY2xhc3M9ImxnIj7ik6ogZ2l0IGNsb25lIOKGkiBkb2NrZXIgY29tcG9zZSB1cCAtLWJ1aWxkPC90ZXh0Pgo8cGF0aCBjbGFzcz0iYXYiIGQ9Ik03MDAsMTI0MCBWMTEwNCIvPgo8dGV4dCB4PSI3MTIiIHk9IjExMzciIGNsYXNzPSJsdiI+Y29kZSByZXRlbnUg4oaSIHNyYy90cmFpbmluZzwvdGV4dD4KCjwhLS0gPT09PT09PT09PT09PT09PT0gRVhQw4lSSU1FTlRBVElPTiA9PT09PT09PT09PT09PT09PSAtLT4KPHJlY3QgeD0iNDAiIHk9IjExNjAiIHdpZHRoPSIxMzgwIiBoZWlnaHQ9IjIyMCIgcng9IjE0IiBmaWxsPSIjZjBmOGY0IiBzdHJva2U9IiNhM2QxYmMiIHN0cm9rZS13aWR0aD0iMS41Ii8+Cjx0ZXh0IHg9IjEzODAiIHk9IjEyMDIiIHRleHQtYW5jaG9yPSJlbmQiIGZvbnQtc2l6ZT0iMjIiIGZvbnQtd2VpZ2h0PSI3MDAiIGZpbGw9IiMxZjdmNjMiPkVYUMOJUklNRU5UQVRJT04gTE9DQUxFPC90ZXh0Pgo8dGV4dCB4PSIxMzgwIiB5PSIxMjI2IiB0ZXh0LWFuY2hvcj0iZW5kIiBjbGFzcz0icyIgc3R5bGU9ImZpbGw6IzFmN2Y2MyI+Y2hhcXVlIHBvc3RlIGRlIGzigJnDqXF1aXBlIMK3IC5lbnYuZXhwZXJpbWVudDwvdGV4dD4KCjxyZWN0IHg9IjgwIiB5PSIxMjQwIiB3aWR0aD0iMjgwIiBoZWlnaHQ9IjExMCIgcng9IjgiIGNsYXNzPSJleHQiLz4KPHRleHQgeD0iMTAwIiB5PSIxMjgxIiBjbGFzcz0idCIgc3R5bGU9ImZvbnQtc2l6ZToxN3B4Ij5Eb25uw6llcyBsb2NhbGVzPC90ZXh0Pgo8dGV4dCB4PSIxMDAiIHk9IjEzMDciIGNsYXNzPSJiIj5kYXRhLzwvdGV4dD4KPHRleHQgeD0iMTAwIiB5PSIxMzI4IiBjbGFzcz0icyI+ZXhjbHVlcyBkZSBHaXQ8L3RleHQ+Cgo8cmVjdCB4PSI0ODAiIHk9IjEyNDAiIHdpZHRoPSI0NDAiIGhlaWdodD0iMTEwIiByeD0iOCIgZmlsbD0iI2ZmZmZmZiIgc3Ryb2tlPSIjMWY3ZjYzIiBzdHJva2Utd2lkdGg9IjIiLz4KPHRleHQgeD0iNTAwIiB5PSIxMjcyIiBjbGFzcz0idCIgc3R5bGU9ImZpbGw6IzFmN2Y2MyI+SnVweXRlcjwvdGV4dD4KPHRleHQgeD0iNTAwIiB5PSIxMzAwIiBjbGFzcz0iYiI+RURBIMK3IG5ldHRveWFnZSDCtyBlbnRyYcOubmVtZW50IMK3IHZhbGlkYXRpb248L3RleHQ+Cjx0ZXh0IHg9IjUwMCIgeT0iMTMyNCIgY2xhc3M9ImIiPmNvbXBhcmFpc29uIGRlcyBlc3NhaXMgwrcgbm90ZWJvb2tzIHZlcnNpb25uw6lzPC90ZXh0PgoKPHJlY3QgeD0iMTA0MCIgeT0iMTI0MCIgd2lkdGg9IjM0MCIgaGVpZ2h0PSIxMTAiIHJ4PSI4IiBmaWxsPSIjZmZmZmZmIiBzdHJva2U9IiMxZjdmNjMiIHN0cm9rZS13aWR0aD0iMiIvPgo8dGV4dCB4PSIxMDYwIiB5PSIxMjcyIiBjbGFzcz0idCIgc3R5bGU9ImZpbGw6IzFmN2Y2MyI+TUxmbG93IGxvY2FsPC90ZXh0Pgo8dGV4dCB4PSIxMDYwIiB5PSIxMzAwIiBjbGFzcz0iYiI+cnVucyBkZXMgZXNzYWlzIGNvbXBhcsOpczwvdGV4dD4KPHRleHQgeD0iMTA2MCIgeT0iMTMyNCIgY2xhc3M9ImIiPmZpY2hpZXJzIGxvY2F1eCwgaG9ycyBHaXQ8L3RleHQ+Cgo8cGF0aCBjbGFzcz0iYXYiIGQ9Ik0zNjAsMTI5NSBINDc4Ii8+CjxwYXRoIGNsYXNzPSJhdiIgZD0iTTkyMiwxMjk1IEgxMDM4IiBtYXJrZXItc3RhcnQ9InVybCgjbXYpIi8+Cjx0ZXh0IHg9Ijk4MCIgeT0iMTI4NyIgdGV4dC1hbmNob3I9Im1pZGRsZSIgY2xhc3M9Imx2Ij5sb2cgZGVzIGVzc2FpczwvdGV4dD4KPHRleHQgeD0iOTgwIiB5PSIxMzE1IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBjbGFzcz0ibHYiPmNvbXBhcmFpc29uPC90ZXh0PgoKPCEtLSA9PT09PT09PT09PT09PT09PSBMw4lHRU5ERSA9PT09PT09PT09PT09PT09PSAtLT4KPHJlY3QgeD0iNDAiIHk9IjE0MTAiIHdpZHRoPSI0NDAiIGhlaWdodD0iMTYwIiByeD0iOCIgZmlsbD0iI2ZmZmZmZiIgc3Ryb2tlPSIjZDVkYWUyIi8+Cjx0ZXh0IHg9IjYwIiB5PSIxNDQwIiBmb250LXNpemU9IjE1IiBmb250LXdlaWdodD0iNzAwIiBmaWxsPSIjNWI2NTc2Ij5Jbml0aWFsaXNhdGlvbiAoZ3Jpcyk8L3RleHQ+Cjx0ZXh0IHg9IjYwIiB5PSIxNDY2IiBjbGFzcz0iYiIgc3R5bGU9ImZvbnQtc2l6ZToxNHB4Ij7ik6ogZ2l0IGNsb25lIHB1aXMgZG9ja2VyIGNvbXBvc2UgdXAgLS1idWlsZC48L3RleHQ+Cjx0ZXh0IHg9IjYwIiB5PSIxNDg4IiBjbGFzcz0iYiIgc3R5bGU9ImZvbnQtc2l6ZToxNHB4Ij5BdSBkw6ltYXJyYWdlIGR1IGJhY2tlbmQsIGxlIHNjcmlwdCBjaGFyZ2UgbGVzIGRvbm7DqWVzLDwvdGV4dD4KPHRleHQgeD0iNjAiIHk9IjE1MTAiIGNsYXNzPSJiIiBzdHlsZT0iZm9udC1zaXplOjE0cHgiPmNyw6llIGxlIHNjaMOpbWEgZXQgZW50cmHDrm5lIHNpIGF1Y3VuIEBjaGFtcGlvbjwvdGV4dD4KPHRleHQgeD0iNjAiIHk9IjE1MzIiIGNsYXNzPSJiIiBzdHlsZT0iZm9udC1zaXplOjE0cHgiPm7igJlleGlzdGUuIEzigJlBUEkgZMOpbWFycmUgZW5zdWl0ZS48L3RleHQ+Cgo8cmVjdCB4PSI1MTAiIHk9IjE0MTAiIHdpZHRoPSI0NDAiIGhlaWdodD0iMTYwIiByeD0iOCIgZmlsbD0iI2ZmZmZmZiIgc3Ryb2tlPSIjZDVkYWUyIi8+Cjx0ZXh0IHg9IjUzMCIgeT0iMTQ0MCIgZm9udC1zaXplPSIxNSIgZm9udC13ZWlnaHQ9IjcwMCIgZmlsbD0iI2MyNjMxYSI+RW50cmHDrm5lbWVudCAob3JhbmdlKTwvdGV4dD4KPHRleHQgeD0iNTMwIiB5PSIxNDY2IiBjbGFzcz0iYiIgc3R5bGU9ImZvbnQtc2l6ZToxNHB4Ij7ikaAgUE9TVCAvdHJhaW4gYXZlYyBsYSBjbMOpIEFQSS48L3RleHQ+Cjx0ZXh0IHg9IjUzMCIgeT0iMTQ4OCIgY2xhc3M9ImIiIHN0eWxlPSJmb250LXNpemU6MTRweCI+4pGhIExlIHBpcGVsaW5lIGxpdCBsZXMgZG9ubsOpZXMgZOKAmWVudHJhw65uZW1lbnQuPC90ZXh0Pgo8dGV4dCB4PSI1MzAiIHk9IjE1MTAiIGNsYXNzPSJiIiBzdHlsZT0iZm9udC1zaXplOjE0cHgiPuKRoiBSdW4sIG3DqXRyaXF1ZXMgZXQgbW9kw6hsZSBsb2dnw6lzIGRhbnMgTUxmbG93LjwvdGV4dD4KPHRleHQgeD0iNTMwIiB5PSIxNTMyIiBjbGFzcz0iYiIgc3R5bGU9ImZvbnQtc2l6ZToxNHB4Ij7ikaMgU2V1aWwgYXR0ZWludCA6IG5vdXZlbGxlIHZlcnNpb24gKyBAY2hhbXBpb24uPC90ZXh0Pgo8dGV4dCB4PSI1NTAiIHk9IjE1NTQiIGNsYXNzPSJiIiBzdHlsZT0iZm9udC1zaXplOjE0cHgiPlNpbm9uIDogQGNoYW1waW9uIGluY2hhbmfDqSwgcmVmdXMgdHJhY8OpIGRhbnMgTUxmbG93LjwvdGV4dD4KCjxyZWN0IHg9Ijk4MCIgeT0iMTQxMCIgd2lkdGg9IjQ0MCIgaGVpZ2h0PSIxNjAiIHJ4PSI4IiBmaWxsPSIjZmZmZmZmIiBzdHJva2U9IiNkNWRhZTIiLz4KPHRleHQgeD0iMTAwMCIgeT0iMTQ0MCIgZm9udC1zaXplPSIxNSIgZm9udC13ZWlnaHQ9IjcwMCIgZmlsbD0iIzJmNWZiMyI+SW5mw6lyZW5jZSAoYmxldSk8L3RleHQ+Cjx0ZXh0IHg9IjEwMDAiIHk9IjE0NjYiIGNsYXNzPSJiIiBzdHlsZT0iZm9udC1zaXplOjE0cHgiPuKRpCBMZSBmb3JtdWxhaXJlIGFwcGVsbGUgUE9TVCAvcHJlZGljdC48L3RleHQ+Cjx0ZXh0IHg9IjEwMDAiIHk9IjE0ODgiIGNsYXNzPSJiIiBzdHlsZT0iZm9udC1zaXplOjE0cHgiPuKRpSBMZSBtb2TDqGxlIEBjaGFtcGlvbiBwcsOpZGl0IDsgbOKAmUFQSSBlbnJlZ2lzdHJlPC90ZXh0Pgo8dGV4dCB4PSIxMDIwIiB5PSIxNTEwIiBjbGFzcz0iYiIgc3R5bGU9ImZvbnQtc2l6ZToxNHB4Ij5lbnRyw6llLCByw6lzdWx0YXQgZXQgdmVyc2lvbiBkYW5zIFBvc3RncmVTUUwuPC90ZXh0Pgo8dGV4dCB4PSIxMDAwIiB5PSIxNTMyIiBjbGFzcz0iYiIgc3R5bGU9ImZvbnQtc2l6ZToxNHB4Ij7ikaYgUE9TVCAvZmVlZGJhY2sgY29tcGzDqHRlIGzigJlpbmbDqXJlbmNlLjwvdGV4dD4KPC9zdmc+Cg==" alt="Schéma de l'architecture de Neuraxion : services Docker Compose, flux d'entraînement et d'inférence, expérimentation locale" style="position:absolute; left:50%; transform:translateX(-50%); top:24px; height:1032px; cursor:zoom-in; border-radius:12px; background:#FFFFFF; box-shadow:0 1px 0 var(--line);">
+<aside>Voici l'architecture de Neuraxion, en entier. En haut, la production : tout tourne dans Docker Compose et se lance avec une seule commande, docker compose up --build. Quatre services. PostgreSQL garde les prêts d'entraînement, chaque prédiction avec la version du modèle qui l'a produite, et les métadonnées de MLflow. MLflow range les runs, les versions du modèle et l'alias champion ; il n'entraîne rien. Le backend sert l'API FastAPI, garde en mémoire le modèle champion, et lance le pipeline quand on demande un entraînement. L'interface React parle au backend. Chaque service attend que le précédent soit prêt avant de démarrer. Au démarrage, le backend charge les données, crée le schéma, et n'entraîne un premier modèle que s'il n'y a pas encore de champion ; puis il lance l'API. Les flèches orange suivent un entraînement : POST /train sous clé, le pipeline lit les données, le run est tracé dans MLflow, et le modèle devient champion s'il atteint le seuil. Les flèches bleues suivent une prédiction : le formulaire appelle /predict, le champion prédit, et la prédiction est enregistrée. En bas, l'expérimentation locale : les notebooks et un MLflow local, séparés de la production ; seul le code retenu passe dans l'application, par le dépôt Git. Côté images, les dépendances sont figées, les services tournent sans droits d'administration, les secrets restent hors Git, et les volumes gardent les données d'un redémarrage à l'autre.</aside>
+</section>
+
+<!-- 4 · P1 · chemin des données -->
+<section id="p1-donnees">
+<p class="eyebrow">P1 · Rudy · Données et exploration</p>
+<h2>Le chemin des données, de Kaggle au pipeline</h2>
+<div class="flux" style="grid-template-columns: 1fr 44px 1fr 44px 1fr 44px 1fr 44px 1fr;">
+  <div class="etape"><h3>Kaggle</h3><p>LendingClub, version 3, 393 Mo</p></div><div class="fl"></div>
+  <div class="etape"><h3>Lecture filtrée</h3><p>colonnes du contrat, prêts de 36 mois terminés</p></div><div class="fl"></div>
+  <div class="etape"><h3>dev.parquet</h3><p>2007 à 2014 : 337 996 prêts</p></div><div class="fl"></div>
+  <div class="etape"><h3>PostgreSQL</h3><p><span class="code">training_loans</span>, rien après 2014</p></div><div class="fl"></div>
+  <div class="etape bleu"><h3>Entraînement</h3><p>pipeline de P2, via <span class="code">POST /train</span></p></div>
+</div>
+<div style="display:grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 24px;">
+  <div class="carte orange"><h3>2015 : 283 026 prêts, jamais en base</h3><p><span class="code">test.parquet</span> à part. Lu une seule fois, par le notebook 08, le 10 décembre.</p></div>
+  <div class="carte"><h3>Contrat de données v1</h3><p>15 variables connues à la demande (8 facultatives), la cible, le périmètre et les colonnes interdites. Lu aussi par l'API, le formulaire et les tests.</p></div>
+</div>
+<p class="note-bas"><b>Colonnes interdites :</b> le grade et le taux, références à battre ; la mensualité, qui redonne le taux ; tout ce qu'on apprend après l'octroi ; les identifiants.</p>
+<div class="pied"><span class="num"></span></div>
+<aside>Le lot de Rudy : fournir à l'équipe des données fiables, et la règle de ce qu'on a le droit d'utiliser. Tout part du fichier LendingClub de Kaggle, 393 Mo. On le lit par morceaux, avec les seules colonnes citées par le contrat : identifiants et texte libre n'entrent jamais. On garde les prêts de 36 mois dont l'issue est connue. Le découpage suit le temps. Les 337 996 prêts de 2007 à 2014 vont dans la table PostgreSQL que lit l'entraînement. Ceux de 2015 restent dans un fichier à part, car la table refuse toute date après 2014 : ils n'ont servi qu'une fois, au test final. Le contrat de données v1 liste 15 variables connues à la demande, dont 8 facultatives : une valeur absente reste un manque, jamais un zéro. Il fixe aussi la cible, le périmètre et les colonnes interdites. L'API et le formulaire en tirent leurs champs, le pipeline ses colonnes, et les tests leurs données factices.</aside>
+</section>
+
+<!-- 5 · P1 · exploration -->
+<section id="p1-exploration">
+<p class="eyebrow">P1 · Rudy · Données et exploration</p>
+<h2>Ce que l'exploration a établi</h2>
+<div style="display:grid; grid-template-columns: 840px 1fr; gap: 64px; margin-top: 48px;">
+  <div class="kpis" style="grid-template-columns: 1fr 1fr;">
+    <div class="kpi"><p class="n">99,95 %</p><p class="l">des prêts de 2015 sont terminés, contre 40 % en 2017 : le périmètre s'arrête à 2015</p></div>
+    <div class="kpi"><p class="n">13,2 %</p><p class="l">de défauts : ROC-AUC pour promouvoir, profit pour fixer le seuil</p></div>
+    <div class="kpi"><p class="n">13,7 %</p><p class="l">de défauts en 2014, contre 12,6 % avant : validation sur l'année la plus récente</p></div>
+    <div class="kpi fonce"><p class="n">0,6502</p><p class="l">seuil de promotion : la ROC-AUC du grade seul en 2014, arrondie au-dessus</p></div>
+  </div>
+  <div>
+    <p class="titre-col">ROC-AUC sur 2014, une colonne à la fois</p>
+    <div id="barres"></div>
+    <p style="font-size:18px; color: var(--muted); margin-top: 14px;">Les barres partent de 0,5, le score du hasard.</p>
+  </div>
+</div>
+<div class="pied"><span class="num"></span></div>
+<aside>Le notebook 01 a fixé quatre choix. D'abord le périmètre : en 2015, 99,95 % des prêts sont terminés, contre 40 % en 2017. Prendre les années suivantes aurait surtout gardé les prêts qui finissent vite. Ensuite la cible : 13,2 % de défauts. Avec ce déséquilibre, on promeut un modèle sur la ROC-AUC et on choisit le seuil de prédiction du défaut sur le profit, pas à 0,5. Le défaut passe aussi de 12,6 % avant 2014 à 13,7 % en 2014, d'où une validation sur l'année la plus récente. Enfin la référence : le grade de LendingClub obtient 0,650 sur 2014, d'où un seuil de promotion à 0,6502. Le graphique montre l'audit des fuites : le dernier score FICO ou les montants récupérés montent à 0,91 et 0,88, parce qu'ils décrivent ce qui arrive après l'accord. Ils sont exclus. Prise seule, la meilleure variable du contrat ne dépasse pas 0,595.</aside>
+</section>
+
+<!-- 6 · P2 · pipeline -->
+<section id="p2-pipeline">
+<p class="eyebrow">P2 · Daniel · Pipeline et choix du modèle</p>
+<h2>Des prêts bruts au modèle entraîné</h2>
+<div class="flux" style="grid-template-columns: 1fr 44px 1fr 44px 1fr 44px 1fr 44px 1fr;">
+  <div class="etape"><h3><span class="code">clean()</span></h3><p>cible 0/1, doublons, types, valeurs impossibles</p></div><div class="fl"></div>
+  <div class="etape"><h3><span class="code">temporal_split()</span></h3><p>entraînement 2007-2013, validation 2014 ; 2015 refusé</p></div><div class="fl"></div>
+  <div class="etape"><h3><span class="code">build_pipeline()</span></h3><p>types → ratios V2 → T1 ou T2 → modèle</p></div><div class="fl"></div>
+  <div class="etape"><h3>Évaluation 2014</h3><p>7 métriques, seuil de défaut qui maximise le profit</p></div><div class="fl"></div>
+  <div class="etape bleu"><h3>Vers P3</h3><p><span class="code">PipelineResult</span> : MLflow et promotion</p></div>
+</div>
+<div style="display:grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 24px;">
+  <div class="carte"><h3>La cible</h3><p>Prêts de 36 mois terminés. 1 = non remboursé (Charged Off, Default), 0 = remboursé. Les prêts en cours sont écartés.</p></div>
+  <div class="carte"><h3>Les garde-fous</h3><p>2015 est absent de la base et refusé par <span class="code">temporal_split()</span>. Toute la transformation est dans le pipeline : <span class="code">/predict</span> fait exactement comme l'entraînement.</p></div>
+</div>
+<div class="pied"><span class="num"></span></div>
+<aside>Le lot de Daniel : transformer les prêts bruts en un modèle entraîné et jugé, puis choisir celui que sert l'API. Tout tient dans une fonction, run_pipeline, celle qu'appelle POST /train. D'abord, clean construit la cible et écarte les prêts en cours, qui n'ont pas encore d'issue. Ensuite, temporal_split découpe dans le temps, et pas au hasard : entraînement de 2007 à 2013, validation sur 2014. Le modèle jugera des demandes futures, donc on le valide sur des prêts plus récents. 2015 est réservé au test final, et POST /train ne peut jamais le lire. Puis build_pipeline construit le pipeline scikit-learn : les types, les ratios si on est en V2, la transformation T1 ou T2, puis le modèle. Toute la transformation est dans ce pipeline, donc l'entraînement et /predict font exactement la même chose. Enfin, on juge sur 2014 avec sept métriques, et on choisit le seuil de défaut qui maximise le profit.</aside>
+</section>
+
+<!-- 7 · P2 · choix -->
+<section id="p2-choix">
+<p class="eyebrow">P2 · Daniel · Pipeline et choix du modèle</p>
+<h2>Douze essais, une règle, un choix</h2>
+<div style="display:grid; grid-template-columns: 840px 1fr; gap: 64px; margin-top: 48px;">
+  <div class="kpis" style="grid-template-columns: 1fr 1fr;">
+    <div class="kpi"><p class="n">12</p><p class="l">configurations : 3 modèles × V1/V2 × T1/T2, règle de choix écrite avant de les entraîner</p></div>
+    <div class="kpi"><p class="n">0,6502</p><p class="l">seuil de promotion : les douze configurations le passent</p></div>
+    <div class="kpi fonce"><p class="n">0,6690</p><p class="l">default : HistGradientBoosting, V1, T1 ; 0,33 Mo, entraîné en quelques secondes</p></div>
+    <div class="kpi"><p class="n">99,55 %</p><p class="l">des prêts de 2014 prédits remboursés : en écarter plus ferait baisser le profit</p></div>
+  </div>
+  <div>
+    <p class="titre-col">ROC-AUC sur 2014, contrat v1</p>
+    <table class="t">
+      <tr><th>Configuration</th><th class="v">ROC-AUC</th></tr>
+      <tr><td>Régression logistique, V1, T1 (référence)</td><td class="v">0,6595</td></tr>
+      <tr><td>Forêt aléatoire, V1, T1</td><td class="v">0,6681</td></tr>
+      <tr class="choix"><td>HistGradientBoosting, V1, T1 · retenue</td><td class="v">0,6690</td></tr>
+      <tr><td>Forêt aléatoire, V2, T2 · meilleure, 47,9 Mo</td><td class="v">0,6699</td></tr>
+    </table>
+    <p class="note-bas" style="font-size:20px;"><b>Règle :</b> écarter ce qui est sous le seuil, partir de la meilleure, garder la plus légère qui ne fait pas significativement moins bien.</p>
+  </div>
+</div>
+<div class="pied"><span class="num"></span></div>
+<aside>Pour être promu, un modèle doit atteindre 0,6502 de ROC-AUC sur 2014 : le score du grade de LendingClub seul. Trois modèles ont été comparés avec les mêmes variables : régression logistique 0,6595, forêt 0,6681, HistGradientBoosting 0,6690. Les arbres gagnent nettement, mais entre eux l'écart ne se distingue pas du hasard. Le choix final porte sur douze configurations : trois modèles, deux jeux de variables, deux transformations. La règle a été écrite avant de voir les résultats : on écarte ce qui est sous le seuil, on part de la meilleure, et on prend la plus légère qui ne fait pas significativement moins bien. La meilleure est la forêt avec V2 et T2, à 0,6699, mais elle pèse près de 48 mégaoctets. La règle retient donc HistGradientBoosting avec V1 et T1 : 0,6690, un tiers de mégaoctet. C'est le préréglage default. Au seuil retenu, presque tous les prêts de 2014 sont prédits remboursés, sans doute parce que les prêts risqués ont aussi les taux les plus élevés, qui compensent le risque.</aside>
+</section>
+
+<!-- 8 · P3 · du run au modèle servi -->
+<section id="p3-chemin">
+<p class="eyebrow">P3 · Vaneck · MLflow et promotion</p>
+<h2>Du run au modèle servi</h2>
+<div class="flux" style="grid-template-columns: 1fr 44px 1fr 44px 1fr 44px 1fr 44px 1fr;">
+  <div class="etape"><h3><span class="code">POST /train</span></h3><p>clé API, préréglage</p></div><div class="fl"></div>
+  <div class="etape"><h3>Pipeline de P2</h3><p>ROC-AUC sur 2014</p></div><div class="fl"></div>
+  <div class="etape"><h3>Décision</h3><p>ROC-AUC ≥ 0,6502 et variables du contrat ?</p></div><div class="fl"></div>
+  <div class="etape"><h3>Run MLflow</h3><p><span class="code">credit-train</span> : paramètres, métriques, modèle, décision</p></div><div class="fl"></div>
+  <div class="etape bleu"><h3>Oui : promu</h3><p>nouvelle version de <span class="code">credit-default</span>, <span class="code">@champion</span> passe dessus</p></div>
+</div>
+<div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap: 24px; margin-top: 24px;">
+  <div class="carte orange"><h3>Non : refusé</h3><p>Aucune version, run marqué <span class="code">rejected</span>, avertissement dans les logs, <span class="code">@champion</span> inchangé.</p></div>
+  <div class="carte"><h3>Côté API</h3><p><span class="code">load_champion()</span> suit l'alias et charge le modèle avec son seuil de défaut, noté sur la version.</p></div>
+  <div class="carte"><h3>Deux serveurs MLflow</h3><p>Celui de l'application (Compose, PostgreSQL) et un serveur local pour les notebooks : les essais restent hors du registre.</p></div>
+</div>
+<div class="pied"><span class="num"></span></div>
+<aside>Mon lot : MLflow et la promotion des modèles. Son rôle : garder la trace des entraînements, et désigner le modèle que l'API doit servir. Suivons un entraînement. POST /train appelle train_and_promote, qui lance le pipeline de Daniel et récupère sa ROC-AUC de validation. La décision vient avant tout enregistrement : le modèle est promu si sa ROC-AUC atteint le seuil, et si ses variables sont celles du contrat, sans quoi l'API ne pourrait pas le servir. Le run est enregistré dans l'expérience credit-train, avec sa décision. Si le modèle est promu, il devient une nouvelle version de credit-default, avec son seuil de défaut noté dessus, et l'alias champion passe sur elle. Sinon, aucune version n'est créée, le run reste marqué refusé, et l'alias ne bouge pas. Côté API, load_champion suit l'alias. Il y a deux serveurs MLflow : celui de l'application, et un serveur local pour les notebooks, dont les essais restent séparés du registre que lit l'API.</aside>
+</section>
+
+<!-- 9 · P3 · choix -->
+<section id="p3-choix">
+<p class="eyebrow">P3 · Vaneck · MLflow et promotion</p>
+<h2>Trois choix, et ce qui les vérifie</h2>
+<div style="display:grid; grid-template-columns: 840px 1fr; gap: 64px; margin-top: 48px;">
+  <div class="kpis" style="grid-template-columns: 1fr 1fr;">
+    <div class="kpi"><p class="n">0,6502</p><p class="l">seuil de promotion : un modèle promu classe au moins aussi bien que le grade</p></div>
+    <div class="kpi"><p class="n" style="font-size:50px; line-height:1.2;">@champion</p><p class="l">l'API suit l'alias, aucun numéro de version dans son code</p></div>
+    <div class="kpi"><p class="n">Refus</p><p class="l">visible dans MLflow et les logs ; le champion en service reste</p></div>
+    <div class="kpi fonce"><p class="n">0,669 <small>/ 0,587</small></p><p class="l">default promu, faible refusé : mesuré sur les vraies données le 9 décembre</p></div>
+  </div>
+  <div>
+    <p class="titre-col">Vérifié par les tests, sur un MLflow temporaire</p>
+    <table class="t">
+      <tr><th>Cas</th><th class="v">Résultat</th></tr>
+      <tr><td>Au-dessus du seuil</td><td class="v">promu</td></tr>
+      <tr><td>Exactement au seuil</td><td class="v">promu</td></tr>
+      <tr><td>Juste en dessous</td><td class="v">refusé</td></tr>
+      <tr><td>Après un refus</td><td class="v">même champion</td></tr>
+      <tr><td>Hors du contrat, même à 0,90</td><td class="v">refusé</td></tr>
+    </table>
+  </div>
+</div>
+<div class="pied"><span class="num"></span></div>
+<aside>Trois choix tiennent ce lot. Le seuil, d'abord : 0,6502, la ROC-AUC du grade de LendingClub sur 2014, arrondie au-dessus. Un modèle promu classe donc les risques au moins aussi bien que le grade. Ensuite l'alias : l'API suit champion, aucun numéro de version n'est écrit dans son code. Seule une version que l'API peut servir reçoit l'alias : ses variables sont celles du contrat, et son seuil de défaut est noté sur elle avant que l'alias bouge. Enfin, un refus se voit mais ne casse rien : il reste dans MLflow et dans les logs, et le champion en service reste en place. Les tests le vérifient sur un MLflow temporaire : promu au-dessus du seuil et exactement au seuil, refusé juste en dessous, et un modèle hors du contrat est refusé même à 0,90. Sur les vraies données, le préréglage default est promu à 0,669 et le préréglage faible refusé à 0,587.</aside>
+</section>
+
+<!-- 10 · P4 · flux -->
+<section id="p4-flux">
+<p class="eyebrow">P4 · Alain · API et base des inférences</p>
+<h2>D'une demande à une prédiction tracée</h2>
+<div class="flux" style="grid-template-columns: 1fr 44px 1fr 44px 1fr 44px 1fr 44px 1fr;">
+  <div class="etape"><h3>1 · Formulaire</h3><p>15 champs du contrat v1 (<span class="code">GET /schema</span>)</p></div><div class="fl"></div>
+  <div class="etape"><h3>2 · Validation</h3><p><span class="code">POST /predict</span> : types et bornes du contrat</p></div><div class="fl"></div>
+  <div class="etape"><h3>3 · @champion</h3><p>probabilité de défaut, défaut prédit si ≥ 0,38</p></div><div class="fl"></div>
+  <div class="etape"><h3>4 · PostgreSQL</h3><p>prédiction tracée avec la version du modèle</p></div><div class="fl"></div>
+  <div class="etape bleu"><h3>5 · Réponse</h3><p>200 : prédiction, version et identifiant</p></div>
+</div>
+<div style="display:grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 24px; margin-top: 24px;">
+  <div class="carte orange"><h3>422</h3><p>Une erreur en français par champ, aucune ligne en base.</p></div>
+  <div class="carte orange"><h3>503</h3><p>Base injoignable : aucune prédiction n'est rendue.</p></div>
+  <div class="carte"><h3><span class="code">POST /train</span></h3><p>Sous clé, un seul à la fois. Le modèle promu est rechargé sans redémarrer.</p></div>
+  <div class="carte"><h3><span class="code">POST /feedback</span></h3><p>Avis de l'utilisateur sur une prédiction. Jamais utilisé pour entraîner.</p></div>
+</div>
+<p class="note-bas"><b>Deux seuils à ne pas confondre :</b> 0,38 classe un prêt en défaut ; 0,6502 décide de la promotion d'un modèle.</p>
+<div class="pied"><span class="num"></span></div>
+<aside>L'API et la base des inférences : la pièce qui transforme une demande de prêt en prédiction de défaut, et qui en garde la trace. Le formulaire construit ses champs à partir du contrat de données. POST /predict valide la demande avec ce même contrat. Si elle est invalide, l'API répond 422, avec un message en français par champ, et rien n'est enregistré. Si elle est valide, le modèle champion calcule une probabilité de défaut, et un défaut est prédit si elle atteint 0,38. Ce n'est pas le seuil de promotion, 0,6502, qui porte sur la ROC-AUC d'un nouveau modèle. L'API enregistre la prédiction dans PostgreSQL, avec la version du modèle, et seulement après, elle répond. Si la base ne répond pas : 503, et aucune prédiction. POST /train, sous clé, recharge le modèle promu sans redémarrer. POST /feedback garde l'avis de l'utilisateur ; cet avis ne sert jamais à entraîner, car ce n'est pas l'issue réelle du prêt.</aside>
+</section>
+
+<!-- 11 · P4 · choix -->
+<section id="p4-choix">
+<p class="eyebrow">P4 · Alain · API et base des inférences</p>
+<h2>Trois choix, et ce qui les vérifie</h2>
+<div style="display:grid; grid-template-columns: 1fr 600px; gap: 48px; margin-top: 48px;">
+  <div style="display:flex; flex-direction:column; gap: 22px;">
+    <div class="carte"><h3>Un seul contrat de données</h3><p>L'API, le formulaire et le modèle lisent la même source : la validation est tirée du contrat. « 12000 » écrit en texte est refusé.</p></div>
+    <div class="carte"><h3>Aucune prédiction sans trace</h3><p>La réponse ne part qu'après l'enregistrement, avec la version du modèle. Des contraintes CHECK refusent une ligne incohérente.</p></div>
+    <div class="carte"><h3>Un entraînement sous clé</h3><p>401 sans clé, 403 avec une mauvaise, 409 si un entraînement tourne déjà ; <span class="code">/predict</span> répond pendant ce temps. Journaux sans données personnelles.</p></div>
+  </div>
+  <div class="kpi fonce" style="padding: 36px 40px;">
+    <p style="font-size:20px; font-weight:600; letter-spacing:1px; text-transform:uppercase; color:#8FB0E8;">Essais</p>
+    <p class="n" style="font-size:110px; margin-top:12px;">710</p>
+    <p class="l">tests de l'API et de la base, avec un vrai PostgreSQL</p>
+    <div style="border-top:1px solid #2A3A5C; margin-top:28px; padding-top:24px;">
+      <p style="font-family:'Space Grotesk',Arial,sans-serif; font-size:26px; font-weight:600; color:#FFFFFF;">T1 contre T2 (notebook 05)</p>
+      <p class="l" style="margin-top:10px;">T2 gagne 0,0056 de ROC-AUC en 2014 mais perd 0,0512 en 2012 : la règle fixée d'avance garde T1.</p>
+    </div>
+  </div>
+</div>
+<div class="pied"><span class="num"></span></div>
+<aside>Trois choix. Un seul contrat : la validation est tirée du contrat de données au lieu d'être écrite à la main, donc l'API, le formulaire et le modèle lisent la même source. Les types sont stricts : « 12000 » écrit en texte est refusé. Aucune prédiction sans trace : la réponse ne part qu'après l'enregistrement, et des contraintes CHECK refusent une ligne incohérente. Un entraînement sous clé : 401 sans clé, 403 avec une mauvaise, 409 si un entraînement tourne déjà, et /predict répond pendant ce temps. 710 tests le vérifient, avec un vrai PostgreSQL. Enfin les transformations : T2 ajoute notamment un log1p des montants. En 2014, elle gagne 0,0056 de ROC-AUC, mais en 2012 elle perd 0,0512. La règle, fixée avant de voir les vraies données, exigeait un gain stable : elle garde T1.</aside>
+</section>
+
+<!-- 12 · P5 · interface -->
+<section id="p5-interface">
+<p class="eyebrow">P5 · Maïmouna · Interface et intégration</p>
+<h2>Une demande, un risque estimé et une trace</h2>
+<div class="flux" style="grid-template-columns: 1fr 44px 1fr 44px 1fr 44px 1fr;">
+  <div class="etape"><span class="tag">01</span><h3 style="margin-top:14px;">Saisir</h3><p>Formulaire React construit depuis <span class="code">GET /schema</span></p></div><div class="fl"></div>
+  <div class="etape"><span class="tag">02</span><h3 style="margin-top:14px;">Estimer</h3><p><span class="code">POST /predict</span> interroge le modèle <span class="code">@champion</span></p></div><div class="fl"></div>
+  <div class="etape"><span class="tag">03</span><h3 style="margin-top:14px;">Afficher</h3><p>Probabilité de défaut, classement au seuil et version du modèle</p></div><div class="fl"></div>
+  <div class="etape bleu"><span class="tag" style="background:#FFFFFF;">04</span><h3 style="margin-top:14px;">Retrouver</h3><p>Prédiction et version dans PostgreSQL, avis de l'utilisateur</p></div>
+</div>
+<div style="display:grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 24px;">
+  <div class="carte bleu"><h3>Le contrat pilote le formulaire</h3><p>Champs, types, bornes et messages d'erreur viennent du contrat de données. Un nouveau contrat ne demande pas de réécrire l'écran.</p></div>
+  <div class="carte"><h3>Un espace technique séparé</h3><p>Entraînement sous clé, verdict de promotion et suivi des prédictions de la séance, à l'écart de la saisie.</p></div>
+</div>
+<div class="pied"><span class="num"></span></div>
+<aside>Le lot P5 relie l'interface aux services du projet. Le parcours tient en quatre temps. Saisir : le formulaire React n'est pas écrit à la main, il est construit à partir de GET /schema, donc du contrat de données. Estimer : l'interface envoie la demande à POST /predict, qui interroge le modèle champion. Afficher : l'écran montre la probabilité de défaut de paiement, le classement obtenu au seuil, et la version du modèle qui a fait la prédiction. Retrouver : la prédiction est enregistrée dans PostgreSQL avec cette version, et l'utilisateur peut donner son avis, qui part à POST /feedback. Comme le contrat pilote le formulaire, ses champs, ses types, ses bornes et ses messages d'erreur suivent le contrat : un nouveau contrat ne demande pas de réécrire l'écran. Enfin, un espace technique, séparé de la saisie, permet de lancer un entraînement avec la clé et de suivre la séance. L'autre moitié du lot, c'est l'intégration.</aside>
+</section>
+
+<!-- 12 bis · P5 · intégration -->
+<section id="p5-integration">
+<p class="eyebrow">P5 · Maïmouna · Interface et intégration</p>
+<h2>Docker Compose organise le démarrage</h2>
+<div style="display:grid; grid-template-columns: 1.15fr 1fr; gap: 64px; margin-top: 48px;">
+  <div>
+    <p class="titre-col">Les services</p>
+    <table class="t">
+      <tr><td style="color:var(--ink); font-weight:600;">PostgreSQL</td><td>données et prédictions</td></tr>
+      <tr><td style="color:var(--ink); font-weight:600;">MLflow</td><td>runs et versions des modèles</td></tr>
+      <tr><td style="color:var(--ink); font-weight:600;">Backend FastAPI</td><td>prédiction et entraînement</td></tr>
+      <tr><td style="color:var(--ink); font-weight:600;">Interface React</td><td>saisie et restitution</td></tr>
+    </table>
+  </div>
+  <div>
+    <p class="titre-col">Au lancement du backend</p>
+    <table class="t">
+      <tr><td class="v" style="text-align:left; width:56px;">1</td><td>Charger les données</td></tr>
+      <tr><td class="v" style="text-align:left;">2</td><td>Créer le schéma de la base</td></tr>
+      <tr><td class="v" style="text-align:left;">3</td><td>Entraîner un champion s'il manque</td></tr>
+      <tr><td class="v" style="text-align:left;">4</td><td>Démarrer l'API</td></tr>
+    </table>
+  </div>
+</div>
+<div style="display:grid; grid-template-columns: 1.15fr 1fr; gap: 24px; margin-top: 36px;">
+  <div class="carte" style="background: var(--ink); border-color: var(--ink); display:flex; align-items:center; gap: 32px;">
+    <p class="code" style="font-size:34px; color:#FFFFFF; margin:0; white-space:nowrap;">docker compose up --build</p>
+    <p style="color:#C5CEDC; margin:0;">Chaque service attend le précédent. Les volumes conservent données et modèles.</p>
+  </div>
+  <div class="carte"><h3>Documentation et démonstration</h3><p>Le README décrit l'installation, la configuration, le lancement et les tests. Le scénario de démonstration est écrit d'avance.</p></div>
+</div>
+<div class="pied"><span class="num"></span></div>
+<aside>La deuxième partie du lot P5, c'est l'intégration. Docker Compose organise le démarrage de quatre services : PostgreSQL pour les données et les prédictions, MLflow pour les runs et les versions des modèles, le backend FastAPI pour la prédiction et l'entraînement, et l'interface React pour la saisie et la restitution. Au lancement, le backend se prépare seul : il charge les données, crée le schéma de la base, entraîne un champion seulement s'il n'y en a pas, puis démarre l'API. Tout se lance avec une seule commande, docker compose up --build. Chaque service attend que le précédent soit prêt, et les volumes conservent les données et les modèles d'un redémarrage à l'autre. Enfin, la documentation : le README décrit l'installation, la configuration, le lancement et les tests, et le scénario de démonstration est écrit d'avance. C'est ce scénario que nous allons vous montrer.</aside>
+</section>
+
+<!-- 13 · Résultat final -->
+<section id="resultat">
+<p class="eyebrow">Test final sur 2015</p>
+<h2>Un seul test, et des défauts bien repérés</h2>
+<div class="kpis" style="grid-template-columns: repeat(4, 1fr); margin-top: 52px;">
+  <div class="kpi"><p class="n">0,6745</p><p class="l">ROC-AUC du modèle retenu</p></div>
+  <div class="kpi"><p class="n">0,6675</p><p class="l">ROC-AUC du grade de LendingClub, sur les mêmes prêts</p></div>
+  <div class="kpi"><p class="n">99,4 %</p><p class="l">des prêts prédits remboursés au seuil de 0,38 : 1 666 défauts prédits sur 283 026</p></div>
+  <div class="kpi fonce"><p class="n">+0,74 <small>M$</small></p><p class="l">que la banque aurait gagnés en écartant les 1 666 prêts prédits en défaut</p></div>
+</div>
+<div style="display:grid; grid-template-columns: 1.25fr 1fr 1fr; gap: 24px; margin-top: 28px;">
+  <div class="carte vert"><h3>Profit réalisé en 2015</h3>
+    <table class="t" style="margin-top:12px;">
+      <tr><td style="padding:12px 0;">LendingClub : tous les prêts</td><td class="v" style="padding:12px 0;">237,43 M$</td></tr>
+      <tr><td style="padding:12px 0; color: var(--ink); font-weight:600;">Sans les prêts prédits en défaut</td><td class="v" style="padding:12px 0;">238,17 M$</td></tr>
+    </table>
+  </div>
+  <div class="carte"><h3>Pourquoi si peu de défauts prédits</h3><p>Le seuil est fixé pour le profit : les intérêts des prêts risqués couvrent la plupart des défauts. En écarter plus ferait perdre de l'argent.</p></div>
+  <div class="carte orange"><h3>La limite</h3><p>On ne connaît que des prêts accordés. Le modèle n'a jamais vu les demandes que LendingClub a refusées.</p></div>
+</div>
+<div class="pied"><span class="num"></span></div>
+<aside>Le test final a été fait une seule fois, sur les 283 026 prêts de 2015, sans réentraînement ni réglage : le modèle et le seuil de défaut avaient été fixés avant. Le modèle obtient 0,6745 de ROC-AUC, contre 0,6675 pour le grade seul sur les mêmes prêts : il classe les risques un peu mieux que LendingClub. Au seuil de 0,38, il prédit un défaut pour 1 666 prêts, et un remboursement pour les 99,4 % restants. Tous ces prêts avaient été accordés par LendingClub, donc on sait ce qu'ils ont rapporté. LendingClub, qui a accordé tous ces prêts, a réalisé 237,43 millions de dollars de profit, paiements reçus moins montants prêtés. Les 1 666 prêts pour lesquels nous prédisons un défaut lui avaient fait perdre 0,74 million. Si la banque les avait écartés, le profit serait passé à 238,17 millions : 0,74 million de plus, environ 0,3 %. Pourquoi si peu de défauts prédits ? Parce que les prêts risqués ont aussi les taux d'intérêt les plus élevés : leurs intérêts couvrent la plupart de leurs défauts, et en écarter davantage ferait perdre de l'argent. La limite : nous ne connaissons que des prêts que LendingClub a accordés.</aside>
+</section>
+
+<!-- 14 · Démonstration -->
+<section id="demo">
+<p class="eyebrow">Démonstration</p>
+<h2>Cinq minutes, de la demande au modèle promu</h2>
+<div style="display:grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 52px;">
+  <div class="carte"><span class="tag">1</span><h3 style="margin-top:16px;">L'application est prête</h3><p><span class="code">GET /health</span> : base ok, <span class="code">credit-default</span> version 1, seuil 0,38.</p></div>
+  <div class="carte"><span class="tag">2</span><h3 style="margin-top:16px;">Deux prédictions</h3><p>Un dossier sous le seuil, prédit remboursé, puis un dossier au-dessus, prédit en défaut.</p></div>
+  <div class="carte"><span class="tag">3</span><h3 style="margin-top:16px;">La trace en base</h3><p>Les deux lignes dans <span class="code">inferences</span>, avec la prédiction et la version 1.</p></div>
+  <div class="carte"><span class="tag">4</span><h3 style="margin-top:16px;">Le modèle dans MLflow</h3><p>Version 1 sous <span class="code">@champion</span>, ses tags et son run <span class="code">train-default</span>.</p></div>
+  <div class="carte vert"><span class="tag" style="background:#FFFFFF; color: var(--ok);">5</span><h3 style="margin-top:16px;">Modèle promu</h3><p>Préréglage default : 0,669 ≥ 0,6502, version 2 servie sans redémarrer.</p></div>
+  <div class="carte orange"><span class="tag" style="background:#FFFFFF; color: var(--warn);">6</span><h3 style="margin-top:16px;">Modèle refusé</h3><p>Préréglage faible : 0,587, aucune version, le champion reste la version 2.</p></div>
+</div>
+<div class="pied"><span class="num"></span></div>
+<aside>Passons à la démonstration, environ cinq minutes. Un : l'application est prête, health donne la version 1 et son seuil de 0,38. Deux : deux prédictions depuis l'interface, un dossier prédit remboursé puis un dossier prédit en défaut. Trois : les deux lignes apparaissent dans la table des inférences, avec la version du modèle. Quatre : dans MLflow, la version 1 porte l'alias champion. Cinq : un entraînement default est promu, et l'API sert la version 2 sans redémarrer. Six : un entraînement faible est refusé, et le champion ne bouge pas.</aside>
+</section>
+
+<!-- 15 · Conclusion -->
+<section id="fin" class="nuit">
+<p class="eyebrow">Ce qu'il faut retenir</p>
+<div style="display:grid; grid-template-columns: repeat(3, 1fr); gap: 56px; margin-top: 48px;">
+  <div><p style="font-family:'Space Grotesk',Arial,sans-serif; font-size:40px; font-weight:600; line-height:1.15; color:#FFFFFF;">Une évaluation sans fuite</p><p style="font-size:24px; line-height:1.45; margin-top:18px;">Découpage dans le temps, colonnes interdites, règles écrites avant les résultats, 2015 lu une seule fois.</p></div>
+  <div><p style="font-family:'Space Grotesk',Arial,sans-serif; font-size:40px; font-weight:600; line-height:1.15; color:#FFFFFF;">Un modèle gouverné</p><p style="font-size:24px; line-height:1.45; margin-top:18px;">Chaque entraînement est tracé dans MLflow. Seul un modèle meilleur que le grade devient champion.</p></div>
+  <div><p style="font-family:'Space Grotesk',Arial,sans-serif; font-size:40px; font-weight:600; line-height:1.15; color:#FFFFFF;">Une prédiction tracée</p><p style="font-size:24px; line-height:1.45; margin-top:18px;">Chaque prédiction est enregistrée avec la version du modèle qui l'a produite.</p></div>
+</div>
+<p style="font-family:'Space Grotesk',Arial,sans-serif; font-size:96px; font-weight:700; letter-spacing:-2px; color:#FFFFFF; margin-top:120px;">Merci.</p>
+<p class="sous" style="margin-top:12px;">Vos questions.</p>
+<aside>Pour conclure, trois points. Une évaluation sans fuite : découpage dans le temps, colonnes interdites, règles écrites avant les résultats, et 2015 lu une seule fois. Un modèle gouverné : chaque entraînement est tracé dans MLflow, et seul un modèle meilleur que le grade devient champion. Une prédiction tracée : chaque prédiction est enregistrée avec la version du modèle qui l'a produite. Merci, nous sommes prêts pour vos questions.</aside>
+</section>
+
+</div>
+<div id="zoom"><img alt="Schéma de l'architecture de Neuraxion, agrandi" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMDAlIiB2aWV3Qm94PSIwIDAgMTQ2MCAxNjAwIiBmb250LWZhbWlseT0iU2Vnb2UgVUksIEludGVyLCBBcmlhbCwgc2Fucy1zZXJpZiI+Cjx0aXRsZT5BcmNoaXRlY3R1cmUgZGUgTmV1cmF4aW9uIDogc2VydmljZXMgZXQgZmx1eCBkdSBtb2TDqGxlPC90aXRsZT4KPCEtLSBHcmlsbGUgOiBjb2xvbm5lcyBBIDgwLTM2MCDCtyBCIDQ4MC05MjAgwrcgQyAxMDQwLTEzODAgOyByYW5nw6llcyBSMSAzMDAtNDEwIMK3IFIyIDQ1MC01NjAgwrcgUjMgNjAwLTcxMCDCtyBSNCA3OTAtOTAwIC0tPgo8ZGVmcz4KICA8bWFya2VyIGlkPSJtYiIgdmlld0JveD0iMCAwIDEwIDEwIiByZWZYPSI5IiByZWZZPSI1IiBtYXJrZXJXaWR0aD0iNyIgbWFya2VySGVpZ2h0PSI3IiBvcmllbnQ9ImF1dG8tc3RhcnQtcmV2ZXJzZSI+PHBhdGggZD0iTTAsMCBMMTAsNSBMMCwxMCB6IiBmaWxsPSIjMmY1ZmIzIi8+PC9tYXJrZXI+CiAgPG1hcmtlciBpZD0ibW8iIHZpZXdCb3g9IjAgMCAxMCAxMCIgcmVmWD0iOSIgcmVmWT0iNSIgbWFya2VyV2lkdGg9IjciIG1hcmtlckhlaWdodD0iNyIgb3JpZW50PSJhdXRvLXN0YXJ0LXJldmVyc2UiPjxwYXRoIGQ9Ik0wLDAgTDEwLDUgTDAsMTAgeiIgZmlsbD0iI2MyNjMxYSIvPjwvbWFya2VyPgogIDxtYXJrZXIgaWQ9Im1nIiB2aWV3Qm94PSIwIDAgMTAgMTAiIHJlZlg9IjkiIHJlZlk9IjUiIG1hcmtlcldpZHRoPSI3IiBtYXJrZXJIZWlnaHQ9IjciIG9yaWVudD0iYXV0by1zdGFydC1yZXZlcnNlIj48cGF0aCBkPSJNMCwwIEwxMCw1IEwwLDEwIHoiIGZpbGw9IiM2YjcyODAiLz48L21hcmtlcj4KICA8bWFya2VyIGlkPSJtdiIgdmlld0JveD0iMCAwIDEwIDEwIiByZWZYPSI5IiByZWZZPSI1IiBtYXJrZXJXaWR0aD0iNyIgbWFya2VySGVpZ2h0PSI3IiBvcmllbnQ9ImF1dG8tc3RhcnQtcmV2ZXJzZSI+PHBhdGggZD0iTTAsMCBMMTAsNSBMMCwxMCB6IiBmaWxsPSIjMWY3ZjYzIi8+PC9tYXJrZXI+CiAgPHN0eWxlPgogICAgLnQgICB7IGZvbnQtc2l6ZTogMThweDsgZm9udC13ZWlnaHQ6IDcwMDsgZmlsbDogIzFmMmEzYzsgfQogICAgLmIgICB7IGZvbnQtc2l6ZTogMTVweDsgZmlsbDogIzFmMmEzYzsgfQogICAgLnMgICB7IGZvbnQtc2l6ZTogMTNweDsgZmlsbDogIzViNjU3NjsgfQogICAgLmhkICB7IGZvbnQtc2l6ZTogMTRweDsgZm9udC13ZWlnaHQ6IDcwMDsgZmlsbDogIzJmNWZiMzsgbGV0dGVyLXNwYWNpbmc6IDAuOHB4OyB9CiAgICAudGFnIHsgZm9udC1zaXplOiAxMnB4OyBmaWxsOiAjN2Q4Nzk2OyBsZXR0ZXItc3BhY2luZzogMC41cHg7IH0KICAgIC5sYiAgeyBmb250LXNpemU6IDEzcHg7IGZpbGw6ICMyZjVmYjM7IH0KICAgIC5sbyAgeyBmb250LXNpemU6IDEzcHg7IGZpbGw6ICNjMjYzMWE7IH0KICAgIC5sZyAgeyBmb250LXNpemU6IDEzcHg7IGZpbGw6ICM1YjY1NzY7IH0KICAgIC5sdiAgeyBmb250LXNpemU6IDEzcHg7IGZpbGw6ICMxZjdmNjM7IH0KICAgIC5jdHIgeyBmaWxsOiAjZmZmZmZmOyBzdHJva2U6ICMyZjVmYjM7IHN0cm9rZS13aWR0aDogMi41OyB9CiAgICAuaW5iIHsgZmlsbDogI2U5ZjBmYjsgc3Ryb2tlOiAjYjNjNmU2OyB9CiAgICAuaW5vIHsgZmlsbDogI2ZkZjFlNjsgc3Ryb2tlOiAjZTNiODhmOyB9CiAgICAuaW5nIHsgZmlsbDogI2YyZjRmNzsgc3Ryb2tlOiAjY2RkM2RjOyB9CiAgICAuZXh0IHsgZmlsbDogI2YyZjRmNzsgc3Ryb2tlOiAjYTNhYmI4OyBzdHJva2Utd2lkdGg6IDEuNTsgfQogICAgLmFiICB7IGZpbGw6IG5vbmU7IHN0cm9rZTogIzJmNWZiMzsgc3Ryb2tlLXdpZHRoOiAyOyBtYXJrZXItZW5kOiB1cmwoI21iKTsgfQogICAgLmFvICB7IGZpbGw6IG5vbmU7IHN0cm9rZTogI2MyNjMxYTsgc3Ryb2tlLXdpZHRoOiAyOyBtYXJrZXItZW5kOiB1cmwoI21vKTsgfQogICAgLmFnICB7IGZpbGw6IG5vbmU7IHN0cm9rZTogIzZiNzI4MDsgc3Ryb2tlLXdpZHRoOiAyOyBtYXJrZXItZW5kOiB1cmwoI21nKTsgfQogICAgLmF2ICB7IGZpbGw6IG5vbmU7IHN0cm9rZTogIzFmN2Y2Mzsgc3Ryb2tlLXdpZHRoOiAyOyBtYXJrZXItZW5kOiB1cmwoI212KTsgfQogIDwvc3R5bGU+CjwvZGVmcz4KPHJlY3Qgd2lkdGg9IjEwMCUiIGhlaWdodD0iMTAwJSIgZmlsbD0iI2ZmZmZmZiIvPgoKPCEtLSBUaXRyZSAtLT4KPHRleHQgeD0iNDAiIHk9IjUyIiBmb250LXNpemU9IjMwIiBmb250LXdlaWdodD0iNzAwIiBmaWxsPSIjMWYyYTNjIj5OZXVyYXhpb24gwrcgYXJjaGl0ZWN0dXJlIGV0IGN5Y2xlIGR1IG1vZMOobGU8L3RleHQ+Cjx0ZXh0IHg9IjQwIiB5PSI4MiIgZm9udC1zaXplPSIxNyIgZmlsbD0iIzViNjU3NiI+TGUgQmFja2VuZCBleMOpY3V0ZSBsZSBNTCA7IE1MZmxvdyBzdWl0IGxlcyBlc3NhaXMsIGNvbnNlcnZlIGxlcyB2ZXJzaW9ucyBldCBleHBvc2UgbOKAmWFsaWFzIEBjaGFtcGlvbi48L3RleHQ+Cgo8IS0tIEFjdGV1cnMgLS0+CjxyZWN0IHg9IjExMCIgeT0iMTEwIiB3aWR0aD0iMjIwIiBoZWlnaHQ9IjQ4IiByeD0iMjQiIGNsYXNzPSJleHQiLz4KPHRleHQgeD0iMjIwIiB5PSIxNDAiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGNsYXNzPSJ0IiBzdHlsZT0iZm9udC1zaXplOjE2cHgiPlV0aWxpc2F0ZXVyPC90ZXh0Pgo8cmVjdCB4PSI2MDAiIHk9IjExMCIgd2lkdGg9IjMyMCIgaGVpZ2h0PSI0OCIgcng9IjI0IiBmaWxsPSIjZmRmMWU2IiBzdHJva2U9IiNkYmE4NzgiIHN0cm9rZS13aWR0aD0iMS41Ii8+Cjx0ZXh0IHg9Ijc2MCIgeT0iMTQwIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBjbGFzcz0idCIgc3R5bGU9ImZvbnQtc2l6ZToxNnB4Ij5VdGlsaXNhdGV1ciBhdXRvcmlzw6kgwrcgY2zDqSBBUEk8L3RleHQ+Cgo8IS0tID09PT09PT09PT09PT09PT09IFBST0RVQ1RJT04gPT09PT09PT09PT09PT09PT0gLS0+CjxyZWN0IHg9IjQwIiB5PSIyMDAiIHdpZHRoPSIxMzgwIiBoZWlnaHQ9Ijc1MCIgcng9IjE0IiBmaWxsPSIjZjNmNmZjIiBzdHJva2U9IiNhOWJkZTIiIHN0cm9rZS13aWR0aD0iMS41Ii8+Cjx0ZXh0IHg9IjEzODAiIHk9IjI0MiIgdGV4dC1hbmNob3I9ImVuZCIgZm9udC1zaXplPSIyMiIgZm9udC13ZWlnaHQ9IjcwMCIgZmlsbD0iIzJmNWZiMyI+UFJPRFVDVElPTiAvIFRFU1RFVVI8L3RleHQ+Cjx0ZXh0IHg9IjEzODAiIHk9IjI2OCIgdGV4dC1hbmNob3I9ImVuZCIgY2xhc3M9InMiIHN0eWxlPSJmaWxsOiMyZjVmYjMiPkRvY2tlciBDb21wb3NlIMK3IC5lbnYucHJvZHVjdGlvbjwvdGV4dD4KCjwhLS0gQ29sb25uZSBBIC0tPgo8cmVjdCB4PSI4MCIgeT0iMzAwIiB3aWR0aD0iMjgwIiBoZWlnaHQ9IjExMCIgcng9IjgiIGNsYXNzPSJjdHIiLz4KPHRleHQgeD0iMTAwIiB5PSIzMjkiIGNsYXNzPSJ0Ij5VSSDCtyBSZWFjdDwvdGV4dD4KPHRleHQgeD0iMzQwIiB5PSIzMjkiIHRleHQtYW5jaG9yPSJlbmQiIGNsYXNzPSJ0YWciPmNvbnRlbmV1cjwvdGV4dD4KPHRleHQgeD0iMTAwIiB5PSIzNTUiIGNsYXNzPSJiIj5Gb3JtdWxhaXJlIGRlIGNyw6lkaXQ8L3RleHQ+Cjx0ZXh0IHg9IjEwMCIgeT0iMzc2IiBjbGFzcz0iYiI+UsOpc3VsdGF0IGRlIHByw6lkaWN0aW9uPC90ZXh0Pgo8dGV4dCB4PSIxMDAiIHk9IjM5NyIgY2xhc3M9ImIiPlNhaXNpZSBkdSBmZWVkYmFjazwvdGV4dD4KCjxyZWN0IHg9IjgwIiB5PSI2MDAiIHdpZHRoPSIyODAiIGhlaWdodD0iMTEwIiByeD0iOCIgY2xhc3M9ImV4dCIvPgo8dGV4dCB4PSIxMDAiIHk9IjY0MSIgY2xhc3M9InQiIHN0eWxlPSJmb250LXNpemU6MTdweCI+RG9ubsOpZXMgS2FnZ2xlPC90ZXh0Pgo8dGV4dCB4PSIxMDAiIHk9IjY2NyIgY2xhc3M9ImIiPkxlbmRpbmdDbHViLCB0w6lsw6ljaGFyZ8OpZXM8L3RleHQ+Cjx0ZXh0IHg9IjEwMCIgeT0iNjg4IiBjbGFzcz0icyI+b3UgZMOpcG9zw6llcyBkYW5zIGRhdGEvcmF3LywgaG9ycyBHaXQ8L3RleHQ+Cgo8cmVjdCB4PSI4MCIgeT0iNzkwIiB3aWR0aD0iMjgwIiBoZWlnaHQ9IjExMCIgcng9IjgiIGZpbGw9IiNmZmZmZmYiIHN0cm9rZT0iIzZiNzI4MCIgc3Ryb2tlLXdpZHRoPSIxLjgiLz4KPHRleHQgeD0iMTAwIiB5PSI4MTkiIGNsYXNzPSJ0IiBzdHlsZT0iZm9udC1zaXplOjE3cHgiPlNjcmlwdCBk4oCZaW5pdGlhbGlzYXRpb248L3RleHQ+Cjx0ZXh0IHg9IjEwMCIgeT0iODQyIiBjbGFzcz0icyI+YXUgZMOpbWFycmFnZSBkdSBiYWNrZW5kPC90ZXh0Pgo8dGV4dCB4PSIxMDAiIHk9Ijg2NCIgY2xhc3M9ImIiIHN0eWxlPSJmb250LXNpemU6MTRweCI+Y2hhcmdlIGxlcyBkb25uw6llcywgY3LDqWUgbGUgc2Now6ltYTwvdGV4dD4KPHRleHQgeD0iMTAwIiB5PSI4ODUiIGNsYXNzPSJiIiBzdHlsZT0iZm9udC1zaXplOjE0cHgiPmVudHJhw65uZSBzaSBhdWN1biBAY2hhbXBpb248L3RleHQ+Cgo8IS0tIENvbG9ubmUgQiA6IEJhY2tlbmQgLS0+CjxyZWN0IHg9IjQ4MCIgeT0iMjYwIiB3aWR0aD0iNDQwIiBoZWlnaHQ9IjQ3MCIgcng9IjEwIiBjbGFzcz0iY3RyIi8+Cjx0ZXh0IHg9IjUwMCIgeT0iMjg3IiBjbGFzcz0iaGQiPkJBQ0tFTkQ8L3RleHQ+Cjx0ZXh0IHg9IjkwMCIgeT0iMjg3IiB0ZXh0LWFuY2hvcj0iZW5kIiBjbGFzcz0idGFnIj51biBzZXVsIGNvbnRlbmV1cjwvdGV4dD4KCjxyZWN0IHg9IjUwMCIgeT0iMzAwIiB3aWR0aD0iNDAwIiBoZWlnaHQ9IjExMCIgcng9IjYiIGNsYXNzPSJpbmIiLz4KPHRleHQgeD0iNTIwIiB5PSIzMzIiIGNsYXNzPSJ0Ij5BUEkgwrcgRmFzdEFQSSAvIFB5ZGFudGljPC90ZXh0Pgo8dGV4dCB4PSI1MjAiIHk9IjM2MCIgY2xhc3M9ImIiPlBPU1QgL3ByZWRpY3QgwrcgUE9TVCAvZmVlZGJhY2s8L3RleHQ+Cjx0ZXh0IHg9IjUyMCIgeT0iMzg1IiBjbGFzcz0iYiI+UE9TVCAvdHJhaW4gwrcgR0VUIC9zY2hlbWEgwrcgR0VUIC9oZWFsdGg8L3RleHQ+Cgo8cmVjdCB4PSI1NDAiIHk9IjQ1MCIgd2lkdGg9IjMyMCIgaGVpZ2h0PSIxMTAiIHJ4PSI2IiBjbGFzcz0iaW5iIi8+Cjx0ZXh0IHg9IjU2MCIgeT0iNDgyIiBjbGFzcz0idCI+TW9kw6hsZSBhY3RpZjwvdGV4dD4KPHRleHQgeD0iNTYwIiB5PSI1MTAiIGNsYXNzPSJiIj5jaGFyZ8OpIGRlcHVpcyBNTGZsb3cgdmlhIEBjaGFtcGlvbjwvdGV4dD4KPHRleHQgeD0iNTYwIiB5PSI1MzQiIGNsYXNzPSJiIj5jYWxjdWxlIGxhIHByw6lkaWN0aW9uIMOgIGxhIGRlbWFuZGU8L3RleHQ+Cgo8cmVjdCB4PSI1NDAiIHk9IjYwMCIgd2lkdGg9IjMyMCIgaGVpZ2h0PSIxMTAiIHJ4PSI2IiBjbGFzcz0iaW5vIi8+Cjx0ZXh0IHg9IjU2MCIgeT0iNjMyIiBjbGFzcz0idCI+4pGhIFBpcGVsaW5lIMK3IHNjaWtpdC1sZWFybjwvdGV4dD4KPHRleHQgeD0iNTYwIiB5PSI2NjAiIGNsYXNzPSJiIj5uZXR0b3lhZ2Ug4oaSIGVudHJhw65uZW1lbnQg4oaSIHZhbGlkYXRpb248L3RleHQ+Cjx0ZXh0IHg9IjU2MCIgeT0iNjg0IiBjbGFzcz0iYiI+Uk9DLUFVQyBjb21wYXLDqWUgYXUgc2V1aWwgZGUgcHJvbW90aW9uPC90ZXh0PgoKPCEtLSBDb2xvbm5lIEMgOiBNTGZsb3cgLS0+CjxyZWN0IHg9IjEwNDAiIHk9IjQxMCIgd2lkdGg9IjM0MCIgaGVpZ2h0PSIzMjAiIHJ4PSIxMCIgY2xhc3M9ImN0ciIvPgo8dGV4dCB4PSIxMDYwIiB5PSI0MzciIGNsYXNzPSJoZCI+TUxGTE9XPC90ZXh0Pgo8dGV4dCB4PSIxMzYwIiB5PSI0MzciIHRleHQtYW5jaG9yPSJlbmQiIGNsYXNzPSJ0YWciPmNvbnRlbmV1ciDCtyBu4oCZZW50cmHDrm5lIHBhczwvdGV4dD4KCjxyZWN0IHg9IjEwNjAiIHk9IjQ1MCIgd2lkdGg9IjMwMCIgaGVpZ2h0PSIxMTAiIHJ4PSI2IiBjbGFzcz0iaW5iIi8+Cjx0ZXh0IHg9IjEwODAiIHk9IjQ4MiIgY2xhc3M9InQiPk1vZGVsIFJlZ2lzdHJ5PC90ZXh0Pgo8dGV4dCB4PSIxMDgwIiB5PSI1MTAiIGNsYXNzPSJiIj52ZXJzaW9ucyBkdSBtb2TDqGxlPC90ZXh0Pgo8dGV4dCB4PSIxMDgwIiB5PSI1MzQiIGNsYXNzPSJiIj5hbGlhcyBAY2hhbXBpb248L3RleHQ+Cgo8cmVjdCB4PSIxMDYwIiB5PSI2MDAiIHdpZHRoPSIzMDAiIGhlaWdodD0iMTEwIiByeD0iNiIgY2xhc3M9ImluYiIvPgo8dGV4dCB4PSIxMDgwIiB5PSI2MzIiIGNsYXNzPSJ0Ij5UcmFja2luZzwvdGV4dD4KPHRleHQgeD0iMTA4MCIgeT0iNjYwIiBjbGFzcz0iYiI+cnVucyDCtyBwYXJhbcOodHJlcyDCtyBtw6l0cmlxdWVzPC90ZXh0Pgo8dGV4dCB4PSIxMDgwIiB5PSI2ODQiIGNsYXNzPSJiIj5jaGFxdWUgcnVuLCBwcm9tdSBvdSByZWZ1c8OpPC90ZXh0PgoKPCEtLSBSYW5nw6llIFI0IDogUG9zdGdyZVNRTCAtLT4KPHJlY3QgeD0iNDgwIiB5PSI3OTAiIHdpZHRoPSI5MDAiIGhlaWdodD0iMTEwIiByeD0iMTAiIGNsYXNzPSJjdHIiLz4KPHJlY3QgeD0iNTAwIiB5PSI4MDUiIHdpZHRoPSIxOTAiIGhlaWdodD0iODAiIHJ4PSI1IiBjbGFzcz0iaW5iIi8+Cjx0ZXh0IHg9IjUxNSIgeT0iODM1IiBjbGFzcz0iYiIgZm9udC13ZWlnaHQ9IjcwMCI+SW5mw6lyZW5jZXM8L3RleHQ+Cjx0ZXh0IHg9IjUxNSIgeT0iODU3IiBjbGFzcz0icyI+ZW50csOpZSDCtyBwcsOpZGljdGlvbjwvdGV4dD4KPHRleHQgeD0iNTE1IiB5PSI4NzUiIGNsYXNzPSJzIj52ZXJzaW9uIMK3IGZlZWRiYWNrPC90ZXh0Pgo8cmVjdCB4PSI3MTAiIHk9IjgwNSIgd2lkdGg9IjE5MCIgaGVpZ2h0PSI4MCIgcng9IjUiIGNsYXNzPSJpbm8iLz4KPHRleHQgeD0iNzI1IiB5PSI4MzUiIGNsYXNzPSJiIiBmb250LXdlaWdodD0iNzAwIj5FbnRyYcOubmVtZW50PC90ZXh0Pgo8dGV4dCB4PSI3MjUiIHk9Ijg1NyIgY2xhc3M9InMiPnZhcmlhYmxlcyArIGNpYmxlPC90ZXh0Pgo8cmVjdCB4PSIxMDYwIiB5PSI4MDUiIHdpZHRoPSIzMDAiIGhlaWdodD0iODAiIHJ4PSI1IiBjbGFzcz0iaW5nIi8+Cjx0ZXh0IHg9IjEwODAiIHk9IjgzNSIgY2xhc3M9ImIiIGZvbnQtd2VpZ2h0PSI3MDAiPk3DqXRhZG9ubsOpZXMgTUxmbG93PC90ZXh0Pgo8dGV4dCB4PSIxMDgwIiB5PSI4NTciIGNsYXNzPSJzIj5ydW5zIMK3IE1vZGVsIFJlZ2lzdHJ5PC90ZXh0Pgo8dGV4dCB4PSI5ODAiIHk9Ijg0MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgY2xhc3M9ImhkIj5QT1NUR1JFU1FMPC90ZXh0Pgo8dGV4dCB4PSI5ODAiIHk9Ijg2MiIgdGV4dC1hbmNob3I9Im1pZGRsZSIgY2xhc3M9InRhZyI+Y29udGVuZXVyPC90ZXh0PgoKPCEtLSBGbHV4IGJsZXVzIDogaW5mw6lyZW5jZSAtLT4KPHBhdGggY2xhc3M9ImFiIiBkPSJNMjIwLDE1OCBWMjk4Ii8+Cjx0ZXh0IHg9IjIzMiIgeT0iMjQwIiBjbGFzcz0ibGIiPuKRpCByZW1wbGl0IGxlIGZvcm11bGFpcmU8L3RleHQ+CjxwYXRoIGNsYXNzPSJhYiIgZD0iTTM2MCwzMzUgSDQ5OCIvPgo8dGV4dCB4PSI0MjUiIHk9IjMyNyIgdGV4dC1hbmNob3I9Im1pZGRsZSIgY2xhc3M9ImxiIj7ikaQgL3ByZWRpY3Qgwrcg4pGmPC90ZXh0Pgo8cGF0aCBjbGFzcz0iYWIiIGQ9Ik01MDAsMzcwIEgzNjIiLz4KPHRleHQgeD0iNDI1IiB5PSIzNjIiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGNsYXNzPSJsYiI+4pGlIHByw6lkaWN0aW9uPC90ZXh0Pgo8cGF0aCBjbGFzcz0iYWIiIGQ9Ik03MDAsNDEwIFY0NDgiIG1hcmtlci1zdGFydD0idXJsKCNtYikiLz4KPHRleHQgeD0iNzEyIiB5PSI0MzQiIGNsYXNzPSJsYiI+YXBwZWwgLyByw6lzdWx0YXQ8L3RleHQ+CjxwYXRoIGNsYXNzPSJhYiIgZD0iTTEwNjAsNTA1IEg4NjIiLz4KPHRleHQgeD0iOTgwIiB5PSI0OTciIHRleHQtYW5jaG9yPSJtaWRkbGUiIGNsYXNzPSJsYiI+4pGlIEBjaGFtcGlvbjwvdGV4dD4KPHBhdGggY2xhc3M9ImFiIiBkPSJNNTEyLDQxMCBWODAzIi8+Cjx0ZXh0IHg9IjUyNCIgeT0iNzY1IiBjbGFzcz0ibGIiPuKRpSBpbmbDqXJlbmNlIMK3IOKRpiBmZWVkYmFjazwvdGV4dD4KCjwhLS0gRmx1eCBvcmFuZ2UgOiBlbnRyYcOubmVtZW50IC0tPgo8cGF0aCBjbGFzcz0iYW8iIGQ9Ik03NjAsMTU4IFYyOTgiLz4KPHRleHQgeD0iNzcyIiB5PSIyNDAiIGNsYXNzPSJsbyI+4pGgIFBPU1QgL3RyYWluPC90ZXh0Pgo8cGF0aCBjbGFzcz0iYW8iIGQ9Ik01MjgsNDEwIFY2NTUgSDUzOCIvPgo8cGF0aCBjbGFzcz0iYW8iIGQ9Ik0zNjAsODE1IEg0MjAgVjQ0MCBINDc4Ii8+Cjx0ZXh0IHg9IjQwOCIgeT0iNDk3IiB0ZXh0LWFuY2hvcj0iZW5kIiBjbGFzcz0ibG8iPuKTqiBwcmVtaWVyIGVudHJhw65uZW1lbnQ8L3RleHQ+Cjx0ZXh0IHg9IjQwOCIgeT0iNTE1IiB0ZXh0LWFuY2hvcj0iZW5kIiBjbGFzcz0ibG8iPnNpIGF1Y3VuIEBjaGFtcGlvbjwvdGV4dD4KPHBhdGggY2xhc3M9ImFvIiBkPSJNODA1LDgwNSBWNzEyIi8+Cjx0ZXh0IHg9IjgxNyIgeT0iNzY1IiBjbGFzcz0ibG8iPuKRoSBsZWN0dXJlPC90ZXh0Pgo8cGF0aCBjbGFzcz0iYW8iIGQ9Ik04NjAsNjU1IEgxMDU4Ii8+Cjx0ZXh0IHg9Ijk4MCIgeT0iNjQ3IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBjbGFzcz0ibG8iPuKRoiBsb2cgZHUgcnVuPC90ZXh0Pgo8cGF0aCBjbGFzcz0iYW8iIGQ9Ik0xMjEwLDYwMCBWNTYyIi8+Cjx0ZXh0IHg9IjEyMjIiIHk9IjU4NiIgY2xhc3M9ImxvIj7ikaMgc2kgc2V1aWwgYXR0ZWludDwvdGV4dD4KCjwhLS0gRmx1eCBncmlzIDogaW5pdGlhbGlzYXRpb24gZXQgbcOpdGFkb25uw6llcyAtLT4KPHBhdGggY2xhc3M9ImFnIiBkPSJNMjIwLDcxMCBWNzg4Ii8+CjxwYXRoIGNsYXNzPSJhZyIgZD0iTTM2MCw4NjUgSDQ3OCIvPgo8dGV4dCB4PSI0MjAiIHk9Ijg1NyIgdGV4dC1hbmNob3I9Im1pZGRsZSIgY2xhc3M9ImxnIj7ik6ogY2hhcmdlPC90ZXh0Pgo8cGF0aCBjbGFzcz0iYWciIGQ9Ik0xMjEwLDczMyBWODAzIi8+Cjx0ZXh0IHg9IjEyMjIiIHk9Ijc3MiIgY2xhc3M9ImxnIj5tw6l0YWRvbm7DqWVzPC90ZXh0PgoKPCEtLSA9PT09PT09PT09PT09PT09PSBEw4lQw5RUIEdJVEhVQiA9PT09PT09PT09PT09PT09PSAtLT4KPHJlY3QgeD0iNDAiIHk9IjEwMTAiIHdpZHRoPSIxMzgwIiBoZWlnaHQ9IjkyIiByeD0iMTIiIGNsYXNzPSJleHQiLz4KPHRleHQgeD0iNzMwIiB5PSIxMDQzIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBmb250LXNpemU9IjE3IiBmaWxsPSIjMWYyYTNjIj48dHNwYW4gZm9udC13ZWlnaHQ9IjcwMCI+RMOpcMO0dCBHaXRIdWIgY29tbXVuPC90c3Bhbj4gwrcgc2V1bCBsaWVuIGVudHJlIGzigJnDqXF1aXBlIGV0IGxhIG1hY2hpbmUgZHUgdGVzdGV1cjwvdGV4dD4KPHRleHQgeD0iNzMwIiB5PSIxMDY4IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBjbGFzcz0iYiI+c3JjLyDCtyBub3RlYm9va3MgwrcgZG9ja2VyLWNvbXBvc2UueW1sIMK3IERvY2tlcmZpbGUgwrcgcHlwcm9qZWN0LnRvbWwgwrcgdXYubG9jayDCtyAuZW52LmV4YW1wbGUgwrcgUkVBRE1FPC90ZXh0Pgo8dGV4dCB4PSI3MzAiIHk9IjEwODkiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGNsYXNzPSJzIj5Ib3JzIEdpdCA6IGRvbm7DqWVzIChDU1YsIFBhcnF1ZXQpLCBhcnRlZmFjdHMgTUxmbG93LCB2b2x1bWVzLCAudmVudiwgc2VjcmV0cyBldCBmaWNoaWVycyAuZW52IHLDqWVsczwvdGV4dD4KPHBhdGggY2xhc3M9ImFnIiBkPSJNMjIwLDEwMTAgVjkwMiIvPgo8dGV4dCB4PSIyMzIiIHk9Ijk2MCIgY2xhc3M9ImxnIj7ik6ogZ2l0IGNsb25lIOKGkiBkb2NrZXIgY29tcG9zZSB1cCAtLWJ1aWxkPC90ZXh0Pgo8cGF0aCBjbGFzcz0iYXYiIGQ9Ik03MDAsMTI0MCBWMTEwNCIvPgo8dGV4dCB4PSI3MTIiIHk9IjExMzciIGNsYXNzPSJsdiI+Y29kZSByZXRlbnUg4oaSIHNyYy90cmFpbmluZzwvdGV4dD4KCjwhLS0gPT09PT09PT09PT09PT09PT0gRVhQw4lSSU1FTlRBVElPTiA9PT09PT09PT09PT09PT09PSAtLT4KPHJlY3QgeD0iNDAiIHk9IjExNjAiIHdpZHRoPSIxMzgwIiBoZWlnaHQ9IjIyMCIgcng9IjE0IiBmaWxsPSIjZjBmOGY0IiBzdHJva2U9IiNhM2QxYmMiIHN0cm9rZS13aWR0aD0iMS41Ii8+Cjx0ZXh0IHg9IjEzODAiIHk9IjEyMDIiIHRleHQtYW5jaG9yPSJlbmQiIGZvbnQtc2l6ZT0iMjIiIGZvbnQtd2VpZ2h0PSI3MDAiIGZpbGw9IiMxZjdmNjMiPkVYUMOJUklNRU5UQVRJT04gTE9DQUxFPC90ZXh0Pgo8dGV4dCB4PSIxMzgwIiB5PSIxMjI2IiB0ZXh0LWFuY2hvcj0iZW5kIiBjbGFzcz0icyIgc3R5bGU9ImZpbGw6IzFmN2Y2MyI+Y2hhcXVlIHBvc3RlIGRlIGzigJnDqXF1aXBlIMK3IC5lbnYuZXhwZXJpbWVudDwvdGV4dD4KCjxyZWN0IHg9IjgwIiB5PSIxMjQwIiB3aWR0aD0iMjgwIiBoZWlnaHQ9IjExMCIgcng9IjgiIGNsYXNzPSJleHQiLz4KPHRleHQgeD0iMTAwIiB5PSIxMjgxIiBjbGFzcz0idCIgc3R5bGU9ImZvbnQtc2l6ZToxN3B4Ij5Eb25uw6llcyBsb2NhbGVzPC90ZXh0Pgo8dGV4dCB4PSIxMDAiIHk9IjEzMDciIGNsYXNzPSJiIj5kYXRhLzwvdGV4dD4KPHRleHQgeD0iMTAwIiB5PSIxMzI4IiBjbGFzcz0icyI+ZXhjbHVlcyBkZSBHaXQ8L3RleHQ+Cgo8cmVjdCB4PSI0ODAiIHk9IjEyNDAiIHdpZHRoPSI0NDAiIGhlaWdodD0iMTEwIiByeD0iOCIgZmlsbD0iI2ZmZmZmZiIgc3Ryb2tlPSIjMWY3ZjYzIiBzdHJva2Utd2lkdGg9IjIiLz4KPHRleHQgeD0iNTAwIiB5PSIxMjcyIiBjbGFzcz0idCIgc3R5bGU9ImZpbGw6IzFmN2Y2MyI+SnVweXRlcjwvdGV4dD4KPHRleHQgeD0iNTAwIiB5PSIxMzAwIiBjbGFzcz0iYiI+RURBIMK3IG5ldHRveWFnZSDCtyBlbnRyYcOubmVtZW50IMK3IHZhbGlkYXRpb248L3RleHQ+Cjx0ZXh0IHg9IjUwMCIgeT0iMTMyNCIgY2xhc3M9ImIiPmNvbXBhcmFpc29uIGRlcyBlc3NhaXMgwrcgbm90ZWJvb2tzIHZlcnNpb25uw6lzPC90ZXh0PgoKPHJlY3QgeD0iMTA0MCIgeT0iMTI0MCIgd2lkdGg9IjM0MCIgaGVpZ2h0PSIxMTAiIHJ4PSI4IiBmaWxsPSIjZmZmZmZmIiBzdHJva2U9IiMxZjdmNjMiIHN0cm9rZS13aWR0aD0iMiIvPgo8dGV4dCB4PSIxMDYwIiB5PSIxMjcyIiBjbGFzcz0idCIgc3R5bGU9ImZpbGw6IzFmN2Y2MyI+TUxmbG93IGxvY2FsPC90ZXh0Pgo8dGV4dCB4PSIxMDYwIiB5PSIxMzAwIiBjbGFzcz0iYiI+cnVucyBkZXMgZXNzYWlzIGNvbXBhcsOpczwvdGV4dD4KPHRleHQgeD0iMTA2MCIgeT0iMTMyNCIgY2xhc3M9ImIiPmZpY2hpZXJzIGxvY2F1eCwgaG9ycyBHaXQ8L3RleHQ+Cgo8cGF0aCBjbGFzcz0iYXYiIGQ9Ik0zNjAsMTI5NSBINDc4Ii8+CjxwYXRoIGNsYXNzPSJhdiIgZD0iTTkyMiwxMjk1IEgxMDM4IiBtYXJrZXItc3RhcnQ9InVybCgjbXYpIi8+Cjx0ZXh0IHg9Ijk4MCIgeT0iMTI4NyIgdGV4dC1hbmNob3I9Im1pZGRsZSIgY2xhc3M9Imx2Ij5sb2cgZGVzIGVzc2FpczwvdGV4dD4KPHRleHQgeD0iOTgwIiB5PSIxMzE1IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBjbGFzcz0ibHYiPmNvbXBhcmFpc29uPC90ZXh0PgoKPCEtLSA9PT09PT09PT09PT09PT09PSBMw4lHRU5ERSA9PT09PT09PT09PT09PT09PSAtLT4KPHJlY3QgeD0iNDAiIHk9IjE0MTAiIHdpZHRoPSI0NDAiIGhlaWdodD0iMTYwIiByeD0iOCIgZmlsbD0iI2ZmZmZmZiIgc3Ryb2tlPSIjZDVkYWUyIi8+Cjx0ZXh0IHg9IjYwIiB5PSIxNDQwIiBmb250LXNpemU9IjE1IiBmb250LXdlaWdodD0iNzAwIiBmaWxsPSIjNWI2NTc2Ij5Jbml0aWFsaXNhdGlvbiAoZ3Jpcyk8L3RleHQ+Cjx0ZXh0IHg9IjYwIiB5PSIxNDY2IiBjbGFzcz0iYiIgc3R5bGU9ImZvbnQtc2l6ZToxNHB4Ij7ik6ogZ2l0IGNsb25lIHB1aXMgZG9ja2VyIGNvbXBvc2UgdXAgLS1idWlsZC48L3RleHQ+Cjx0ZXh0IHg9IjYwIiB5PSIxNDg4IiBjbGFzcz0iYiIgc3R5bGU9ImZvbnQtc2l6ZToxNHB4Ij5BdSBkw6ltYXJyYWdlIGR1IGJhY2tlbmQsIGxlIHNjcmlwdCBjaGFyZ2UgbGVzIGRvbm7DqWVzLDwvdGV4dD4KPHRleHQgeD0iNjAiIHk9IjE1MTAiIGNsYXNzPSJiIiBzdHlsZT0iZm9udC1zaXplOjE0cHgiPmNyw6llIGxlIHNjaMOpbWEgZXQgZW50cmHDrm5lIHNpIGF1Y3VuIEBjaGFtcGlvbjwvdGV4dD4KPHRleHQgeD0iNjAiIHk9IjE1MzIiIGNsYXNzPSJiIiBzdHlsZT0iZm9udC1zaXplOjE0cHgiPm7igJlleGlzdGUuIEzigJlBUEkgZMOpbWFycmUgZW5zdWl0ZS48L3RleHQ+Cgo8cmVjdCB4PSI1MTAiIHk9IjE0MTAiIHdpZHRoPSI0NDAiIGhlaWdodD0iMTYwIiByeD0iOCIgZmlsbD0iI2ZmZmZmZiIgc3Ryb2tlPSIjZDVkYWUyIi8+Cjx0ZXh0IHg9IjUzMCIgeT0iMTQ0MCIgZm9udC1zaXplPSIxNSIgZm9udC13ZWlnaHQ9IjcwMCIgZmlsbD0iI2MyNjMxYSI+RW50cmHDrm5lbWVudCAob3JhbmdlKTwvdGV4dD4KPHRleHQgeD0iNTMwIiB5PSIxNDY2IiBjbGFzcz0iYiIgc3R5bGU9ImZvbnQtc2l6ZToxNHB4Ij7ikaAgUE9TVCAvdHJhaW4gYXZlYyBsYSBjbMOpIEFQSS48L3RleHQ+Cjx0ZXh0IHg9IjUzMCIgeT0iMTQ4OCIgY2xhc3M9ImIiIHN0eWxlPSJmb250LXNpemU6MTRweCI+4pGhIExlIHBpcGVsaW5lIGxpdCBsZXMgZG9ubsOpZXMgZOKAmWVudHJhw65uZW1lbnQuPC90ZXh0Pgo8dGV4dCB4PSI1MzAiIHk9IjE1MTAiIGNsYXNzPSJiIiBzdHlsZT0iZm9udC1zaXplOjE0cHgiPuKRoiBSdW4sIG3DqXRyaXF1ZXMgZXQgbW9kw6hsZSBsb2dnw6lzIGRhbnMgTUxmbG93LjwvdGV4dD4KPHRleHQgeD0iNTMwIiB5PSIxNTMyIiBjbGFzcz0iYiIgc3R5bGU9ImZvbnQtc2l6ZToxNHB4Ij7ikaMgU2V1aWwgYXR0ZWludCA6IG5vdXZlbGxlIHZlcnNpb24gKyBAY2hhbXBpb24uPC90ZXh0Pgo8dGV4dCB4PSI1NTAiIHk9IjE1NTQiIGNsYXNzPSJiIiBzdHlsZT0iZm9udC1zaXplOjE0cHgiPlNpbm9uIDogQGNoYW1waW9uIGluY2hhbmfDqSwgcmVmdXMgdHJhY8OpIGRhbnMgTUxmbG93LjwvdGV4dD4KCjxyZWN0IHg9Ijk4MCIgeT0iMTQxMCIgd2lkdGg9IjQ0MCIgaGVpZ2h0PSIxNjAiIHJ4PSI4IiBmaWxsPSIjZmZmZmZmIiBzdHJva2U9IiNkNWRhZTIiLz4KPHRleHQgeD0iMTAwMCIgeT0iMTQ0MCIgZm9udC1zaXplPSIxNSIgZm9udC13ZWlnaHQ9IjcwMCIgZmlsbD0iIzJmNWZiMyI+SW5mw6lyZW5jZSAoYmxldSk8L3RleHQ+Cjx0ZXh0IHg9IjEwMDAiIHk9IjE0NjYiIGNsYXNzPSJiIiBzdHlsZT0iZm9udC1zaXplOjE0cHgiPuKRpCBMZSBmb3JtdWxhaXJlIGFwcGVsbGUgUE9TVCAvcHJlZGljdC48L3RleHQ+Cjx0ZXh0IHg9IjEwMDAiIHk9IjE0ODgiIGNsYXNzPSJiIiBzdHlsZT0iZm9udC1zaXplOjE0cHgiPuKRpSBMZSBtb2TDqGxlIEBjaGFtcGlvbiBwcsOpZGl0IDsgbOKAmUFQSSBlbnJlZ2lzdHJlPC90ZXh0Pgo8dGV4dCB4PSIxMDIwIiB5PSIxNTEwIiBjbGFzcz0iYiIgc3R5bGU9ImZvbnQtc2l6ZToxNHB4Ij5lbnRyw6llLCByw6lzdWx0YXQgZXQgdmVyc2lvbiBkYW5zIFBvc3RncmVTUUwuPC90ZXh0Pgo8dGV4dCB4PSIxMDAwIiB5PSIxNTMyIiBjbGFzcz0iYiIgc3R5bGU9ImZvbnQtc2l6ZToxNHB4Ij7ikaYgUE9TVCAvZmVlZGJhY2sgY29tcGzDqHRlIGzigJlpbmbDqXJlbmNlLjwvdGV4dD4KPC9zdmc+Cg=="></div>
+<div id="barre"></div>
+<div id="notes"></div>
+<div id="aide">← → diapositives · N notes · Z zoom du schéma · F plein écran · P planche</div>
+<script>
+// Graphique de la diapositive 5 : ROC-AUC par colonne, barres à partir de 0,5
+(function () {
+  const groupes = [
+    { nom: "Connues après l'octroi : fuites, exclues", couleur: '#B4561C', lignes: [['last_fico_range_high', 0.911], ['recoveries', 0.877], ['total_rec_prncp', 0.823], ['last_pymnt_amnt', 0.770]] },
+    { nom: 'Référence à battre', couleur: '#14213D', lignes: [['grade seul', 0.650]] },
+    { nom: 'Contrat v1, les trois meilleures', couleur: '#2F5FB3', lignes: [['fico_range_low', 0.595], ['annual_inc', 0.582], ['bc_open_to_buy', 0.578]] },
+  ]
+  const largeur = 420, min = 0.5, max = 0.95
+  let html = ''
+  for (const g of groupes) {
+    html += `<p style="font-size:17px;font-weight:600;letter-spacing:1px;text-transform:uppercase;color:${g.couleur};margin:16px 0 6px;">${g.nom}</p>`
+    for (const [nom, v] of g.lignes) {
+      const w = Math.round(((v - min) / (max - min)) * largeur)
+      html += `<div style="display:grid;grid-template-columns:290px ${largeur}px 80px;align-items:center;gap:14px;height:42px;">`
+        + `<span class="code" style="font-size:21px;color:#14213D;text-align:right;">${nom}</span>`
+        + `<span style="display:block;height:24px;width:${w}px;background:${g.couleur};border-radius:0 4px 4px 0;"></span>`
+        + `<span style="font-family:'Space Grotesk',Arial,sans-serif;font-weight:600;font-size:24px;color:#14213D;">${v.toFixed(3).replace('.', ',')}</span></div>`
+    }
+  }
+  document.getElementById('barres').innerHTML = html
+})()
+
+// Lecteur
+const diapos = [...document.querySelectorAll('#scene > section')]
+const notes = document.getElementById('notes')
+const barre = document.getElementById('barre')
+let n = Math.max(0, diapos.findIndex((d) => '#' + d.id === location.hash))
+function ajuster() {
+  const k = Math.min(innerWidth / 1920, innerHeight / 1080)
+  document.getElementById('scene').style.transform = `translate(-50%, -50%) scale(${k})`
+}
+function montrer(i) {
+  n = Math.min(Math.max(i, 0), diapos.length - 1)
+  diapos.forEach((d, j) => d.classList.toggle('active', j === n))
+  const a = diapos[n].querySelector('aside')
+  notes.textContent = a ? a.textContent : ''
+  diapos.forEach((d, j) => { const c = d.querySelector('.pied .num'); if (c) c.textContent = String(j + 1).padStart(2, '0') })
+  barre.style.width = `${((n + 1) / diapos.length) * 100}%`
+  history.replaceState(null, '', '#' + diapos[n].id)
+}
+addEventListener('keydown', (e) => {
+  if (zoom.classList.contains('on') && !['z', 'Z', 'Escape'].includes(e.key)) return
+  if (['ArrowRight', 'PageDown', ' '].includes(e.key)) montrer(n + 1)
+  else if (['ArrowLeft', 'PageUp'].includes(e.key)) montrer(n - 1)
+  else if (e.key === 'Home') montrer(0)
+  else if (e.key === 'End') montrer(diapos.length - 1)
+  else if (e.key.toLowerCase() === 'n') notes.classList.toggle('on')
+  else if (e.key.toLowerCase() === 'z' && diapos[n].id === 'architecture') basculerZoom()
+  else if (e.key === 'Escape' && zoom.classList.contains('on')) basculerZoom()
+  else if (e.key.toLowerCase() === 'p') document.body.classList.toggle('planche')
+  else if (e.key.toLowerCase() === 'f') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
+})
+const zoom = document.getElementById('zoom')
+function basculerZoom() { zoom.classList.toggle('on'); zoom.scrollTop = 0 }
+document.querySelector('.schema-archi').addEventListener('click', (e) => { e.stopPropagation(); basculerZoom() })
+zoom.addEventListener('click', (e) => { e.stopPropagation(); basculerZoom() })
+addEventListener('click', (e) => { if (!notes.contains(e.target) && !document.body.classList.contains('planche')) montrer(n + 1) })
+addEventListener('resize', ajuster)
+ajuster(); montrer(n)
+</script>
+</body>
+</html>
