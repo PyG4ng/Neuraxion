@@ -70,6 +70,16 @@ export function RefreshIcon(props) {
   )
 }
 
+/** Cercle coché : le risque de défaut est faible, ou le modèle est promu. */
+export function CheckCircleIcon(props) {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M8 12.3l2.8 2.8L16.2 9.6" />
+    </Icon>
+  )
+}
+
 export function WarningIcon(props) {
   return (
     <Icon {...props}>

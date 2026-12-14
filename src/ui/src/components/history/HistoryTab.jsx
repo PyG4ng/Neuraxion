@@ -4,8 +4,8 @@ import { useId, useState } from 'react'
 import { formatPercent, formatTime } from '../../format.js'
 import { bandLabel, pointDetail, pointSummary, versionBands } from '../../history.js'
 import { CHART, chartColumns, chartY } from '../../sessionChart.js'
-import { CopyButton, CopyStatus, ScreenTitle, useCopy } from '../common.jsx'
-import { ArrowRight } from '../icons.jsx'
+import { CodeCopy, ScreenTitle } from '../common.jsx'
+import { ArrowRight, CheckCircleIcon, CrossIcon, WarningIcon } from '../icons.jsx'
 import { Count, SplitText } from '../motion.jsx'
 
 /**
@@ -63,7 +63,13 @@ export default function HistoryTab({ entries, feedbacks, onClear, onReopen, onNe
           <SessionChart entries={entries} chosenId={chosen.id} onChoose={setChosenId} />
           <div className="history-body">
             <Journal entries={entries} feedbackOf={feedbackOf} chosenId={chosen.id} onChoose={setChosenId} />
-            <PointDetail key={chosen.id} entry={chosen} feedback={feedbackOf(chosen)} onReopen={onReopen} />
+            <PointDetail
+              key={chosen.id}
+              entry={chosen}
+              number={entries.indexOf(chosen) + 1}
+              feedback={feedbackOf(chosen)}
+              onReopen={onReopen}
+            />
           </div>
         </>
       )}
@@ -223,42 +229,51 @@ function Journal({ entries, feedbackOf, chosenId, onChoose }) {
   )
 }
 
-function PointDetail({ entry, feedback, onReopen }) {
-  const detail = pointDetail(entry, formatTime(entry.at), feedback)
-  const { copied, message, copy } = useCopy()
-  const codeId = useId()
+// Fiche du point choisi, en lignes : le numéro et l'heure, le dossier ou le préréglage, une
+// pastille pour le niveau de risque ou le verdict, puis une ligne par valeur. Le numéro est celui
+// du journal et du graphique.
+function PointDetail({ entry, number, feedback, onReopen }) {
+  const detail = pointDetail(entry, feedback)
   const isPrediction = entry.kind === 'prediction'
-  const good = isPrediction ? detail.approved : detail.promoted
-
+  let Icon = CheckCircleIcon
+  if (!detail.good) Icon = isPrediction ? WarningIcon : CrossIcon
   return (
-    <section className="card panel point-detail rise" aria-label="Détail du point choisi" data-good={good}>
-      {!isPrediction && <span className="label">Détail technique</span>}
+    <section className="card panel point-detail rise" aria-label="Détail du point choisi">
+      <div className="point-detail-head">
+        <span className="label">
+          {isPrediction ? 'Demande' : 'Entraînement'} n°&nbsp;{number}
+        </span>
+        <span className="point-detail-time">{formatTime(entry.at)}</span>
+      </div>
       <h2 className="point-detail-title">{detail.title}</h2>
-      <p>{detail.text}</p>
-      {detail.code && (
-        <p className="point-detail-code">
-          {detail.codeLabel && <span className="label">{detail.codeLabel}</span>}
-          <code id={codeId} className="code-box">
-            {detail.code}
-          </code>
-        </p>
-      )}
-      {detail.feedback && <p className="muted">{detail.feedback}</p>}
-      <div className="panel-actions">
-        {isPrediction && (
+      <p className="level-badge" data-good={detail.good}>
+        <Icon size={16} />
+        {detail.level}
+      </p>
+      <dl className="point-detail-facts">
+        {detail.facts.map((fact) => (
+          <div key={fact.label}>
+            <dt>{fact.label}</dt>
+            <dd>
+              {fact.value}
+              {fact.note && <span className="point-detail-note">{fact.note}</span>}
+            </dd>
+          </div>
+        ))}
+        <div>
+          <dt>{detail.code.label}</dt>
+          <dd>
+            <CodeCopy text={detail.code.value} missing={detail.code.missing} />
+          </dd>
+        </div>
+      </dl>
+      {isPrediction && (
+        <div className="panel-actions">
           <button type="button" className="btn btn-sm btn-primary" onClick={() => onReopen(entry.prediction)}>
             Rouvrir le résultat
           </button>
-        )}
-        {detail.code && (
-          <CopyButton
-            label={isPrediction ? 'Copier l’identifiant' : 'Copier le run'}
-            copied={copied === 'code'}
-            onClick={() => copy('code', detail.code, codeId)}
-          />
-        )}
-      </div>
-      <CopyStatus message={message} />
+        </div>
+      )}
     </section>
   )
 }

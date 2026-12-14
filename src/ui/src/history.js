@@ -5,7 +5,8 @@
 // Ce module ne dépend ni de React ni de Vite : les tests l'importent tel quel.
 import { explainDecision } from './explain.js'
 import { FEEDBACK_WORDS } from './feedback.js'
-import { formatMetric, readDate } from './format.js'
+import { readDate } from './format.js'
+import { isInferenceId, UNREADABLE_INFERENCE_ID } from './inference.js'
 import { exampleLabel } from './schema.js'
 import { trainingVerdict } from './training.js'
 
@@ -98,40 +99,69 @@ export function pointSummary(entry, feedback) {
 }
 
 /**
- * Détail d'un point choisi, sous la frise.
+ * Fiche du point choisi dans le Suivi, en lignes : chaque valeur à part, l'écran fait la mise en
+ * page et écrit le numéro et l'heure du point.
  * @param {PredictionEntry|TrainingEntry} entry
- * @param {string} time  heure du point, déjà écrite
  * @param {{feedback: 'agree'|'disagree', comment: string|null}} [feedback]  avis enregistré
+ * @returns {{good: boolean, title: string, level: string,
+ *   facts: {label: string, value: string, note: string|null}[],
+ *   code: {label: string, value: string|null, missing: string}}}
+ *   good : risque faible, ou modèle promu ; note : avertissement sous une valeur ; code :
+ *   identifiant à recopier, null s'il est illisible, missing est alors écrit à sa place
  */
-export function pointDetail(entry, time, feedback) {
+export function pointDetail(entry, feedback) {
   if (entry.kind === 'prediction') {
     const { response, profile } = entry.prediction
     const decision = explainDecision(response)
     return {
-      approved: decision.approved,
-      title: `${fileTitle(profile)} · ${decision.title} · ${time}`,
-      text:
-        `Risque estimé ${decision.probability}, pour un seuil de décision de ${decision.threshold}. ` +
-        `Modèle ${response.model_name}, version ${response.model_version}.`,
-      code: decision.inferenceId,
-      codeLabel: null,
-      feedback: feedback
-        ? `Avis\u00a0: ${FEEDBACK_WORDS[feedback.feedback]}${feedback.comment ? ', avec un commentaire' : ''}`
-        : 'Avis\u00a0: aucun',
+      good: decision.approved,
+      title: fileTitle(profile),
+      level: decision.title,
+      facts: [
+        { label: 'Risque estimé', value: decision.probability, note: null },
+        { label: 'Seuil de décision', value: decision.threshold, note: null },
+        { label: 'Modèle', value: `${response.model_name}, version ${response.model_version}`, note: null },
+        { label: 'Avis', value: feedbackText(feedback), note: null },
+      ],
+      // Même règle que l'écran du résultat (ModelPanel) : un identifiant qui n'a pas la forme
+      // d'un UUID n'est pas proposé à la copie.
+      code: {
+        label: 'Ligne en base',
+        value: isInferenceId(response.inference_id) ? response.inference_id : null,
+        missing: UNREADABLE_INFERENCE_ID,
+      },
     }
   }
   const verdict = trainingVerdict(entry.response, entry.before, entry.after)
+  const run = entry.response.run_id
   return {
-    promoted: verdict.promoted,
-    title: `Entraînement ${entry.preset} · ${verdict.title} · ${time}`,
-    text:
-      `${verdict.metricLabel}\u00a0: ${verdict.metric}, seuil de promotion\u00a0: ` +
-      `${formatMetric(entry.response.promotion_threshold)}. ${verdict.sentence}` +
-      (verdict.warning ? ` ${verdict.warning}` : ''),
-    code: entry.response.run_id,
-    codeLabel: 'Run MLflow',
-    feedback: null,
+    good: verdict.promoted,
+    title: `Préréglage ${entry.preset}`,
+    level: verdict.title,
+    facts: [
+      { label: 'Métrique', value: `${verdict.metricLabel}\u00a0: ${verdict.metric}`, note: null },
+      { label: 'Seuil de promotion', value: verdict.promotionThreshold, note: null },
+      // Chaque modèle promu arrive avec son seuil de décision, choisi à l'entraînement : c'est lui
+      // que la ligne du seuil suit sur le graphique quand la version répond aux demandes.
+      ...(verdict.decisionThreshold === null
+        ? []
+        : [{ label: 'Seuil de décision', value: verdict.decisionThreshold, note: null }]),
+      { label: 'Modèle', value: verdict.sentence, note: verdict.warning },
+    ],
+    code: {
+      label: 'Run MLflow',
+      value: typeof run === 'string' && run !== '' ? run : null,
+      missing: 'L’API n’a pas renvoyé d’identifiant de run lisible.',
+    },
   }
+}
+
+// Avis enregistré, tel que la fiche l'écrit : « D’accord », « Pas d’accord, avec un
+// commentaire », « Aucun ». Le commentaire lui-même n'est pas recopié.
+function feedbackText(feedback) {
+  if (!feedback) return 'Aucun'
+  const word = FEEDBACK_WORDS[feedback.feedback]
+  return word.charAt(0).toUpperCase() + word.slice(1) + (feedback.comment ? ', avec un commentaire' : '')
 }
 
 function fileTitle(profile) {

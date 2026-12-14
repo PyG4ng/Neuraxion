@@ -7,7 +7,7 @@ import { useId, useState } from 'react'
 import { sendFeedback } from '../../api.js'
 import { COMMENT_MAX, commentChanged, commentError, feedbackStatus } from '../../feedback.js'
 import { formatDayTime, formatFieldValue, readDate } from '../../format.js'
-import { isInferenceId } from '../../inference.js'
+import { isInferenceId, UNREADABLE_INFERENCE_ID } from '../../inference.js'
 import { errorMessage } from '../../messages.js'
 import { exampleLabel } from '../../schema.js'
 import { CopyButton, CopyStatus, useCopy } from '../common.jsx'
@@ -66,7 +66,7 @@ export function ModelPanel({ response, thresholdText }) {
           <CopyStatus message={message} />
         </>
       ) : (
-        <p className="muted">L’API n’a pas renvoyé d’identifiant d’inférence lisible.</p>
+        <p className="muted">{UNREADABLE_INFERENCE_ID}</p>
       )}
     </section>
   )
