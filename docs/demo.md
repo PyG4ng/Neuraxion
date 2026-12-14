@@ -5,6 +5,7 @@ Ce scénario montre ce que demande le cahier des charges : une prédiction, la l
 Avant de commencer :
 
 - l'application tourne (`docker compose up --build`, voir le README) et `docker compose ps` montre les quatre services `healthy` ;
+- le `@champion` est bien le modèle du démarrage : les résultats des étapes 6 et 7 en dépendent. Si les volumes Docker viennent d'une ancienne répétition, lancer d'abord `bash scripts/reset.sh` (section « Recommencer »). Sinon, vérifier dans MLflow (étape 4) que la version sous `@champion` vient du run `train-default` et que son tag `roc_auc_val` vaut 0,669 ;
 - les commandes se lancent depuis la racine du dépôt, dans un terminal bash (Linux, macOS, Git Bash sous Windows) ou dans PowerShell. Sous Windows PowerShell, `curl` désigne une autre commande : les variantes PowerShell utilisent `Invoke-RestMethod`, qui affiche les mêmes champs, mis en forme en tableau ou en liste (et `0,38` au lieu de `0.38` sur un poste réglé en français) ;
 - si un port a été changé (README, section « Port déjà pris »), il faut le remplacer dans les adresses.
 

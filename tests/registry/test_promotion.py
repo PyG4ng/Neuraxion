@@ -13,12 +13,21 @@ import numpy as np
 import pytest
 from mlflow import MlflowClient
 
-from src.registry import TrainResult, promotion, should_promote, train_and_promote
+from src.registry import (
+    TrainResult,
+    UnreadableChampionMetricError,
+    promotion,
+    should_promote,
+    train_and_promote,
+)
 from src.registry.champion import champion_version
 from src.registry.conventions import (
     DEFAULT_MODEL_ALIAS,
     DEFAULT_MODEL_NAME,
     TAG_DECISION,
+    TAG_DUMMY,
+    TAG_YES,
+    TRAIN_EXPERIMENT,
     VERSION_TAG_DECISION_THRESHOLD,
     VERSION_TAG_ROC_AUC,
 )
@@ -295,12 +304,15 @@ def test_un_refus_face_au_champion_dit_pourquoi_dans_les_logs(mlflow_vide, monke
 def test_un_champion_sans_roc_auc_lisible_est_remplace_des_le_seuil(
     mlflow_vide, monkeypatch, pipeline_sans_base, caplog
 ):
-    # Le modèle factice (scripts/register_dummy_model.py) n'a pas de tag roc_auc_val : le premier
-    # modèle entraîné qui atteint le seuil le remplace, et les logs le signalent.
+    # Le modèle factice (scripts/register_dummy_model.py, tag factice=oui) n'a pas de tag
+    # roc_auc_val : le premier modèle entraîné qui atteint le seuil le remplace, et les logs le
+    # signalent.
     client = MlflowClient()
     client.create_registered_model(DEFAULT_MODEL_NAME)
     factice = client.create_model_version(
-        DEFAULT_MODEL_NAME, source=mlflow_vide.as_uri(), tags={VERSION_TAG_DECISION_THRESHOLD: "0.5"}
+        DEFAULT_MODEL_NAME,
+        source=mlflow_vide.as_uri(),
+        tags={VERSION_TAG_DECISION_THRESHOLD: "0.5", TAG_DUMMY: TAG_YES},
     )
     client.set_registered_model_alias(DEFAULT_MODEL_NAME, DEFAULT_MODEL_ALIAS, str(factice.version))
     pipeline_sans_base(monkeypatch, roc_auc={"default": 0.66})
@@ -312,3 +324,29 @@ def test_un_champion_sans_roc_auc_lisible_est_remplace_des_le_seuil(
     assert (resultat.status, resultat.promoted, resultat.model_version) == ("promoted", True, "2")
     assert champion_version() == "2"
     assert VERSION_TAG_ROC_AUC in caplog.text
+    assert "modèle factice" in caplog.text
+
+
+@pytest.mark.parametrize("valeur", [None, "", "0,6690", "nan", "1.5"])
+def test_un_vrai_champion_sans_roc_auc_lisible_arrete_l_entrainement_sans_run_ni_version(
+    mlflow_vide, monkeypatch, pipeline_sans_base, valeur
+):
+    # Le cas relevé en revue de #88 : un tag saisi à la main (0,6690 avec une virgule), vide ou
+    # absent. rapide à 0,6598 serait promu comme s'il n'y avait pas de champion : il ne l'est pas.
+    client = MlflowClient()
+    client.create_registered_model(DEFAULT_MODEL_NAME)
+    tags = {VERSION_TAG_DECISION_THRESHOLD: "0.38"}
+    if valeur is not None:
+        tags[VERSION_TAG_ROC_AUC] = valeur
+    champion = client.create_model_version(DEFAULT_MODEL_NAME, source=mlflow_vide.as_uri(), tags=tags)
+    client.set_registered_model_alias(DEFAULT_MODEL_NAME, DEFAULT_MODEL_ALIAS, str(champion.version))
+    pipeline_sans_base(monkeypatch, roc_auc={"rapide": 0.6598})
+
+    with pytest.raises(UnreadableChampionMetricError, match=VERSION_TAG_ROC_AUC):
+        train_and_promote("rapide")
+
+    assert champion_version() == "1"
+    # MLflow donne les numéros en entiers ici ; le projet les écrit en texte, comme champion_version().
+    assert [str(v.version) for v in client.search_model_versions(f"name='{DEFAULT_MODEL_NAME}'")] == ["1"]
+    experience = client.get_experiment_by_name(TRAIN_EXPERIMENT)
+    assert experience is None or client.search_runs([experience.experiment_id]) == []

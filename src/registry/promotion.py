@@ -50,8 +50,8 @@ class TrainResult:
         metric_value : sa valeur sur la validation 2014.
         promotion_threshold : seuil de promotion lu dans config/training.yaml.
         champion_metric_value : métrique du @champion en place au moment de la décision, celle à
-            battre, ou None s'il n'y avait pas de champion ou si sa version n'a pas de tag
-            roc_auc_val lisible : seul le seuil a alors décidé.
+            battre, ou None s'il n'y avait pas de champion ou si c'était le modèle factice (tag
+            factice=oui), sans tag roc_auc_val : seul le seuil a alors décidé.
         promoted : True si le modèle est devenu @champion.
         model_version : numéro de la nouvelle version si le modèle est promu, sinon None.
         decision_threshold : seuil de décision choisi sur la validation.
@@ -150,6 +150,9 @@ def train_and_promote(preset: str = "default") -> TrainResult:
         la version. L'alias n'a alors pas bougé.
         ValueError si le seuil de décision n'est pas un nombre fini entre 0 et 1 : aucun run
         n'est enregistré, puisque le modèle ne pourrait pas être servi.
+        UnreadableChampionMetricError (une ValueError) si le @champion en place n'est pas le
+        modèle factice et n'a pas de tag roc_auc_val lisible : la ROC-AUC à battre est
+        inconnue, donc aucun run n'est enregistré et l'alias ne bouge pas.
     """
     cfg = load_config()
     promotion = cfg["promotion"]
@@ -211,7 +214,7 @@ def _champion_label(champion: ChampionMetric | None) -> str:
     if champion is None:
         return f"pas de @{model_alias()}"
     if champion.value is None:
-        return f"@{model_alias()} version {champion.version} sans métrique lisible"
+        return f"@{model_alias()} version {champion.version}, modèle factice sans métrique"
     return f"@{model_alias()} version {champion.version} à {champion.value:.4f}"
 
 

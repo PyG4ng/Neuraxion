@@ -165,7 +165,7 @@ class TrainResponse(_Contract):
     champion_metric_value: float | None = Field(
         description=(
             "Métrique du @champion en place au moment de la décision, à battre strictement ; null s'il "
-            "n'y en avait pas, ou si sa version n'a pas de tag roc_auc_val lisible."
+            "n'y en avait pas, ou si c'était le modèle factice, qui n'a pas de tag roc_auc_val."
         )
     )
     promoted: bool = Field(description="Vrai si le modèle est devenu @champion.")
