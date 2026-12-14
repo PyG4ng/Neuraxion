@@ -50,7 +50,7 @@ export function ModelPanel({ response, thresholdText }) {
           <dd>{createdAt ? formatDayTime(createdAt) : 'Non renvoyée par l’API'}</dd>
         </div>
       </dl>
-      <h3 className="label">Identifiant de la demande, enregistrée en base</h3>
+      <h3 className="label">Identifiant de la ligne créée en base (table inferences)</h3>
       {inferenceId ? (
         <>
           <p id={`${id}-uuid`} className="code-box">

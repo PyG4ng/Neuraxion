@@ -44,7 +44,7 @@ Un rideau « Analyse du dossier » passe, le risque estimé monte le long de la 
 >
 > Le risque estimé, 9,10 %, est sous le seuil de décision, 38 %.
 
-Les écrans de la demande parlent de « risque estimé » et de « seuil de décision » : ce sont la probabilité de défaut et le seuil de décision renvoyés par l'API. L'outil estime un risque, il n'accorde ni ne refuse de prêt : la décision `approve` de l'API s'affiche « Risque de défaut faible », `reject` « Risque de défaut élevé », et la décision reste à l'agent. Sous le résultat, l'encadré « Détail technique : le modèle qui a estimé le risque » donne le modèle (credit-default, version 1) et l'identifiant de la décision, celui de sa ligne en base.
+Les écrans de la demande parlent de « risque estimé » et de « seuil de décision » : ce sont la probabilité de défaut et le seuil de décision renvoyés par l'API. L'outil estime un risque, il n'accorde ni ne refuse de prêt : la décision `approve` de l'API s'affiche « Risque de défaut faible », `reject` « Risque de défaut élevé », et la décision reste à l'agent. Sous le résultat, l'encadré « Détail technique : le modèle qui a estimé le risque » donne le modèle (credit-default, version 1) et l'identifiant de la ligne créée en base, dans la table `inferences`.
 
 Pour montrer aussi un risque élevé, cliquer sur « Nouvelle demande », ouvrir le dossier « Risqué », puis cliquer sur « Estimer le risque » : « Risque de défaut élevé », avec un risque estimé de 60,60 %.
 
