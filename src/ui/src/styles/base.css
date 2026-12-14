@@ -358,6 +358,31 @@ h2:focus {
   color: var(--ink-2);
 }
 
+/* Identifiant à recopier, dans une ligne de valeurs (CodeCopy). */
+.code-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.code-copy-text {
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.code-copy .copy-status {
+  min-height: 0;
+}
+
 .code-box {
   margin: 0;
   padding: 12px 14px;

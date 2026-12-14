@@ -75,12 +75,12 @@ test('points : les textes de l’écran C2', () => {
       pointSummary(entry, index === 1 ? { feedback: 'agree', comment: 'Dossier solide.' } : undefined),
     ),
     [
-      { marker: 'approved', title: 'Prudent', line: 'accordé · 8,83\u00a0%', feedback: null },
-      { marker: 'approved', title: 'Moyen', line: 'accordé · 18,85\u00a0%', feedback: 'avis\u00a0: d’accord' },
-      { marker: 'rejected', title: 'Risqué', line: 'refusé · 70,84\u00a0%', feedback: null },
+      { marker: 'approved', title: 'Prudent', line: 'risque faible · 8,83\u00a0%', feedback: null },
+      { marker: 'approved', title: 'Moyen', line: 'risque faible · 18,85\u00a0%', feedback: 'avis\u00a0: d’accord' },
+      { marker: 'rejected', title: 'Risqué', line: 'risque élevé · 70,84\u00a0%', feedback: null },
       { marker: 'promoted', title: 'Entraînement rapide', line: 'promu · version 4', feedback: null },
       { marker: 'model-rejected', title: 'Entraînement faible', line: 'refusé', feedback: null },
-      { marker: 'approved', title: 'Moyen', line: 'accordé · 18,85\u00a0%', feedback: null },
+      { marker: 'approved', title: 'Moyen', line: 'risque faible · 18,85\u00a0%', feedback: null },
     ],
   )
 })
@@ -93,34 +93,86 @@ test('point d’une prédiction : heure de la ligne en base, sinon heure d’env
   assert.equal(pointSummary(predictionEntry(9, noDate)).title, 'Nouveau dossier')
 })
 
-test('détail d’une prédiction : le texte de l’écran C2', () => {
-  assert.deepEqual(pointDetail(session[2], '10:17:08'), {
-    approved: false,
-    title: 'Risqué · Prêt refusé · 10:17:08',
-    text: 'Risque estimé 70,84\u00a0%, pour une limite acceptée de 31\u00a0%. Modèle credit-default, version 3.',
-    code: 'b3e9d0c4-7a21-4f6e-8d53-2c9a1e0f4b77',
-    codeLabel: null,
-    feedback: 'Avis\u00a0: aucun',
+const NO_ID = 'L’API n’a pas renvoyé d’identifiant d’inférence lisible.'
+const NO_RUN = 'L’API n’a pas renvoyé d’identifiant de run lisible.'
+const fact = (detail, label) => detail.facts.find((row) => row.label === label)
+
+test('fiche d’une prédiction : une ligne par valeur, avec le modèle et la ligne en base', () => {
+  assert.deepEqual(pointDetail(session[2]), {
+    good: false,
+    title: 'Risqué',
+    level: 'Risque de défaut élevé',
+    facts: [
+      { label: 'Risque estimé', value: '70,84\u00a0%', note: null },
+      { label: 'Seuil de décision', value: '31\u00a0%', note: null },
+      { label: 'Modèle', value: 'credit-default, version 3', note: null },
+      { label: 'Avis', value: 'Aucun', note: null },
+    ],
+    code: { label: 'Ligne en base', value: 'b3e9d0c4-7a21-4f6e-8d53-2c9a1e0f4b77', missing: NO_ID },
   })
-  const disagree = { feedback: 'disagree', comment: null }
-  assert.equal(pointDetail(session[1], '10:15:42', disagree).feedback, 'Avis\u00a0: pas d’accord')
-  // Le commentaire n'est pas recopié dans la frise : elle dit seulement qu'il y en a un.
-  const commented = { feedback: 'disagree', comment: 'Revenus stables depuis dix ans.' }
-  assert.equal(pointDetail(session[1], '10:15:42', commented).feedback, 'Avis\u00a0: pas d’accord, avec un commentaire')
+  // Le modèle est celui qui a répondu à cette demande, pas celui en service maintenant.
+  const after = pointDetail(session[5])
+  assert.equal(after.good, true)
+  assert.equal(after.level, 'Risque de défaut faible')
+  assert.equal(fact(after, 'Modèle').value, 'credit-default, version 4')
+  assert.equal(fact(after, 'Seuil de décision').value, '62\u00a0%')
 })
 
-test('détail d’un entraînement : préréglage, verdict, ROC-AUC, seuil de promotion et run', () => {
-  assert.deepEqual(pointDetail(session[3], '10:20:05'), {
-    promoted: true,
-    title: 'Entraînement rapide · Modèle promu · 10:20:05',
-    text:
-      'ROC-AUC sur les prêts de 2014\u00a0: 0,6690, seuil de promotion\u00a0: 0,6502. ' +
-      'credit-default, version 4, remplace la version 3.',
-    code: 'a1b2c3d4e5f60718293a4b5c6d7e8f90',
-    codeLabel: 'Run MLflow',
-    feedback: null,
+test('fiche d’une prédiction : l’avis enregistré, sans recopier le commentaire', () => {
+  const avis = (feedback) => fact(pointDetail(session[1], feedback), 'Avis').value
+  assert.equal(avis(undefined), 'Aucun')
+  assert.equal(avis({ feedback: 'agree', comment: null }), 'D’accord')
+  assert.equal(avis({ feedback: 'disagree', comment: null }), 'Pas d’accord')
+  assert.equal(avis({ feedback: 'disagree', comment: 'Revenus stables depuis dix ans.' }), 'Pas d’accord, avec un commentaire')
+  assert.equal(avis({ feedback: 'agree', comment: 'Dossier solide.' }), 'D’accord, avec un commentaire')
+})
+
+test('fiche d’une prédiction : un identifiant qui n’est pas un UUID n’est pas proposé à la copie', () => {
+  for (const inferenceId of [undefined, null, '', 'abc', 42, 'b3e9d0c4-7a21-4f6e-8d53-2c9a1e0f4b7', ' b3e9d0c4-7a21-4f6e-8d53-2c9a1e0f4b77']) {
+    const entry = prediction('moyen', 0.1885)
+    entry.response.inference_id = inferenceId
+    assert.deepEqual(pointDetail(predictionEntry(7, entry)).code, { label: 'Ligne en base', value: null, missing: NO_ID }, String(inferenceId))
+  }
+  // Un dossier tapé à la main n'a pas de nom d'exemple.
+  assert.equal(pointDetail(predictionEntry(8, prediction(null, 0.2))).title, 'Nouveau dossier')
+})
+
+test('fiche d’un entraînement promu : préréglage, verdict, ROC-AUC, seuils, modèle et run', () => {
+  assert.deepEqual(pointDetail(session[3]), {
+    good: true,
+    title: 'Préréglage rapide',
+    level: 'Modèle promu',
+    facts: [
+      { label: 'Métrique', value: 'ROC-AUC sur les prêts de 2014\u00a0: 0,6690', note: null },
+      { label: 'Seuil de promotion', value: '0,6502', note: null },
+      // Le seuil de décision de la version 4 : la ligne du seuil passe de 31 % à 62 % sur le graphique.
+      { label: 'Seuil de décision', value: '62\u00a0%', note: null },
+      { label: 'Modèle', value: 'credit-default, version 4, remplace la version 3.', note: null },
+    ],
+    code: { label: 'Run MLflow', value: 'a1b2c3d4e5f60718293a4b5c6d7e8f90', missing: NO_RUN },
   })
-  assert.equal(pointDetail(session[4], '10:24:40').title, 'Entraînement faible · Modèle refusé · 10:24:40')
+})
+
+test('fiche d’un entraînement refusé : le modèle en service ne change pas, pas de seuil de décision', () => {
+  const detail = pointDetail(session[4])
+  assert.equal(detail.good, false)
+  assert.equal(detail.title, 'Préréglage faible')
+  assert.equal(detail.level, 'Modèle refusé')
+  assert.deepEqual(detail.facts, [
+    { label: 'Métrique', value: 'ROC-AUC sur les prêts de 2014\u00a0: 0,5870', note: null },
+    { label: 'Seuil de promotion', value: '0,6502', note: null },
+    { label: 'Modèle', value: 'Le modèle en service reste credit-default, version 4.', note: null },
+  ])
+})
+
+test('fiche d’un entraînement : métrique inconnue sous son nom d’API, run illisible non proposé', () => {
+  const response = { ...PROMOTED, metric_name: 'pr_auc', metric_value: 0.7 }
+  const entry = (run_id) => trainingEntry(10, { preset: 'default', response: { ...response, run_id }, before: V3, after: V4, finishedAt: at })
+  assert.equal(fact(pointDetail(entry('abc')), 'Métrique').value, 'pr_auc\u00a0: 0,7000')
+  assert.equal(pointDetail(entry('abc')).title, 'Préréglage default')
+  for (const run of [undefined, null, '', 42]) {
+    assert.deepEqual(pointDetail(entry(run)).code, { label: 'Run MLflow', value: null, missing: NO_RUN }, String(run))
+  }
 })
 
 test('version d’un entraînement : celle relue dans GET /health après la réponse', () => {
@@ -141,12 +193,15 @@ test('version d’un entraînement : sans relecture de GET /health, elle est inc
   assert.equal(entry(REJECTED, null).version, undefined)
 })
 
-test('détail d’un entraînement promu mais pas rechargé : la frise le dit aussi', () => {
+test('fiche d’un entraînement promu mais pas rechargé : la ligne du modèle le dit, avec un avertissement', () => {
   const entry = trainingEntry(11, { preset: 'rapide', response: PROMOTED, before: V3, after: V3, finishedAt: at })
-  assert.equal(
-    pointDetail(entry, '10:20:05').text,
-    'ROC-AUC sur les prêts de 2014\u00a0: 0,6690, seuil de promotion\u00a0: 0,6502. ' +
-      'credit-default, version 4, est promue dans le registre, mais l’API n’a pas pu la charger. ' +
-      'Les demandes de prêt utilisent encore la version 3.',
-  )
+  const detail = pointDetail(entry)
+  assert.equal(detail.level, 'Modèle promu')
+  // Le seuil est celui de la version promue, même si l'API sert encore l'ancienne.
+  assert.equal(fact(detail, 'Seuil de décision').value, '62\u00a0%')
+  assert.deepEqual(fact(detail, 'Modèle'), {
+    label: 'Modèle',
+    value: 'credit-default, version 4, est promue dans le registre, mais l’API n’a pas pu la charger.',
+    note: 'Les demandes de prêt utilisent encore la version 3.',
+  })
 })

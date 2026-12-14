@@ -30,7 +30,7 @@ Réponse attendue :
 {"status":"ok","database":"ok","model":{"name":"credit-default","version":"1","decision_threshold":0.38}}
 ```
 
-La version 1 est le premier modèle, entraîné au démarrage avec le préréglage `default`. `decision_threshold` est son seuil de décision : une demande dont la probabilité de défaut atteint 38 % est refusée.
+La version 1 est le premier modèle, entraîné au démarrage avec le préréglage `default`. `decision_threshold` est son seuil de décision : une demande dont la probabilité de défaut atteint 38 % reçoit la décision `reject`, que l'interface affiche « Risque de défaut élevé ».
 
 ## 2. Une prédiction depuis l'interface
 
@@ -40,13 +40,13 @@ La version 1 est le premier modèle, entraîné au démarrage avec le prérégla
 
 Un rideau « Analyse du dossier » passe, le risque estimé monte le long de la jauge, puis l'interface affiche :
 
-> **Prêt accordé**
+> **Risque de défaut faible**
 >
-> Le risque estimé, 9,10 %, est sous la limite acceptée, 38 %.
+> Le risque estimé, 9,10 %, est sous le seuil de décision, 38 %.
 
-Les écrans de la demande parlent de « risque estimé » et de « limite acceptée » : ce sont la probabilité de défaut et le seuil de décision renvoyés par l'API. Sous la décision, l'encadré « Détail technique : le modèle qui a décidé » donne le modèle (credit-default, version 1) et l'identifiant de la décision, celui de sa ligne en base.
+Les écrans de la demande parlent de « risque estimé » et de « seuil de décision » : ce sont la probabilité de défaut et le seuil de décision renvoyés par l'API. L'outil estime un risque, il n'accorde ni ne refuse de prêt : la décision `approve` de l'API s'affiche « Risque de défaut faible », `reject` « Risque de défaut élevé », et la décision reste à l'agent. Sous le résultat, l'encadré « Détail technique : le modèle qui a estimé le risque » donne le modèle (credit-default, version 1) et l'identifiant de la ligne créée en base, dans la table `inferences`.
 
-Pour montrer aussi un refus, cliquer sur « Nouvelle demande », ouvrir le dossier « Risqué », puis cliquer sur « Estimer le risque » : « Prêt refusé », avec un risque estimé de 60,60 %.
+Pour montrer aussi un risque élevé, cliquer sur « Nouvelle demande », ouvrir le dossier « Risqué », puis cliquer sur « Estimer le risque » : « Risque de défaut élevé », avec un risque estimé de 60,60 %.
 
 ## 3. La ligne créée dans PostgreSQL
 
@@ -137,7 +137,7 @@ La première requête, sans clé, reçoit 401 ; la seconde, avec une mauvaise cl
 
 ## La visite guidée de l'interface
 
-Le bouton « Visite guidée », en haut à droite de l'interface, ouvre une page faite pour la présentation : ce que fait Neuraxion, un schéma animé du trajet d'une demande et d'un entraînement, puis ce scénario étape par étape. « Lancer la démonstration » joue chaque étape dans le vrai écran du produit ; une barre de présentation suit alors en bas de page, et la touche Page suivante (celle d'une télécommande de présentation) joue l'étape suivante. Les étapes 3 et 4 se montrent hors de l'interface : la page copie la commande `psql` et ouvre MLflow.
+Le bouton « Visite guidée », en haut à droite de l'interface, ouvre une page faite pour la présentation : ce que fait Neuraxion, un schéma animé du trajet d'une demande et d'un entraînement, puis ce scénario étape par étape. « Lancer la démonstration » joue chaque étape dans le vrai écran du produit ; une barre de présentation suit alors en bas de page, et la touche Page suivante (celle d'une télécommande de présentation) joue l'étape suivante. Une fois au bout, « Relancer la démonstration » repart de la première étape, sans effacer le suivi de la séance. Les étapes 3 et 4 se montrent hors de l'interface : la page copie la commande `psql` et ouvre MLflow.
 
 Sans Docker, `npm run build:demo` (dans `src/ui`) produit `dist/demo/neuraxion-demo.html` : un seul fichier, qui s'ouvre d'un double-clic et tourne en mode simulé. Un bandeau y rappelle que toutes les réponses sont fictives. Il n'y a alors ni base ni MLflow : la visite guidée saute les étapes 3 et 4.
 

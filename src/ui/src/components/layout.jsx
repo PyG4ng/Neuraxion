@@ -1,9 +1,9 @@
-// Ce qui entoure les écrans : la barre du haut (marque, parties du produit, voyant d'état, visite
-// guidée), les bandeaux d'état, et le pied de page.
+// Ce qui entoure les écrans : la barre du haut (marque, parties de l'agent, voyant d'état, visite
+// guidée, Espace technique), les bandeaux d'état, et le pied de page.
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { formatTime } from '../format.js'
 import { BANNER_TEXTS, HEALTH_LABELS, statusRows } from '../health.js'
-import { Chevron, PlayIcon, RefreshIcon, StatusIcon, WarningIcon } from './icons.jsx'
+import { Chevron, LockIcon, PlayIcon, RefreshIcon, StatusIcon, WarningIcon } from './icons.jsx'
 
 /**
  * Le logo : un N dont le dernier trait finit sur un point, la décision. Décoratif : le nom est
@@ -20,9 +20,9 @@ export function Logo({ size = 34 }) {
 }
 
 /**
- * Barre du haut, sur tous les écrans. Les parties sont de vrais liens (#demande, #suivi,
- * #modele) : le bouton Précédent du navigateur revient à la partie d'avant. Une pastille glisse
- * sous la partie affichée.
+ * Barre du haut, sur tous les écrans. Les parties de l'agent sont de vrais liens (#demande,
+ * #suivi) : le bouton Précédent du navigateur revient à la partie d'avant. Une pastille glisse
+ * sous la partie affichée ; elle disparaît sur les pages à part (Espace technique, visite).
  * @param {object} props
  * @param {{id: string, label: string}[]} props.tabs
  * @param {string} props.current        partie affichée
@@ -152,7 +152,7 @@ export function StatusLight({ health, checkedAt, checking, onRefresh }) {
               <span>{row.text}</span>
             </li>
           ))}
-          {threshold && <li className="status-threshold">Limite de risque acceptée&nbsp;: {threshold}</li>}
+          {threshold && <li className="status-threshold">Seuil de décision&nbsp;: {threshold}</li>}
         </ul>
         <div className="status-foot">
           <span className="field-hint" aria-live="polite">
@@ -183,6 +183,29 @@ export function TourLink({ current, onOpen }) {
     >
       <PlayIcon size={14} />
       Visite guidée
+    </a>
+  )
+}
+
+/**
+ * Lien vers l'Espace technique (modèle en service, entraînements), à droite, à part des parties
+ * de l'agent. Son cadenas annonce la clé que la page demande pour lancer un entraînement ; la page
+ * elle-même s'ouvre sans clé.
+ */
+export function TechnicalLink({ current, onOpen }) {
+  return (
+    <a
+      href="#modele"
+      className="technical-link"
+      aria-current={current ? 'page' : undefined}
+      onClick={(event) => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return
+        event.preventDefault()
+        onOpen()
+      }}
+    >
+      <LockIcon size={15} />
+      Espace technique
     </a>
   )
 }

@@ -1,4 +1,4 @@
-// Gerbe de confettis quand un verdict favorable tombe (prêt accordé, modèle promu). Un canvas
+// Gerbe de confettis quand un verdict favorable tombe (risque de défaut faible, modèle promu). Un canvas
 // posé par-dessus la page le temps de la chute, puis retiré. Décor seulement : il ne gêne ni la
 // souris ni les lecteurs d'écran.
 

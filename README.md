@@ -155,7 +155,7 @@ Jupyter répond sur <http://localhost:8888>, avec le jeton `JUPYTER_TOKEN` de `.
 Le scénario complet, avec les commandes et les réponses attendues, est dans [docs/demo.md](docs/demo.md). Il prend environ cinq minutes une fois l'application démarrée :
 
 1. `GET /health` montre le modèle servi : `credit-default`, version 1.
-2. Une prédiction depuis l'interface, avec l'exemple « Moyen » : prêt accordé.
+2. Une prédiction depuis l'interface, avec l'exemple « Moyen » : risque de défaut faible.
 3. La ligne de cette prédiction dans la table `inferences` de PostgreSQL.
 4. La version 1 du modèle sous l'alias `@champion` dans MLflow, avec son run.
 5. `POST /train` avec le préréglage `default` : le modèle est promu en version 2, et l'API le sert aussitôt, sans redémarrer (35 à 45 s mesurées).

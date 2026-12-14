@@ -77,6 +77,21 @@ export function servedMetric(model, trainings) {
 }
 
 /**
+ * Version qu'un entraînement a mise en service : celle de sa promotion, si GET /health, relu après
+ * la réponse, la sert bien. null pour un refus, pour une promotion que l'API n'a pas chargée et
+ * quand le modèle n'a pas pu être relu. Le verdict de l'Espace technique et le repère du graphique
+ * du Suivi passent tous deux par ici.
+ * @param {object} response  réponse 200 de POST /train
+ * @param {{version: string}|null|undefined} after  modèle en service lu après la réponse
+ * @returns {string|null}
+ */
+export function servedPromotion(response, after) {
+  const version = response.model_version
+  const served = response.status === 'promoted' && typeof version === 'string' && after?.version === version
+  return served ? version : null
+}
+
+/**
  * Verdict de l'entraînement, avec les phrases du kit de design. Le verdict vient de status, jamais
  * recalculé ; la pastille compare seulement la métrique au seuil de promotion.
  *
@@ -99,7 +114,7 @@ export function trainingVerdict(response, before, after) {
   let warning = null
   if (promoted) {
     // Le nom du modèle n'est pas dans la réponse : il est lu dans GET /health.
-    const loaded = after?.version === version
+    const loaded = servedPromotion(response, after) !== null
     const name = loaded ? after.name : before?.name
     if (loaded) {
       const served = name ? `${name}, version ${version}` : `La version ${version}`
@@ -126,7 +141,7 @@ export function trainingVerdict(response, before, after) {
   return {
     promoted,
     // La version promue est bien celle qui répond aux demandes.
-    served: promoted && after?.version === version,
+    served: servedPromotion(response, after) !== null,
     title: promoted ? 'Modèle promu' : 'Modèle refusé',
     sentence,
     warning,

@@ -10,6 +10,7 @@ import {
   modelAtLaunch,
   presetLabel,
   servedMetric,
+  servedPromotion,
   trainingVerdict,
 } from '../src/training.js'
 import { servedModel } from '../src/health.js'
@@ -201,6 +202,18 @@ test('un modèle promu n’est dit servi que si l’API sert sa version', () => 
   assert.equal(trainingVerdict(PROMOTED, V3, V4).served, true)
   for (const after of [V3, null, undefined]) assert.equal(trainingVerdict(PROMOTED, V3, after).served, false)
   assert.equal(trainingVerdict(REJECTED, V3, V3).served, false)
+})
+
+test('version mise en service : celle de la promotion, seulement si GET /health la sert', () => {
+  assert.equal(servedPromotion(PROMOTED, V4), '4')
+  // Promue mais pas chargée, aucun modèle, ou modèle pas relu.
+  for (const after of [V3, null, undefined]) assert.equal(servedPromotion(PROMOTED, after), null)
+  assert.equal(servedPromotion(REJECTED, V4), null)
+  // Un refus ne met rien en service, même si sa réponse portait la version servie.
+  assert.equal(servedPromotion({ ...REJECTED, model_version: '4' }, V4), null)
+  // Sans version dans la réponse, rien n'est écrit, même face à un modèle relu sans version.
+  assert.equal(servedPromotion({ ...PROMOTED, model_version: undefined }, { name: 'credit-default' }), null)
+  assert.equal(servedPromotion({ ...PROMOTED, model_version: null }, { ...V4, version: null }), null)
 })
 
 test('erreurs de lancement : seules 401 et 403 désignent la clé', () => {

@@ -31,7 +31,8 @@
   margin-top: 8px;
 }
 
-/* Chiffres de la séance */
+/* Chiffres de la séance : des tuiles blanches, la couleur seulement sur la pastille des deux
+   niveaux de risque (la même que dans la légende du graphique). */
 .totals {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
@@ -40,43 +41,47 @@
 
 .total {
   display: flex;
-  flex-direction: column-reverse;
-  justify-content: flex-end;
-  gap: 2px;
-  padding: 20px 24px;
+  flex-direction: column;
+  gap: 6px;
+  padding: 18px 24px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface);
   box-shadow: var(--shadow);
 }
 
-.total dd {
-  font-family: var(--font-display);
-  font-size: 56px;
-  font-weight: 800;
-  line-height: 1;
-  letter-spacing: -0.05em;
-  font-variant-numeric: tabular-nums;
-}
-
 .total dt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 15px;
   font-weight: 700;
   color: var(--ink-2);
 }
 
-.total[data-tone='approve'] {
-  border-color: transparent;
+.total dd {
+  font-family: var(--font-display);
+  font-size: 32px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.total[data-tone] dt::before {
+  content: '';
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+
+.total[data-tone='approve'] dt::before {
   background: var(--accent-bright);
 }
 
-.total[data-tone='reject'] {
-  border-color: transparent;
+.total[data-tone='reject'] dt::before {
   background: var(--reject-bright);
-}
-
-.total[data-tone] dt {
-  color: var(--ink);
 }
 
 /* Graphique */
@@ -163,6 +168,19 @@
   font-family: var(--font-text);
   font-size: 12px;
   font-weight: 700;
+}
+
+/* Repère d'un entraînement qui change le modèle en service : « version 2 en service ». */
+.chart-version {
+  fill: var(--ink);
+  font-family: var(--font-text);
+  font-size: 13px;
+  font-weight: 800;
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 5px;
+  stroke-linejoin: round;
+  pointer-events: none;
 }
 
 .chart-threshold {
@@ -347,32 +365,90 @@
   opacity: 0.78;
 }
 
+/* Fiche du point choisi : une pastille pour le niveau de risque ou le verdict, puis une ligne
+   par valeur. */
 .point-detail {
   position: sticky;
   top: 96px;
-  border-top: 8px solid var(--ink);
+  gap: 12px;
 }
 
-.point-detail[data-good='true'] {
-  border-top-color: var(--accent-bright);
+.point-detail-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
 }
 
-.point-detail[data-good='false'] {
-  border-top-color: var(--reject-bright);
+.point-detail-time {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
 }
 
 .point-detail-title {
   font-family: var(--font-display);
-  font-size: 30px;
+  font-size: 22px;
   font-weight: 800;
-  line-height: 1.08;
-  letter-spacing: -0.035em;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
 }
 
-.point-detail-code {
-  display: flex;
-  flex-direction: column;
+.level-badge {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
   gap: 6px;
+  padding: 4px 11px 4px 8px;
+  border-radius: 999px;
+  background: var(--approve-soft);
+  color: var(--approve);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.level-badge[data-good='false'] {
+  background: var(--reject-soft);
+  color: var(--reject);
+}
+
+.point-detail-facts {
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+}
+
+.point-detail-facts > div {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.point-detail-facts dt {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
+.point-detail-facts dd {
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.point-detail-note {
+  display: block;
+  margin-top: 4px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--warn);
+}
+
+.point-detail .panel-actions {
+  margin-top: 4px;
 }
 
 @media (max-width: 900px) {
