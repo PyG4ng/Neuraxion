@@ -12,7 +12,8 @@ import { ArrowLeft, ArrowRight, CheckIcon, CrossIcon, RefreshIcon } from '../ico
  * @param {string|null} props.running  étape en train de se jouer
  * @param {(step: import('../../demo.js').DemoStep) => void} props.onActivate
  * @param {() => void} props.onRestart   relance la démonstration terminée
- * @param {() => void} props.onOpenTour  retour à la page de la visite
+ * @param {(() => void)|null} props.onOpenTour  retour à la page de la visite ; null sur cette page,
+ *   où le bouton Visite n'a pas lieu d'être
  * @param {() => void} props.onClose     quitte la visite : la barre disparaît
  */
 export default function PresenterBar({ steps, progress, next, running, onActivate, onRestart, onOpenTour, onClose }) {
@@ -21,10 +22,12 @@ export default function PresenterBar({ steps, progress, next, running, onActivat
   const done = steps.filter((step) => progress[step.id]?.done).length
   return (
     <aside className="presenter" aria-label="Visite guidée en cours">
-      <button type="button" className="presenter-tool" onClick={onOpenTour}>
-        <ArrowLeft size={16} />
-        Visite
-      </button>
+      {onOpenTour && (
+        <button type="button" className="presenter-tool" onClick={onOpenTour}>
+          <ArrowLeft size={16} />
+          Visite
+        </button>
+      )}
       <ol className="presenter-dots" aria-hidden="true">
         {steps.map((step) => (
           <li key={step.id} data-done={progress[step.id]?.done || undefined} data-current={step === shown || undefined} />

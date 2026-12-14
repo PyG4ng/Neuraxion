@@ -164,6 +164,14 @@ export default function App() {
     setDemoRun((current) => ({ ...current, visited: new Set(current.visited).add(stepId) }))
   }
 
+  // Sur la page de la visite, une étape jouée sur place (état, base, MLflow) descend en douceur au
+  // milieu de l'écran : son résultat se voit, même lancée depuis le bouton du haut de la page.
+  function showStep(stepId) {
+    document
+      .getElementById(`visite-etape-${stepId}`)
+      ?.scrollIntoView({ block: 'center', behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+  }
+
   // Joue une étape de la visite guidée. Une étape de prédiction ou d'entraînement n'est cochée
   // que par sa réponse, quand elle arrive dans le suivi. La base et MLflow se montrent hors de
   // l'interface : la commande est copiée, et la page de la visite s'ouvre là où elle est affichée ;
@@ -175,21 +183,24 @@ export default function App() {
     if (step.kind === 'database') {
       command.copy('psql', PSQL_COMMAND, COMMAND_ID)
       visit(step.id)
-      if (tab !== TOUR) {
+      if (tab === TOUR) showStep(step.id)
+      else {
         openTab(TOUR)
         // La page de la visite s'affiche d'abord, puis elle descend jusqu'à l'étape.
-        setTimeout(() => document.getElementById(`visite-etape-${step.id}`)?.scrollIntoView({ block: 'center' }), 500)
+        setTimeout(() => showStep(step.id), 500)
       }
       return
     }
     if (step.kind === 'mlflow') {
       window.open(mlflowLink(status.health), '_blank', 'noopener')
       visit(step.id)
+      if (tab === TOUR) showStep(step.id)
       return
     }
     setRunning(step.id)
     try {
       if (step.kind === 'health') {
+        if (tab === TOUR) showStep(step.id)
         // L'étape « L'application est prête » n'est cochée que si GET /health le dit.
         if ((await status.refresh()).state === 'ok') visit(step.id)
       } else if (step.kind === 'predict') {
@@ -231,7 +242,8 @@ export default function App() {
     return () => document.removeEventListener('keydown', onKey)
   })
 
-  const showPresenter = presenting && tab !== TOUR && steps.length > 0
+  // La barre de présentation paraît dès le lancement, page de la visite comprise.
+  const showPresenter = presenting && steps.length > 0
 
   return (
     <>
@@ -324,7 +336,7 @@ export default function App() {
           running={running}
           onActivate={activate}
           onRestart={restartTour}
-          onOpenTour={() => openTab(TOUR)}
+          onOpenTour={tab === TOUR ? null : () => openTab(TOUR)}
           onClose={() => setPresenting(false)}
         />
       )}
