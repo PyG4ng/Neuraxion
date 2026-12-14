@@ -128,5 +128,10 @@ test('seuil du détail : écrit sans arrondi grossier ni zéro inutile', () => {
 
 test('un bandeau pour chaque état anormal, aucun pour Tout va bien ni pendant la vérification', () => {
   assert.deepEqual(Object.keys(BANNER_TEXTS).sort(), ['no-database', 'no-model', 'unknown', 'unreachable'])
+  // Sans base, ce sont les demandes qui ne peuvent pas être enregistrées, pas des décisions.
+  assert.equal(
+    BANNER_TEXTS['no-database'],
+    'La base de données ne répond pas\u00a0: les demandes ne peuvent pas être enregistrées.',
+  )
   for (const state of Object.keys(BANNER_TEXTS)) assert.ok(Object.hasOwn(HEALTH_LABELS, state))
 })

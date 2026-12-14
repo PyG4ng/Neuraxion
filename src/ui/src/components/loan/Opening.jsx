@@ -1,22 +1,24 @@
 // Écran 1 de la demande de prêt : l'accueil du produit et un dossier à choisir.
-// Les dossiers d'exemple viennent de GET /schema ; les deux lignes de chaque carte sont les deux
-// premiers nombres obligatoires du contrat, lus dans l'exemple. Les trois pastilles autour de la
-// jauge viennent de GET /health et du contrat. Rien n'est inventé.
-import { formatFieldValue, formatPercent, plural } from '../../format.js'
-import { exampleLabel, layoutFields } from '../../schema.js'
+// Les dossiers d'exemple viennent de GET /schema ; les quatre lignes de chaque carte sont les
+// quatre premiers nombres obligatoires du contrat, lus dans l'exemple (opening.js). Les trois
+// pastilles autour de la jauge viennent de GET /health et du contrat. Rien n'est inventé.
+import { formatPercent, plural } from '../../format.js'
+import { exampleFacts } from '../../opening.js'
+import { exampleLabel } from '../../schema.js'
 import { ScreenTitle } from '../common.jsx'
 import { ArrowRight } from '../icons.jsx'
 import { Marquee, SplitText, followsPointer, magnetic } from '../motion.jsx'
 
 // Mots du bandeau qui défile sous l'accueil : ce que fait le produit, dans les mots de tout le
-// monde, sans aucune mesure.
+// monde, sans aucune mesure. Ce sont des mots de risque : l'outil estime un risque et le compare
+// au seuil de décision, il n'accorde ni ne refuse de prêt.
 const BAND = [
   'Risque estimé',
   'Réponse immédiate',
-  'Prêt accordé',
-  'Prêt refusé',
-  'Décision expliquée',
-  'Chaque décision tracée',
+  'Risque faible',
+  'Risque élevé',
+  'Seuil expliqué',
+  'Chaque demande tracée',
 ]
 
 // La carte penche vers le pointeur, et un reflet le suit (voir .file-card dans loan.css).
@@ -60,10 +62,10 @@ const parallax = {
  * @param {import('../../schema.js').Field[]} props.fields
  * @param {import('../../health.js').Health} props.health
  * @param {(profile: string|null) => void} props.onOpen  null pour le dossier vierge
+ * @param {() => void} props.onOpenTour  ouvre la visite guidée
  * @param {boolean} props.focus  le titre prend le focus (retour depuis un autre écran)
  */
-export default function Opening({ examples, fields, health, onOpen, focus }) {
-  const facts = layoutFields(fields).numbers.slice(0, 2)
+export default function Opening({ examples, fields, health, onOpen, onOpenTour, focus }) {
   const profiles = Object.entries(examples)
   return (
     <div className="screen opening">
@@ -81,8 +83,8 @@ export default function Opening({ examples, fields, health, onOpen, focus }) {
             </span>
           </ScreenTitle>
           <p className="lead rise" style={{ '--i': 4 }}>
-            Ouvrez un dossier&nbsp;: Neuraxion estime le risque que le prêt ne soit pas remboursé, le compare à la
-            limite acceptée, et vous donne la décision avec ses raisons.
+            Ouvrez un dossier&nbsp;: Neuraxion estime le risque que le prêt ne soit pas remboursé, le compare au
+            seuil de décision, et vous dit si le risque de défaut est faible ou élevé.
           </p>
           <div className="hero-actions rise" style={{ '--i': 5 }}>
             <button type="button" className="btn btn-primary btn-lg magnetic" onClick={() => onOpen(null)} {...magnetic}>
@@ -93,6 +95,20 @@ export default function Opening({ examples, fields, health, onOpen, focus }) {
               ou partir d’un exemple
             </a>
           </div>
+          <p className="hero-first rise" style={{ '--i': 5 }}>
+            Première visite&nbsp;?{' '}
+            <a
+              href="#visite"
+              onClick={(event) => {
+                // Clic simple : la visite s'ouvre comme depuis la barre. Ctrl + clic garde le lien.
+                if (event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return
+                event.preventDefault()
+                onOpenTour()
+              }}
+            >
+              Suivez la visite guidée.
+            </a>
+          </p>
         </div>
         <HeroGauge health={health} fieldCount={fields.length} />
       </section>
@@ -116,14 +132,12 @@ export default function Opening({ examples, fields, health, onOpen, focus }) {
               <span className="file-card-number">{String(index + 1).padStart(2, '0')}</span>
               <span className="file-card-name">{exampleLabel(profile)}</span>
               <span className="file-card-facts">
-                {facts
-                  .filter((field) => typeof example?.[field.name] === 'number')
-                  .map((field) => (
-                    <span key={field.name} className="file-card-fact">
-                      <span>{field.label}</span>
-                      <b>{formatFieldValue(field, example[field.name])}</b>
-                    </span>
-                  ))}
+                {exampleFacts(example, fields).map((fact) => (
+                  <span key={fact.name} className="file-card-fact">
+                    <span title={fact.title}>{fact.label}</span>
+                    <b>{fact.value}</b>
+                  </span>
+                ))}
               </span>
               <span className="file-card-open">
                 Ouvrir le dossier
@@ -187,7 +201,7 @@ function HeroGauge({ health, fieldCount }) {
         </div>
         {model && (
           <div className="hero-chip" data-place="right">
-            <dt>Limite de risque acceptée</dt>
+            <dt>Seuil de décision</dt>
             <dd>{formatPercent(model.decision_threshold)}</dd>
           </div>
         )}

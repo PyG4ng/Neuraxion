@@ -1,9 +1,10 @@
-// Écran 3 de la demande de prêt : la décision de POST /predict. Sur un grand panneau sombre, la
-// probabilité monte le long de la jauge jusqu'à sa place, face au seuil. Quand elle s'arrête, la
-// couleur du verdict envahit le panneau depuis ce point et le verdict s'affiche : des confettis
-// pour un accord, une secousse pour un refus. Dessous : le modèle, la ligne en base, l'avis, puis
-// le dossier envoyé. Le verdict vient de l'API, jamais recalculé : explainDecision ne fait que
-// l'écrire.
+// Écran 3 de la demande de prêt : le résultat de POST /predict. Sur un grand panneau sombre, la
+// probabilité monte le long de la jauge jusqu'à sa place, face au seuil de décision. Quand elle
+// s'arrête, la couleur du verdict envahit le panneau depuis ce point et le verdict s'affiche : des
+// confettis pour un risque faible, une secousse pour un risque élevé. L'écran a la largeur des
+// autres, en deux colonnes : le verdict à gauche ; à droite, l'avis, puis le modèle qui a répondu
+// (version) et la ligne en base, visibles sans faire défiler. Dessous : le dossier envoyé. Le
+// verdict vient de l'API, jamais recalculé : explainDecision ne fait que l'écrire.
 import { useEffect, useRef, useState } from 'react'
 import { SIMULATED } from '../../api.js'
 import { PROBABILITY_DIGITS, explainDecision } from '../../explain.js'
@@ -88,67 +89,73 @@ export default function Decision({ prediction, fields, onEdit, onNew, feedback, 
         </span>
       </div>
 
-      <section
-        className="verdict rise"
-        aria-label="Décision"
-        data-animated={animate || undefined}
-        // La couleur du verdict part de la place de la probabilité sur la jauge.
-        style={{ '--i': 1, '--fx': `${6 + 0.88 * scalePosition(probability)}%` }}
-      >
-        <div className="verdict-top">
-          <div className="verdict-figure">
-            <span className="label">Risque estimé de non-remboursement</span>
-            <span className="verdict-number" aria-hidden={!landed || undefined}>
-              {shownProbability}
-            </span>
+      <div className="decision-main">
+        <section
+          className="verdict rise"
+          aria-label="Résultat"
+          data-animated={animate || undefined}
+          // La couleur du verdict part de la place de la probabilité sur la jauge.
+          style={{ '--i': 1, '--fx': `${6 + 0.88 * scalePosition(probability)}%` }}
+        >
+          <div className="verdict-top">
+            <div className="verdict-figure">
+              <span className="label">Risque estimé de non-remboursement</span>
+              <span
+                className="verdict-number"
+                aria-hidden={!landed || undefined}
+                // Le chiffre garde sa taille, sauf s'il est trop long pour la colonne (decision.css).
+                style={{ '--digits': shownProbability.length }}
+              >
+                {shownProbability}
+              </span>
+            </div>
+            <div className="verdict-text">
+              <ScreenTitle className="verdict-title" focus={focus}>
+                <SplitText text={decision.title} />
+              </ScreenTitle>
+              <p className="verdict-reason">{decision.reason}</p>
+              {SIMULATED && <SimulatedMark />}
+            </div>
           </div>
-          <div className="verdict-text">
-            <ScreenTitle className="verdict-title" focus={focus}>
-              <SplitText text={decision.title} />
-            </ScreenTitle>
-            <p className="verdict-reason">{decision.reason}</p>
-            {SIMULATED && <SimulatedMark />}
+          <Rule
+            label={`Jauge de 0 à 100\u00a0%\u00a0: risque estimé ${decision.probability}, seuil de décision ${decision.threshold}.`}
+            ticks={TICKS}
+            threshold={{ at: scalePosition(threshold), label: `Seuil de décision ${decision.threshold}` }}
+            markerAt={scalePosition(progress * probability)}
+            outcome={landed ? decision.approved : null}
+            lowLabel="Risque faible sous le seuil"
+            highLabel="Risque élevé à partir du seuil"
+            markerRef={marker}
+          />
+          <div className="verdict-bottom">
+            <dl className="verdict-facts">
+              <div>
+                <dt className="label">Risque estimé</dt>
+                <dd>{decision.probability}</dd>
+              </div>
+              <div>
+                <dt className="label">Seuil de décision</dt>
+                <dd>{decision.threshold}</dd>
+              </div>
+              <div>
+                <dt className="label">Écart</dt>
+                <dd>{margin.text}</dd>
+              </div>
+            </dl>
+            <button type="button" className="btn btn-lg verdict-next magnetic" onClick={onNew} {...magnetic}>
+              Nouvelle demande
+              <ArrowRight />
+            </button>
           </div>
+        </section>
+        <div className="decision-side">
+          <FeedbackPanel
+            inferenceId={decision.inferenceId}
+            saved={feedback}
+            onSaved={(value) => onFeedback(decision.inferenceId, value)}
+          />
+          <ModelPanel response={response} thresholdText={decision.threshold} />
         </div>
-        <Rule
-          label={`Jauge de 0 à 100\u00a0%\u00a0: risque estimé ${decision.probability}, limite acceptée ${decision.threshold}.`}
-          ticks={TICKS}
-          threshold={{ at: scalePosition(threshold), label: `Limite ${decision.threshold}` }}
-          markerAt={scalePosition(progress * probability)}
-          outcome={landed ? decision.approved : null}
-          lowLabel="Accordé sous la limite"
-          highLabel="Refusé à partir de la limite"
-          markerRef={marker}
-        />
-        <div className="verdict-bottom">
-          <dl className="verdict-facts">
-            <div>
-              <dt className="label">Risque estimé</dt>
-              <dd>{decision.probability}</dd>
-            </div>
-            <div>
-              <dt className="label">Limite acceptée</dt>
-              <dd>{decision.threshold}</dd>
-            </div>
-            <div>
-              <dt className="label">Écart</dt>
-              <dd>{margin.text}</dd>
-            </div>
-          </dl>
-          <button type="button" className="btn btn-lg verdict-next magnetic" onClick={onNew} {...magnetic}>
-            Nouvelle demande
-            <ArrowRight />
-          </button>
-        </div>
-      </section>
-
-      <div className="decision-panels">
-        <FeedbackPanel
-          inferenceId={decision.inferenceId}
-          saved={feedback}
-          onSaved={(value) => onFeedback(decision.inferenceId, value)}
-        />
-        <ModelPanel response={response} thresholdText={decision.threshold} />
       </div>
       <FilePanel fields={fields} payload={payload} profile={profile} />
     </div>

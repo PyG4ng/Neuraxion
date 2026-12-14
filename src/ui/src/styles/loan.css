@@ -76,6 +76,24 @@
   text-decoration-color: var(--accent-bright);
 }
 
+/* Sous le bouton principal : une ligne vers la visite guidée, pour une première visite. */
+.hero-first {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.hero-first a {
+  color: var(--ink);
+  font-weight: 700;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 2px;
+  text-decoration-color: var(--line-strong);
+}
+
+.hero-first a:hover {
+  text-decoration-color: var(--accent-bright);
+}
+
 /* La jauge décorative : trois plans qui se décalent quand le pointeur bouge. */
 .hero-visual {
   position: relative;

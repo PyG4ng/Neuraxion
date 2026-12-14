@@ -40,9 +40,10 @@ export async function fetchPrediction(payload) {
 }
 
 /**
- * Refuse une réponse 200 qui ne permet pas d'afficher une décision (PredictResponse, docs/api.md) :
- * mieux vaut une erreur claire qu'un « Prêt refusé » avec des pourcentages NaN. La décision doit
- * aussi suivre la règle de l'API (refus si probabilité >= seuil), que l'interface explique.
+ * Refuse une réponse 200 qui ne permet pas d'afficher un résultat (PredictResponse, docs/api.md) :
+ * mieux vaut une erreur claire qu'un « Risque de défaut élevé » avec des pourcentages NaN. La
+ * décision de l'API doit aussi suivre sa règle (reject si probabilité >= seuil), que l'interface
+ * explique.
  */
 export function checkPrediction(body) {
   const usable =
@@ -59,8 +60,8 @@ export function checkPrediction(body) {
       status: 200,
       code: 'UNEXPECTED_RESPONSE',
       detail:
-        "Réponse inattendue de l'API : la décision, la probabilité, le seuil ou le modèle manque, " +
-        'ou la décision ne suit pas le seuil.',
+        "Réponse inattendue de l'API, sans résultat exploitable : le niveau de risque, la probabilité, " +
+        'le seuil ou le modèle manque, ou le niveau de risque ne suit pas le seuil.',
     })
   }
   return body

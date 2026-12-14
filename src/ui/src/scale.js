@@ -31,16 +31,16 @@ export function scaleTicks(min, max, count) {
 
 /**
  * Écart entre la probabilité de défaut et le seuil de décision, en points de pourcentage :
- * « 28,90 points sous la limite ». Le côté suit la règle de l'API : au seuil, la demande est refusée.
+ * « 28,90 points sous le seuil ». Le côté suit la règle de l'API : au seuil, le risque est élevé.
  * @returns {{below: boolean, text: string}}
  */
 export function marginToThreshold(probability, threshold) {
   const below = probability < threshold
-  if (probability === threshold) return { below, text: 'exactement à la limite' }
+  if (probability === threshold) return { below, text: 'exactement au seuil' }
   const gap = Math.abs(threshold - probability) * 100
   let digits = MARGIN_DIGITS
   while (digits < MAX_MARGIN_DIGITS && Number(gap.toFixed(digits)) === 0) digits += 1
-  const side = below ? 'sous la limite' : 'au-dessus de la limite'
+  const side = below ? 'sous le seuil' : 'au-dessus du seuil'
   // Écart trop petit pour s'écrire : il n'est jamais affiché comme nul.
   if (Number(gap.toFixed(digits)) === 0) return { below, text: `moins de 0,0001${NBSP}point ${side}` }
   const amount = new Intl.NumberFormat('fr-FR', {

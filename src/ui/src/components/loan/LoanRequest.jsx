@@ -29,6 +29,7 @@ const DEMO_PAUSE_MS = 1400
  * @param {import('../../health.js').Health} props.health
  * @param {() => void} props.onServiceError  relit l'état du système (voyant)
  * @param {() => void} props.onOpenModel
+ * @param {() => void} props.onOpenTour  ouvre la visite guidée, depuis l'accueil
  * @param {(prediction: object) => void} props.onPrediction  décision reçue, pour l'historique
  * @param {Record<string, {feedback: 'agree'|'disagree', comment: string|null}>} props.feedbacks  avis et commentaire,
  *   par identifiant d'inférence
@@ -43,6 +44,7 @@ export default function LoanRequest({
   health,
   onServiceError,
   onOpenModel,
+  onOpenTour,
   onPrediction,
   feedbacks,
   onFeedback,
@@ -290,7 +292,16 @@ export default function LoanRequest({
 
   function renderScreen() {
     if (screen === 'choice') {
-      return <Opening examples={examples} fields={fields} health={health} onOpen={openFile} focus={moved} />
+      return (
+        <Opening
+          examples={examples}
+          fields={fields}
+          health={health}
+          onOpen={openFile}
+          onOpenTour={onOpenTour}
+          focus={moved}
+        />
+      )
     }
     if (screen === 'decision') return renderDecision()
     if (screen === 'error') return renderError()

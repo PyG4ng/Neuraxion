@@ -1,5 +1,5 @@
-// Sous la décision : le modèle et la ligne créée en base, l'avis sur la décision, et le dossier
-// envoyé.
+// Autour du résultat : le modèle et la ligne créée en base, l'avis de l'agent sur l'évaluation, et
+// le dossier envoyé.
 // L'avis : d'accord ou pas d'accord, et un commentaire facultatif, envoyés ensemble à
 // POST /feedback. Un nouvel avis remplace le précédent, commentaire compris : le texte de la zone
 // part donc avec chaque clic, et la zone reprend le commentaire enregistré.
@@ -7,7 +7,7 @@ import { useId, useState } from 'react'
 import { sendFeedback } from '../../api.js'
 import { COMMENT_MAX, commentChanged, commentError, feedbackStatus } from '../../feedback.js'
 import { formatDayTime, formatFieldValue, readDate } from '../../format.js'
-import { isInferenceId } from '../../inference.js'
+import { isInferenceId, UNREADABLE_INFERENCE_ID } from '../../inference.js'
 import { errorMessage } from '../../messages.js'
 import { exampleLabel } from '../../schema.js'
 import { CopyButton, CopyStatus, useCopy } from '../common.jsx'
@@ -16,11 +16,11 @@ import { FieldError } from '../loan/fields.jsx'
 
 
 /**
- * La version du modèle qui a pris la décision, et l'identifiant de la décision : celui de sa ligne
+ * La version du modèle qui a estimé le risque, et l'identifiant de la demande : celui de sa ligne
  * dans la table inferences. La commande psql qui montre ces lignes est dans la visite guidée.
  * @param {object} props
  * @param {object} props.response       réponse de POST /predict
- * @param {string} props.thresholdText  seuil écrit comme sur la décision (« 31 % »)
+ * @param {string} props.thresholdText  seuil écrit comme sur le résultat (« 31 % »)
  */
 export function ModelPanel({ response, thresholdText }) {
   const id = useId()
@@ -30,7 +30,7 @@ export function ModelPanel({ response, thresholdText }) {
   return (
     <section className="card panel model-panel" aria-labelledby={`${id}-titre`}>
       <h2 id={`${id}-titre`} className="label">
-        Détail technique&nbsp;: le modèle qui a décidé
+        Détail technique&nbsp;: le modèle qui a estimé le risque
       </h2>
       <dl className="facts">
         <div>
@@ -50,7 +50,7 @@ export function ModelPanel({ response, thresholdText }) {
           <dd>{createdAt ? formatDayTime(createdAt) : 'Non renvoyée par l’API'}</dd>
         </div>
       </dl>
-      <h3 className="label">Identifiant de la décision, enregistrée en base</h3>
+      <h3 className="label">Identifiant de la ligne créée en base (table inferences)</h3>
       {inferenceId ? (
         <>
           <p id={`${id}-uuid`} className="code-box">
@@ -66,19 +66,19 @@ export function ModelPanel({ response, thresholdText }) {
           <CopyStatus message={message} />
         </>
       ) : (
-        <p className="muted">L’API n’a pas renvoyé d’identifiant d’inférence lisible.</p>
+        <p className="muted">{UNREADABLE_INFERENCE_ID}</p>
       )}
     </section>
   )
 }
 
 /**
- * D'accord ou pas d'accord avec la décision, envoyé à POST /feedback. Un nouvel avis remplace le
+ * D'accord ou pas d'accord avec l'évaluation, envoyé à POST /feedback. Un nouvel avis remplace le
  * précédent. L'avis ne sert jamais à entraîner le modèle.
  * @param {object} props
  * @param {string|null} props.inferenceId
  * @param {{feedback: 'agree'|'disagree', comment: string|null}|undefined} props.saved
- *   avis déjà enregistré pour cette décision
+ *   avis déjà enregistré pour ce résultat
  * @param {(saved: {feedback: 'agree'|'disagree', comment: string|null}) => void} props.onSaved
  */
 export function FeedbackPanel({ inferenceId, saved, onSaved }) {
@@ -113,7 +113,7 @@ export function FeedbackPanel({ inferenceId, saved, onSaved }) {
     <section className="card panel feedback-panel" aria-labelledby={questionId}>
       <h2 className="label">Votre avis</h2>
       <p id={questionId} className="feedback-question">
-        Cette décision vous paraît-elle juste&nbsp;?
+        Êtes-vous d’accord avec cette évaluation&nbsp;?
       </p>
       <div role="group" aria-labelledby={questionId} className="feedback-choices">
         {['agree', 'disagree'].map((feedback) => (
@@ -184,12 +184,12 @@ export function FeedbackPanel({ inferenceId, saved, onSaved }) {
       )}
       {!usable && (
         <p className="error-message" role="alert">
-          L’API n’a pas renvoyé d’identifiant de décision lisible&nbsp;: l’avis ne peut pas être envoyé.
+          L’API n’a pas renvoyé d’identifiant lisible&nbsp;: l’avis ne peut pas être envoyé.
         </p>
       )}
       <p className="field-hint">
-        L’avis ne sert jamais à entraîner le modèle&nbsp;: il mesure seulement l’accord des utilisateurs avec les
-        décisions.
+        L’avis ne sert jamais à entraîner le modèle&nbsp;: il mesure seulement l’accord des utilisateurs avec
+        les évaluations.
       </p>
     </section>
   )

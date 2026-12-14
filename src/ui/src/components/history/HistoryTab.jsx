@@ -4,8 +4,8 @@ import { useId, useState } from 'react'
 import { formatPercent, formatTime } from '../../format.js'
 import { bandLabel, pointDetail, pointSummary, versionBands } from '../../history.js'
 import { CHART, chartColumns, chartY } from '../../sessionChart.js'
-import { CopyButton, CopyStatus, ScreenTitle, useCopy } from '../common.jsx'
-import { ArrowRight } from '../icons.jsx'
+import { CodeCopy, ScreenTitle } from '../common.jsx'
+import { ArrowRight, CheckCircleIcon, CrossIcon, WarningIcon } from '../icons.jsx'
 import { Count, SplitText } from '../motion.jsx'
 
 /**
@@ -14,7 +14,7 @@ import { Count, SplitText } from '../motion.jsx'
  * @param {Record<string, {feedback: 'agree'|'disagree', comment: string|null}>} props.feedbacks  avis et commentaire,
  *   par identifiant d'inférence
  * @param {() => void} props.onClear
- * @param {(prediction: object) => void} props.onReopen  réaffiche une décision dans la partie Demande de prêt
+ * @param {(prediction: object) => void} props.onReopen  réaffiche un résultat dans la partie Demande de prêt
  * @param {() => void} props.onNew  ouvre la partie Demande de prêt
  * @param {boolean} props.active  la partie Suivi est affichée : ses totaux défilent à l'arrivée
  */
@@ -50,7 +50,7 @@ export default function HistoryTab({ entries, feedbacks, onClear, onReopen, onNe
       </div>
       {chosen === null ? (
         <section className="card history-empty rise" style={{ '--i': 1 }} aria-label="Séance">
-          <p className="history-empty-title">Aucune décision pour l’instant</p>
+          <p className="history-empty-title">Aucune demande pour l’instant</p>
           <p className="muted">Les demandes et les entraînements de la séance apparaîtront ici.</p>
           <button type="button" className="btn btn-primary" onClick={onNew}>
             Faire une demande
@@ -63,7 +63,13 @@ export default function HistoryTab({ entries, feedbacks, onClear, onReopen, onNe
           <SessionChart entries={entries} chosenId={chosen.id} onChoose={setChosenId} />
           <div className="history-body">
             <Journal entries={entries} feedbackOf={feedbackOf} chosenId={chosen.id} onChoose={setChosenId} />
-            <PointDetail key={chosen.id} entry={chosen} feedback={feedbackOf(chosen)} onReopen={onReopen} />
+            <PointDetail
+              key={chosen.id}
+              entry={chosen}
+              number={entries.indexOf(chosen) + 1}
+              feedback={feedbackOf(chosen)}
+              onReopen={onReopen}
+            />
           </div>
         </>
       )}
@@ -77,12 +83,8 @@ function Totals({ entries, active }) {
   const approved = predictions.filter((entry) => entry.prediction.response.decision === 'approve').length
   const tiles = [
     { label: predictions.length === 1 ? 'demande' : 'demandes', value: predictions.length },
-    { label: approved === 1 ? 'accordée' : 'accordées', value: approved, tone: 'approve' },
-    {
-      label: predictions.length - approved === 1 ? 'refusée' : 'refusées',
-      value: predictions.length - approved,
-      tone: 'reject',
-    },
+    { label: 'risque faible', value: approved, tone: 'approve' },
+    { label: 'risque élevé', value: predictions.length - approved, tone: 'reject' },
     {
       label: entries.length - predictions.length === 1 ? 'entraînement' : 'entraînements',
       value: entries.length - predictions.length,
@@ -92,10 +94,10 @@ function Totals({ entries, active }) {
     <dl className="totals rise" style={{ '--i': 1 }}>
       {tiles.map((tile) => (
         <div key={tile.label} className="total" data-tone={tile.tone}>
+          <dt>{tile.label}</dt>
           <dd>
             <Count value={tile.value} active={active} />
           </dd>
-          <dt>{tile.label}</dt>
         </div>
       ))}
     </dl>
@@ -113,13 +115,13 @@ function SessionChart({ entries, chosenId, onChoose }) {
       <div className="session-chart-legend">
         <span className="label">Risque estimé de chaque demande</span>
         <span className="legend-item" data-kind="threshold">
-          limite acceptée
+          seuil de décision
         </span>
         <span className="legend-item" data-kind="approved">
-          accordé
+          risque faible
         </span>
         <span className="legend-item" data-kind="rejected">
-          refusé
+          risque élevé
         </span>
         <span className="legend-item" data-kind="training">
           entraînement
@@ -172,6 +174,21 @@ function SessionChart({ entries, chosenId, onChoose }) {
             />
           </g>
         ))}
+        {/* Repères de version dessinés après les colonnes : un point très haut dans la colonne
+            suivante ne les cache pas. Leur rangée vient de chartColumns. */}
+        {columns
+          .filter((column) => column.served)
+          .map((column) => (
+            <text
+              key={`version-${column.id}`}
+              className="chart-version"
+              x={column.served.x}
+              y={column.served.y}
+              textAnchor={column.served.anchor}
+            >
+              {column.served.text}
+            </text>
+          ))}
       </svg>
     </section>
   )
@@ -212,42 +229,51 @@ function Journal({ entries, feedbackOf, chosenId, onChoose }) {
   )
 }
 
-function PointDetail({ entry, feedback, onReopen }) {
-  const detail = pointDetail(entry, formatTime(entry.at), feedback)
-  const { copied, message, copy } = useCopy()
-  const codeId = useId()
+// Fiche du point choisi, en lignes : le numéro et l'heure, le dossier ou le préréglage, une
+// pastille pour le niveau de risque ou le verdict, puis une ligne par valeur. Le numéro est celui
+// du journal et du graphique.
+function PointDetail({ entry, number, feedback, onReopen }) {
+  const detail = pointDetail(entry, feedback)
   const isPrediction = entry.kind === 'prediction'
-  const good = isPrediction ? detail.approved : detail.promoted
-
+  let Icon = CheckCircleIcon
+  if (!detail.good) Icon = isPrediction ? WarningIcon : CrossIcon
   return (
-    <section className="card panel point-detail rise" aria-label="Détail du point choisi" data-good={good}>
-      {!isPrediction && <span className="label">Détail technique</span>}
-      <h2 className="point-detail-title">{detail.title}</h2>
-      <p>{detail.text}</p>
-      {detail.code && (
-        <p className="point-detail-code">
-          {detail.codeLabel && <span className="label">{detail.codeLabel}</span>}
-          <code id={codeId} className="code-box">
-            {detail.code}
-          </code>
-        </p>
-      )}
-      {detail.feedback && <p className="muted">{detail.feedback}</p>}
-      <div className="panel-actions">
-        {isPrediction && (
-          <button type="button" className="btn btn-sm btn-primary" onClick={() => onReopen(entry.prediction)}>
-            Rouvrir la décision
-          </button>
-        )}
-        {detail.code && (
-          <CopyButton
-            label={isPrediction ? 'Copier l’identifiant' : 'Copier le run'}
-            copied={copied === 'code'}
-            onClick={() => copy('code', detail.code, codeId)}
-          />
-        )}
+    <section className="card panel point-detail rise" aria-label="Détail du point choisi">
+      <div className="point-detail-head">
+        <span className="label">
+          {isPrediction ? 'Demande' : 'Entraînement'} n°&nbsp;{number}
+        </span>
+        <span className="point-detail-time">{formatTime(entry.at)}</span>
       </div>
-      <CopyStatus message={message} />
+      <h2 className="point-detail-title">{detail.title}</h2>
+      <p className="level-badge" data-good={detail.good}>
+        <Icon size={16} />
+        {detail.level}
+      </p>
+      <dl className="point-detail-facts">
+        {detail.facts.map((fact) => (
+          <div key={fact.label}>
+            <dt>{fact.label}</dt>
+            <dd>
+              {fact.value}
+              {fact.note && <span className="point-detail-note">{fact.note}</span>}
+            </dd>
+          </div>
+        ))}
+        <div>
+          <dt>{detail.code.label}</dt>
+          <dd>
+            <CodeCopy text={detail.code.value} missing={detail.code.missing} />
+          </dd>
+        </div>
+      </dl>
+      {isPrediction && (
+        <div className="panel-actions">
+          <button type="button" className="btn btn-sm btn-primary" onClick={() => onReopen(entry.prediction)}>
+            Rouvrir le résultat
+          </button>
+        </div>
+      )}
     </section>
   )
 }

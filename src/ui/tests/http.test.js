@@ -56,7 +56,7 @@ test('GET /schema : le formulaire est demandé à /api/schema', async (t) => {
   assert.equal(calls[0].options.method, undefined)
 })
 
-test('une réponse 200 sans décision exploitable devient une erreur, pas un « Prêt refusé »', async (t) => {
+test('une réponse 200 sans résultat exploitable devient une erreur, pas un « Risque de défaut élevé »', async (t) => {
   const inexploitables = [
     {},
     { ...PREDICTION, decision: undefined },
@@ -74,7 +74,9 @@ test('une réponse 200 sans décision exploitable devient une erreur, pas un « 
     await assert.rejects(fetchPrediction(DEMANDE), (error) => {
       assert.ok(error instanceof ApiError)
       assert.equal(error.code, 'UNEXPECTED_RESPONSE')
-      assert.match(error.message, /^Réponse inattendue de l'API/)
+      assert.match(error.message, /^Réponse inattendue de l'API, sans résultat exploitable : /)
+      // L'interface estime un risque : le message ne parle pas de décision.
+      assert.doesNotMatch(error.message, /décision/)
       return true
     })
     t.mock.restoreAll()

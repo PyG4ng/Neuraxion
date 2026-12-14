@@ -1,6 +1,6 @@
-// Petits éléments partagés par les écrans : titre d'écran, bouton Copier, marque « réponse
-// simulée », encadré d'erreur.
-import { useEffect, useRef, useState } from 'react'
+// Petits éléments partagés par les écrans : titre d'écran, bouton Copier, identifiant à recopier,
+// marque « réponse simulée », encadré d'erreur.
+import { useEffect, useId, useRef, useState } from 'react'
 import { CheckIcon, CopyIcon, WarningIcon } from './icons.jsx'
 
 /**
@@ -84,6 +84,28 @@ export function CopyStatus({ message }) {
     <p role="status" className="copy-status">
       {message}
     </p>
+  )
+}
+
+/**
+ * Identifiant à recopier (ligne en base, run MLflow) et son bouton Copier. Le libellé est écrit à
+ * côté, par l'écran ; le message de copie est un paragraphe, d'où un bloc (div) et non un span.
+ * @param {object} props
+ * @param {string|null} props.text  identifiant, null si l'API n'en a pas renvoyé de lisible
+ * @param {string} props.missing  phrase affichée à sa place
+ */
+export function CodeCopy({ text, missing }) {
+  const id = useId()
+  const { copied, message, copy } = useCopy()
+  if (text === null) return <span className="muted">{missing}</span>
+  return (
+    <div className="code-copy">
+      <code id={id} className="code-copy-text">
+        {text}
+      </code>
+      <CopyButton label="Copier" copied={copied === 'code'} onClick={() => copy('code', text, id)} />
+      <CopyStatus message={message} />
+    </div>
   )
 }
 
