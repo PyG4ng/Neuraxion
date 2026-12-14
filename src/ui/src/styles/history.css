@@ -165,6 +165,19 @@
   font-weight: 700;
 }
 
+/* Repère d'un entraînement qui change le modèle en service : « version 2 en service ». */
+.chart-version {
+  fill: var(--ink);
+  font-family: var(--font-text);
+  font-size: 13px;
+  font-weight: 800;
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 5px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
 .chart-threshold {
   stroke: var(--ink);
   stroke-width: 2.5;

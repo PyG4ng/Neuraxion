@@ -168,6 +168,21 @@ function SessionChart({ entries, chosenId, onChoose }) {
             />
           </g>
         ))}
+        {/* Repères de version dessinés après les colonnes : un point très haut dans la colonne
+            suivante ne les cache pas. Leur rangée vient de chartColumns. */}
+        {columns
+          .filter((column) => column.served)
+          .map((column) => (
+            <text
+              key={`version-${column.id}`}
+              className="chart-version"
+              x={column.served.x}
+              y={column.served.y}
+              textAnchor={column.served.anchor}
+            >
+              {column.served.text}
+            </text>
+          ))}
       </svg>
     </section>
   )
