@@ -6,30 +6,24 @@ import { formatMetric, formatPercent } from './format.js'
 
 /**
  * Préréglages fixés par le contrat de l'API, dans l'ordre des cartes. label : leur nom à l'écran ;
- * expected : le résultat que docs/api.md annonce sur les prêts de 2014, face au modèle entraîné au
- * démarrage, affiché comme attendu ; why : sa raison, en quelques mots.
+ * description : ce qu'ils entraînent. Les cartes n'annoncent pas de résultat : il dépend du modèle
+ * en service (docs/api.md, POST /train), et le parcours montre où et pourquoi le candidat s'arrête.
  */
 export const PRESETS = [
   {
     id: 'default',
     label: 'Complet',
     description: 'Toute la période d’entraînement, avec la configuration finale du projet.',
-    expected: 'refusé',
-    why: 'même score que le modèle en service',
   },
   {
     id: 'rapide',
     label: 'Rapide',
     description: '50 000 prêts tirés au hasard : un peu plus court, pour un modèle un peu moins bon.',
-    expected: 'refusé',
-    why: 'moins bon que le modèle en service',
   },
   {
     id: 'faible',
     label: 'Volontairement faible',
     description: 'Une régression logistique sur deux variables, faite pour être refusée.',
-    expected: 'refusé',
-    why: 'sous le seuil de promotion',
   },
 ]
 
@@ -184,4 +178,21 @@ export function trainingVerdict(response, before, after) {
     refusal,
     decisionThreshold: promoted ? formatPercent(response.decision_threshold) : null,
   }
+}
+
+/**
+ * Station devant laquelle s'arrête le candidat sur le parcours de l'Espace technique : la première
+ * épreuve qu'il rate. Sous le seuil, il reste devant la barre. S'il l'atteint sans faire mieux que
+ * le modèle en service, ou avec des variables hors du contrat, il franchit la barre et s'arrête
+ * devant le modèle en service. Le dessin suit donc la même cause que le texte sous la barre.
+ * @param {{promoted: boolean, refusal: 'threshold'|'champion'|'contract'|null}} verdict  verdict
+ *   de trainingVerdict
+ * @returns {'gate'|'served'|null}  gate : devant la barre ; served : devant le modèle en service ;
+ *   null : promu, aucune épreuve ne l'arrête
+ */
+export function candidateStop({ promoted, refusal }) {
+  if (promoted === true && refusal === null) return null
+  if (promoted === false && refusal === 'threshold') return 'gate'
+  if (promoted === false && (refusal === 'champion' || refusal === 'contract')) return 'served'
+  throw new Error(`verdict incohérent : promoted vaut ${promoted}, la cause du refus ${refusal}`)
 }

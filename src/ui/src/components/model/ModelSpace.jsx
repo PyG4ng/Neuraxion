@@ -13,6 +13,7 @@ import { prefersReducedMotion, pulseField } from '../../scene/RiskField.jsx'
 import {
   DEFAULT_PRESET,
   PRESETS,
+  candidateStop,
   checkTrainingKey,
   keyRefused,
   modelAtLaunch,
@@ -27,7 +28,7 @@ import { useReveal } from '../Rule.jsx'
 import { FieldError } from '../loan/fields.jsx'
 
 // Durées du verdict, en millisecondes : la métrique défile (SCORE_MS), le candidat va jusqu'à la
-// barre (CROSS_MS), puis, s'il est promu, jusqu'au modèle en service (DOCK_MS). Les deux dernières
+// barre (CROSS_MS), puis, s'il la franchit, jusqu'au modèle en service (DOCK_MS). Les deux dernières
 // sont passées à model.css par --cross et --dock.
 const SCORE_MS = 1400
 const CROSS_MS = 750
@@ -80,14 +81,15 @@ export default function ModelSpace({
     onMood(phase === 'waiting' ? 'training' : decided ? (promoted ? 'approve' : 'reject') : 'idle')
   }, [phase, decided])
 
-  // Quand la métrique s'arrête (Score), le candidat part vers la barre ; un candidat refusé n'a pas
-  // de trajet jusqu'au modèle en service.
+  // Quand la métrique s'arrête (Score), le candidat part vers la barre. S'il la franchit, il va
+  // ensuite jusqu'au modèle en service, même refusé : il s'arrête alors devant lui (candidateStop).
   useEffect(() => {
     if (phase !== 'result' || beat === 'score' || beat === 'dock') return undefined
+    const toService = candidateStop(trainingVerdict(result.response, result.before, result.after)) !== 'gate'
     const timer =
       beat === 'cross'
         ? setTimeout(() => setBeat('gate'), CROSS_MS)
-        : setTimeout(() => setBeat('dock'), promoted ? DOCK_MS : 0)
+        : setTimeout(() => setBeat('dock'), toService ? DOCK_MS : 0)
     return () => clearTimeout(timer)
   }, [phase, beat])
 
@@ -176,7 +178,7 @@ export default function ModelSpace({
         </h1>
         <p className="lead">
           Un modèle candidat est entraîné, puis mesuré sur les prêts de 2014. Il ne remplace le modèle en service que
-          s’il franchit la barre.
+          s’il franchit la barre, puis fait mieux que lui.
         </p>
       </div>
       <Stage
@@ -222,7 +224,9 @@ export default function ModelSpace({
  * Le parcours du candidat. state dit où il en est : idle (pas entraîné), training, scoring (sa
  * métrique défile), crossing (il va vers la barre), opening (promu, il passe la barre), promoted
  * (il est en service), passed (promu, mais l'API ne le sert pas : il s'arrête après la barre),
- * refused (il reste devant la barre). model.css anime chaque état.
+ * refused (sous le seuil : il reste devant la barre), contending (refusé au-dessus du seuil : il
+ * passe la barre), puis held (il reste devant le modèle en service). candidateStop (training.js)
+ * choisit entre refused et contending. model.css anime chaque état.
  */
 function Stage({
   ref,
@@ -244,9 +248,11 @@ function Stage({
   let state = 'idle'
   if (phase === 'waiting') state = 'training'
   else if (verdict) {
+    const stop = candidateStop(verdict)
     if (beat === 'score') state = 'scoring'
     else if (beat === 'cross') state = 'crossing'
-    else if (!verdict.promoted) state = 'refused'
+    else if (stop === 'gate') state = 'refused'
+    else if (stop === 'served') state = beat === 'dock' ? 'held' : 'contending'
     else if (!verdict.served) state = 'passed'
     else state = beat === 'dock' ? 'promoted' : 'opening'
   }
@@ -254,10 +260,12 @@ function Stage({
   const gate = useRef(null)
   const dock = useRef(null)
   useEffect(() => {
-    // Décor du verdict : une onde part de la barre, puis des éclats du modèle mis en service.
+    // Décor du verdict : une onde part de la barre, puis du modèle en service quand le candidat y
+    // arrive ; des éclats s'il est mis en service.
     if (!active || prefersReducedMotion()) return
-    const atGate = state === 'opening' || state === 'passed' || state === 'refused'
-    const mark = state === 'promoted' ? dock.current : atGate ? gate.current : null
+    const atGate = state === 'opening' || state === 'passed' || state === 'refused' || state === 'contending'
+    const atDock = state === 'promoted' || state === 'held'
+    const mark = atDock ? dock.current : atGate ? gate.current : null
     if (!mark) return
     const box = mark.getBoundingClientRect()
     const x = box.left + box.width / 2
@@ -270,7 +278,7 @@ function Stage({
   // entraînement de la séance.
   const lastResponse = verdict ? result.response : trainings.at(-1)?.response
   const threshold = lastResponse ? formatMetric(lastResponse.promotion_threshold) : null
-  let gateText = 'Le candidat passe si sa ROC-AUC l’atteint et dépasse celle du modèle en service.'
+  let gateText = 'Le candidat la franchit si sa ROC-AUC l’atteint. Il doit ensuite faire mieux que le modèle en service.'
   if (decided && verdict.promoted) gateText = 'Le candidat passe.'
   else if (decided && verdict.refusal === 'champion') {
     gateText = `Le candidat l’atteint, mais ne fait pas mieux que le modèle en service (${verdict.championMetric}).`
@@ -549,12 +557,6 @@ function Desk({ preset, onPreset, trainingKey, onKey, keyError, launchError, onL
               <span className="preset-name">{item.label}</span>
               <code className="preset-id">{item.id}</code>
               <span className="preset-text">{item.description}</span>
-              <span className="preset-expected" data-expected={item.expected}>
-                <span>
-                  Attendu&nbsp;: {item.expected}
-                  <span className="preset-why">{item.why}</span>
-                </span>
-              </span>
             </label>
           ))}
         </div>

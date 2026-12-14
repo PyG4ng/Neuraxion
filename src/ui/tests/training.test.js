@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import {
   DEFAULT_PRESET,
   PRESETS,
+  candidateStop,
   checkTrainingKey,
   keyRefused,
   modelAtLaunch,
@@ -50,22 +51,12 @@ test('les trois préréglages du contrat, dans l’ordre de docs/api.md', () => 
   for (const preset of PRESETS) assert.ok(api.includes(`\`${preset.id}\``), preset.id)
 })
 
-test('le résultat attendu de chaque préréglage est celui de docs/api.md, avec sa raison', () => {
-  const api = readFileSync(new URL('../../../docs/api.md', import.meta.url), 'utf8')
+test('une carte de préréglage donne son nom, son nom d’API et ce qu’il entraîne, sans résultat annoncé', () => {
+  // Le résultat dépend du modèle en service (docs/api.md) : le parcours le montre après l'entraînement.
   for (const preset of PRESETS) {
-    const row = api.split('\n').find((line) => line.startsWith(`| \`${preset.id}\` |`))
-    assert.ok(row.split('|')[3].trim().startsWith(`${preset.expected} :`), preset.id)
-    assert.ok(preset.why.length > 0, preset.id)
+    assert.deepEqual(Object.keys(preset).sort(), ['description', 'id', 'label'], preset.id)
+    assert.ok(preset.description.length > 0, preset.id)
   }
-  // Face au modèle entraîné au démarrage, aucun préréglage ne le remplace : chacun dit pourquoi.
-  assert.deepEqual(
-    PRESETS.map((preset) => [preset.expected, preset.why]),
-    [
-      ['refusé', 'même score que le modèle en service'],
-      ['refusé', 'moins bon que le modèle en service'],
-      ['refusé', 'sous le seuil de promotion'],
-    ],
-  )
 })
 
 test('chaque préréglage a un nom à l’écran ; un préréglage inconnu garde son nom d’API', () => {
@@ -159,6 +150,44 @@ test('modèle refusé : la cause est le seuil, puis le modèle en service, puis 
   const first = trainingVerdict({ ...PROMOTED, champion_metric_value: null }, null, V4)
   assert.equal(first.refusal, null)
   assert.equal(first.championMetric, null)
+})
+
+test('parcours : le candidat s’arrête devant la première épreuve qu’il rate', () => {
+  const stop = (response, after = V3) => candidateStop(trainingVerdict(response, V3, after))
+  // Sous le seuil : il reste devant la barre, même face à un modèle en service plus faible.
+  assert.equal(stop(REJECTED), 'gate')
+  assert.equal(stop({ ...REJECTED, metric_value: 0.6, champion_metric_value: 0.55 }), 'gate')
+  assert.equal(stop({ ...REJECTED, metric_value: 0.6501 }), 'gate')
+  // Seuil atteint, même tout juste : il franchit la barre et s'arrête devant le modèle en service,
+  // qu'il soit à égalité avec lui, en dessous, ou refusé pour ses variables.
+  assert.equal(stop({ ...REJECTED, metric_value: 0.6502 }), 'served')
+  assert.equal(stop({ ...REJECTED, metric_value: 0.6598 }), 'served')
+  assert.equal(stop({ ...REJECTED, metric_value: 0.669 }), 'served')
+  assert.equal(stop({ ...REJECTED, metric_value: 0.7 }), 'served')
+  assert.equal(stop({ ...REJECTED, metric_value: 0.7, champion_metric_value: null }), 'served')
+  // Promu, que l'API serve la nouvelle version ou non : il ne s'arrête pas.
+  assert.equal(stop(PROMOTED, V4), null)
+  assert.equal(stop(PROMOTED, V3), null)
+})
+
+test('parcours : un verdict incohérent lève une erreur au lieu d’être dessiné', () => {
+  const verdicts = [
+    { promoted: false, refusal: 'champion' },
+    { promoted: true, refusal: 'champion' },
+    { promoted: true, refusal: undefined },
+    { promoted: false, refusal: null },
+    { promoted: false, refusal: 'seuil' },
+    { promoted: false, refusal: undefined },
+    { promoted: 'false', refusal: 'threshold' },
+    { promoted: null, refusal: 'threshold' },
+    { promoted: undefined, refusal: 'contract' },
+    { promoted: 1, refusal: null },
+  ]
+  // Le premier est cohérent : il sert de témoin.
+  assert.equal(candidateStop(verdicts[0]), 'served')
+  for (const verdict of verdicts.slice(1)) {
+    assert.throws(() => candidateStop(verdict), /^Error: verdict incohérent/, JSON.stringify(verdict))
+  }
 })
 
 test('verdict sans modèle connu avant ou après : rien n’est inventé', () => {

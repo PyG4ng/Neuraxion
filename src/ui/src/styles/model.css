@@ -64,7 +64,7 @@
   --glow: rgba(18, 194, 126, 0.34);
 }
 
-.stage:is([data-state='crossing'], [data-state='opening'], [data-state='passed']) {
+.stage:is([data-state='crossing'], [data-state='opening'], [data-state='passed'], [data-state='contending']) {
   --glow-x: 46%;
   --glow: rgba(200, 241, 105, 0.24);
 }
@@ -76,6 +76,11 @@
 
 .stage[data-state='refused'] {
   --glow-x: 46%;
+  --glow: rgba(255, 106, 77, 0.3);
+}
+
+.stage[data-state='held'] {
+  --glow-x: 80%;
   --glow: rgba(255, 106, 77, 0.3);
 }
 
@@ -197,13 +202,20 @@
   transition: transform var(--cross) cubic-bezier(0.5, 0, 0.75, 0.5);
 }
 
-.stage:is([data-state='opening'], [data-state='promoted']) .stage-track::before {
+.stage:is([data-state='opening'], [data-state='promoted']) .stage-track::before,
+.stage:is([data-state='contending'], [data-state='held']) .stage-track::before {
   transform: scaleX(1);
   transition: transform var(--dock) cubic-bezier(0.3, 0.6, 0.3, 1);
 }
 
 .stage[data-state='refused'] .stage-track::before {
   background: var(--reject-bright);
+}
+
+/* Refusé au-dessus du seuil : la trace garde ses couleurs jusqu'à la barre, qu'il a franchie, puis
+   devient rouge jusqu'au modèle en service, qui l'arrête. La barre est au milieu de la voie. */
+.stage[data-state='held'] .stage-track::before {
+  background: linear-gradient(90deg, var(--accent-bright), var(--lime) 50%, var(--reject-bright) 50%);
 }
 
 /* Promu dans le registre, mais pas servi par l'API : le candidat s'arrête après la barre. */
@@ -255,12 +267,25 @@
   animation: token-dock var(--dock) cubic-bezier(0.3, 0.6, 0.3, 1) forwards;
 }
 
-.stage[data-state='refused'] .stage-token {
+.stage:is([data-state='refused'], [data-state='held']) .stage-token {
   background: var(--reject-bright);
   box-shadow:
     0 0 0 6px rgba(255, 106, 77, 0.2),
     0 0 28px 8px rgba(255, 106, 77, 0.55);
+}
+
+.stage[data-state='refused'] .stage-token {
   animation: token-bounce 0.7s ease-out forwards;
+}
+
+/* Refusé au-dessus du seuil : il passe la barre, va jusqu'au modèle en service, puis rebondit
+   devant lui comme devant la barre. */
+.stage[data-state='contending'] .stage-token {
+  animation: token-contend var(--dock) cubic-bezier(0.3, 0.6, 0.3, 1) forwards;
+}
+
+.stage[data-state='held'] .stage-token {
+  animation: token-held 0.7s ease-out forwards;
 }
 
 @keyframes token-cross {
@@ -302,6 +327,34 @@
   }
   to {
     left: calc(50% - 78px);
+    opacity: 0;
+  }
+}
+
+/* L'anneau du modèle en service commence 23 px après la voie (10 px d'écart, puis 14 % de son
+   repère) : le candidat s'arrête à la même distance de lui que de la barre. */
+@keyframes token-contend {
+  from {
+    left: calc(50% - 24px);
+    opacity: 1;
+  }
+  to {
+    left: calc(100% + 4px);
+    opacity: 1;
+  }
+}
+
+@keyframes token-held {
+  from {
+    left: calc(100% + 4px);
+    opacity: 1;
+  }
+  45% {
+    left: calc(100% - 68px);
+    opacity: 1;
+  }
+  to {
+    left: calc(100% - 50px);
     opacity: 0;
   }
 }
@@ -364,11 +417,11 @@
   border-color: var(--lime);
 }
 
-.stage[data-state='refused'] .orb-mark span {
+.stage:is([data-state='refused'], [data-state='contending'], [data-state='held']) .orb-mark span {
   border-color: var(--reject-bright);
 }
 
-.stage[data-state='refused'] .orb-mark span:nth-child(3) {
+.stage:is([data-state='refused'], [data-state='contending'], [data-state='held']) .orb-mark span:nth-child(3) {
   background: var(--reject-bright);
   box-shadow: 0 0 26px 4px rgba(255, 106, 77, 0.5);
 }
@@ -380,7 +433,7 @@
   }
 }
 
-/* La barre : deux moitiés qui s'écartent quand le candidat est promu. */
+/* La barre : deux moitiés qui s'écartent quand le candidat atteint le seuil, promu ou non. */
 .gate-mark {
   display: flex;
   flex-direction: column;
@@ -411,21 +464,26 @@
   animation: gate-wait 1.3s ease-in-out infinite;
 }
 
-.stage:is([data-state='opening'], [data-state='promoted'], [data-state='passed']) .gate-mark span {
+.stage:is([data-state='opening'], [data-state='promoted'], [data-state='passed']) .gate-mark span,
+.stage:is([data-state='contending'], [data-state='held']) .gate-mark span {
   background: var(--accent-bright);
   box-shadow: 0 0 26px 4px rgba(18, 194, 126, 0.7);
 }
 
-.stage:is([data-state='opening'], [data-state='promoted'], [data-state='passed']) .gate-mark span:first-child {
+.stage:is([data-state='opening'], [data-state='promoted'], [data-state='passed']) .gate-mark span:first-child,
+.stage:is([data-state='contending'], [data-state='held']) .gate-mark span:first-child {
   transform: translateY(-34%);
 }
 
-.stage:is([data-state='opening'], [data-state='promoted'], [data-state='passed']) .gate-mark span:last-child {
+.stage:is([data-state='opening'], [data-state='promoted'], [data-state='passed']) .gate-mark span:last-child,
+.stage:is([data-state='contending'], [data-state='held']) .gate-mark span:last-child {
   transform: translateY(34%);
 }
 
-.stage[data-state='refused'] .gate-mark {
-  animation: gate-hit 0.55s cubic-bezier(0.3, 0.1, 0.3, 1);
+/* Un candidat refusé secoue le repère qui l'arrête : la barre, ou le modèle en service. */
+.stage[data-state='refused'] .gate-mark,
+.stage[data-state='held'] .dock-mark {
+  animation: mark-hit 0.55s cubic-bezier(0.3, 0.1, 0.3, 1);
 }
 
 .stage[data-state='refused'] .gate-mark span {
@@ -439,7 +497,7 @@
   }
 }
 
-@keyframes gate-hit {
+@keyframes mark-hit {
   15% {
     transform: translateX(12px);
   }
@@ -524,7 +582,7 @@
   color: var(--lime);
 }
 
-.stage[data-state='refused'] .station-candidate .station-value {
+.stage:is([data-state='refused'], [data-state='contending'], [data-state='held']) .station-candidate .station-value {
   color: var(--reject-bright);
 }
 
@@ -579,7 +637,7 @@
   color: var(--lime);
 }
 
-.stage[data-state='refused'] .stage-verdict-title {
+.stage:is([data-state='refused'], [data-state='contending'], [data-state='held']) .stage-verdict-title {
   color: var(--reject-bright);
 }
 
@@ -804,42 +862,6 @@
 
 .preset-card:has(input:checked) .preset-text {
   color: var(--on-ink-2);
-}
-
-/* Résultat annoncé par docs/api.md, en bas de la carte : un carré vert ou corail, le mot, puis
-   sa raison en dessous. Le carré se pose sur la ligne du mot. */
-.preset-expected {
-  display: flex;
-  align-items: baseline;
-  gap: 9px;
-  margin-top: auto;
-  padding-top: 12px;
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.preset-why {
-  display: block;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--ink-3);
-}
-
-.preset-card:has(input:checked) .preset-why {
-  color: var(--on-ink-2);
-}
-
-.preset-expected::before {
-  content: '';
-  flex: none;
-  width: 11px;
-  height: 11px;
-  border-radius: 3px;
-  background: var(--approve-bright);
-}
-
-.preset-expected[data-expected='refusé']::before {
-  background: var(--reject-bright);
 }
 
 .training-launch {
