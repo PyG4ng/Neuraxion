@@ -557,12 +557,6 @@ function Desk({ preset, onPreset, trainingKey, onKey, keyError, launchError, onL
               <span className="preset-name">{item.label}</span>
               <code className="preset-id">{item.id}</code>
               <span className="preset-text">{item.description}</span>
-              <span className="preset-expected" data-expected={item.expected}>
-                <span>
-                  Attendu&nbsp;: {item.expected}
-                  <span className="preset-why">{item.why}</span>
-                </span>
-              </span>
             </label>
           ))}
         </div>

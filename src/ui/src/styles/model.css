@@ -864,42 +864,6 @@
   color: var(--on-ink-2);
 }
 
-/* Résultat annoncé par docs/api.md, en bas de la carte : un carré vert ou corail, le mot, puis
-   sa raison en dessous. Le carré se pose sur la ligne du mot. */
-.preset-expected {
-  display: flex;
-  align-items: baseline;
-  gap: 9px;
-  margin-top: auto;
-  padding-top: 12px;
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.preset-why {
-  display: block;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--ink-3);
-}
-
-.preset-card:has(input:checked) .preset-why {
-  color: var(--on-ink-2);
-}
-
-.preset-expected::before {
-  content: '';
-  flex: none;
-  width: 11px;
-  height: 11px;
-  border-radius: 3px;
-  background: var(--approve-bright);
-}
-
-.preset-expected[data-expected='refusé']::before {
-  background: var(--reject-bright);
-}
-
 .training-launch {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

@@ -6,30 +6,24 @@ import { formatMetric, formatPercent } from './format.js'
 
 /**
  * Préréglages fixés par le contrat de l'API, dans l'ordre des cartes. label : leur nom à l'écran ;
- * expected : le résultat que docs/api.md annonce sur les prêts de 2014, face au modèle entraîné au
- * démarrage, affiché comme attendu ; why : sa raison, en quelques mots.
+ * description : ce qu'ils entraînent. Les cartes n'annoncent pas de résultat : il dépend du modèle
+ * en service (docs/api.md, POST /train), et le parcours montre où et pourquoi le candidat s'arrête.
  */
 export const PRESETS = [
   {
     id: 'default',
     label: 'Complet',
     description: 'Toute la période d’entraînement, avec la configuration finale du projet.',
-    expected: 'refusé',
-    why: 'même score que le modèle en service',
   },
   {
     id: 'rapide',
     label: 'Rapide',
     description: '50 000 prêts tirés au hasard : un peu plus court, pour un modèle un peu moins bon.',
-    expected: 'refusé',
-    why: 'moins bon que le modèle en service',
   },
   {
     id: 'faible',
     label: 'Volontairement faible',
     description: 'Une régression logistique sur deux variables, faite pour être refusée.',
-    expected: 'refusé',
-    why: 'sous le seuil de promotion',
   },
 ]
 

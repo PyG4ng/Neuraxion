@@ -51,22 +51,12 @@ test('les trois préréglages du contrat, dans l’ordre de docs/api.md', () => 
   for (const preset of PRESETS) assert.ok(api.includes(`\`${preset.id}\``), preset.id)
 })
 
-test('le résultat attendu de chaque préréglage est celui de docs/api.md, avec sa raison', () => {
-  const api = readFileSync(new URL('../../../docs/api.md', import.meta.url), 'utf8')
+test('une carte de préréglage donne son nom, son nom d’API et ce qu’il entraîne, sans résultat annoncé', () => {
+  // Le résultat dépend du modèle en service (docs/api.md) : le parcours le montre après l'entraînement.
   for (const preset of PRESETS) {
-    const row = api.split('\n').find((line) => line.startsWith(`| \`${preset.id}\` |`))
-    assert.ok(row.split('|')[3].trim().startsWith(`${preset.expected} :`), preset.id)
-    assert.ok(preset.why.length > 0, preset.id)
+    assert.deepEqual(Object.keys(preset).sort(), ['description', 'id', 'label'], preset.id)
+    assert.ok(preset.description.length > 0, preset.id)
   }
-  // Face au modèle entraîné au démarrage, aucun préréglage ne le remplace : chacun dit pourquoi.
-  assert.deepEqual(
-    PRESETS.map((preset) => [preset.expected, preset.why]),
-    [
-      ['refusé', 'même score que le modèle en service'],
-      ['refusé', 'moins bon que le modèle en service'],
-      ['refusé', 'sous le seuil de promotion'],
-    ],
-  )
 })
 
 test('chaque préréglage a un nom à l’écran ; un préréglage inconnu garde son nom d’API', () => {

@@ -3,7 +3,7 @@
 // Les métriques sont celles que docs/api.md annonce pour chaque préréglage, et la règle est celle
 // de l'API : le seuil, puis le modèle en service à battre strictement. Le modèle simulé en service
 // au chargement a la métrique de default, comme celui que l'application entraîne à son démarrage :
-// les trois préréglages sont donc refusés, comme l'annoncent leurs cartes. Le run MLflow est tiré
+// les trois préréglages sont donc refusés, comme le dit docs/api.md. Le run MLflow est tiré
 // au hasard : aucun run n'existe.
 
 export const PROMOTION_THRESHOLD = 0.6502

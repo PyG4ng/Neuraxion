@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { checkPrediction, checkTraining } from '../src/http.js'
 import { SIMULATED_MODEL, simulatedPrediction } from '../src/mock/predict.js'
 import { PROMOTION_THRESHOLD, SIMULATED_MODEL_METRIC, simulatedTraining } from '../src/mock/train.js'
-import { PRESETS, trainingVerdict } from '../src/training.js'
+import { PRESETS, candidateStop, trainingVerdict } from '../src/training.js'
 
 const mockSchema = JSON.parse(readFileSync(new URL('../src/mock/schema.json', import.meta.url), 'utf8'))
 const apiDoc = readFileSync(new URL('../../../docs/api.md', import.meta.url), 'utf8')
@@ -78,22 +78,28 @@ test('les probabilités simulées des trois exemples sont celles du kit de desig
   assert.equal(probability('risque'), 0.7084)
 })
 
-test('entraînement simulé : face au modèle simulé en service, chaque préréglage a le résultat de sa carte', () => {
+test('entraînement simulé : face au modèle simulé en service, les trois préréglages sont refusés, chacun pour sa cause', () => {
   const served = { ...SIMULATED_MODEL }
   // Le modèle simulé en service a la ROC-AUC de default, comme celui entraîné au démarrage.
   assert.equal(SIMULATED_MODEL_METRIC, 0.669)
-  // Cause de refus que donne le verdict, pour la raison écrite sur chaque carte.
-  const causes = {
-    'même score que le modèle en service': 'champion',
-    'moins bon que le modèle en service': 'champion',
-    'sous le seuil de promotion': 'threshold',
+  // Cause du refus (docs/api.md, POST /train), puis station devant laquelle le candidat s'arrête :
+  // default et rapide franchissent la barre, faible reste devant.
+  const expected = {
+    default: ['champion', 'served'],
+    rapide: ['champion', 'served'],
+    faible: ['threshold', 'gate'],
   }
+  assert.deepEqual(
+    PRESETS.map((preset) => preset.id),
+    Object.keys(expected),
+  )
   for (const preset of PRESETS) {
     const { response, served: next, servedMetric } = simulatedTraining(preset.id, served, SIMULATED_MODEL_METRIC)
     assert.deepEqual(checkTraining(response), response)
-    assert.equal(response.status, preset.expected === 'refusé' ? 'rejected' : 'promoted', preset.id)
+    assert.equal(response.status, 'rejected', preset.id)
     assert.equal(response.champion_metric_value, SIMULATED_MODEL_METRIC)
-    assert.equal(trainingVerdict(response, served, served).refusal, causes[preset.why], preset.id)
+    const verdict = trainingVerdict(response, served, served)
+    assert.deepEqual([verdict.refusal, candidateStop(verdict)], expected[preset.id], preset.id)
     assert.equal(next, served, 'le modèle en service ne change pas')
     assert.equal(servedMetric, SIMULATED_MODEL_METRIC)
   }
