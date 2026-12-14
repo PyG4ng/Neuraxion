@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import {
   DEFAULT_PRESET,
   PRESETS,
+  candidateStop,
   checkTrainingKey,
   keyRefused,
   modelAtLaunch,
@@ -159,6 +160,44 @@ test('modèle refusé : la cause est le seuil, puis le modèle en service, puis 
   const first = trainingVerdict({ ...PROMOTED, champion_metric_value: null }, null, V4)
   assert.equal(first.refusal, null)
   assert.equal(first.championMetric, null)
+})
+
+test('parcours : le candidat s’arrête devant la première épreuve qu’il rate', () => {
+  const stop = (response, after = V3) => candidateStop(trainingVerdict(response, V3, after))
+  // Sous le seuil : il reste devant la barre, même face à un modèle en service plus faible.
+  assert.equal(stop(REJECTED), 'gate')
+  assert.equal(stop({ ...REJECTED, metric_value: 0.6, champion_metric_value: 0.55 }), 'gate')
+  assert.equal(stop({ ...REJECTED, metric_value: 0.6501 }), 'gate')
+  // Seuil atteint, même tout juste : il franchit la barre et s'arrête devant le modèle en service,
+  // qu'il soit à égalité avec lui, en dessous, ou refusé pour ses variables.
+  assert.equal(stop({ ...REJECTED, metric_value: 0.6502 }), 'served')
+  assert.equal(stop({ ...REJECTED, metric_value: 0.6598 }), 'served')
+  assert.equal(stop({ ...REJECTED, metric_value: 0.669 }), 'served')
+  assert.equal(stop({ ...REJECTED, metric_value: 0.7 }), 'served')
+  assert.equal(stop({ ...REJECTED, metric_value: 0.7, champion_metric_value: null }), 'served')
+  // Promu, que l'API serve la nouvelle version ou non : il ne s'arrête pas.
+  assert.equal(stop(PROMOTED, V4), null)
+  assert.equal(stop(PROMOTED, V3), null)
+})
+
+test('parcours : un verdict incohérent lève une erreur au lieu d’être dessiné', () => {
+  const verdicts = [
+    { promoted: false, refusal: 'champion' },
+    { promoted: true, refusal: 'champion' },
+    { promoted: true, refusal: undefined },
+    { promoted: false, refusal: null },
+    { promoted: false, refusal: 'seuil' },
+    { promoted: false, refusal: undefined },
+    { promoted: 'false', refusal: 'threshold' },
+    { promoted: null, refusal: 'threshold' },
+    { promoted: undefined, refusal: 'contract' },
+    { promoted: 1, refusal: null },
+  ]
+  // Le premier est cohérent : il sert de témoin.
+  assert.equal(candidateStop(verdicts[0]), 'served')
+  for (const verdict of verdicts.slice(1)) {
+    assert.throws(() => candidateStop(verdict), /^Error: verdict incohérent/, JSON.stringify(verdict))
+  }
 })
 
 test('verdict sans modèle connu avant ou après : rien n’est inventé', () => {

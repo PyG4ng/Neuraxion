@@ -185,3 +185,20 @@ export function trainingVerdict(response, before, after) {
     decisionThreshold: promoted ? formatPercent(response.decision_threshold) : null,
   }
 }
+
+/**
+ * Station devant laquelle s'arrête le candidat sur le parcours de l'Espace technique : la première
+ * épreuve qu'il rate. Sous le seuil, il reste devant la barre. S'il l'atteint sans faire mieux que
+ * le modèle en service, ou avec des variables hors du contrat, il franchit la barre et s'arrête
+ * devant le modèle en service. Le dessin suit donc la même cause que le texte sous la barre.
+ * @param {{promoted: boolean, refusal: 'threshold'|'champion'|'contract'|null}} verdict  verdict
+ *   de trainingVerdict
+ * @returns {'gate'|'served'|null}  gate : devant la barre ; served : devant le modèle en service ;
+ *   null : promu, aucune épreuve ne l'arrête
+ */
+export function candidateStop({ promoted, refusal }) {
+  if (promoted === true && refusal === null) return null
+  if (promoted === false && refusal === 'threshold') return 'gate'
+  if (promoted === false && (refusal === 'champion' || refusal === 'contract')) return 'served'
+  throw new Error(`verdict incohérent : promoted vaut ${promoted}, la cause du refus ${refusal}`)
+}

@@ -121,7 +121,7 @@ Réponse, à la fin de l'entraînement, après environ 35 secondes :
 
 Le modèle est refusé : sa ROC-AUC (0,6598) atteint le seuil de promotion, mais reste sous celle du champion (0,6690, le tag `roc_auc_val` vu à l'étape 4). Le modèle servi ne change pas : `/health` donne toujours la version 1. Dans MLflow, le run `train-rapide` apparaît dans l'expérience `credit-train` avec le tag `decision` à `rejected`, et le modèle n'a pas de nouvelle version.
 
-Le même entraînement peut aussi partir de l'« Espace technique » de l'interface : choisir « Rapide » (`rapide`), taper la clé, puis cliquer sur « Lancer l'entraînement ». À la fin, le candidat reste devant la barre, qui dit qu'il ne fait pas mieux que le modèle en service ; la partie « Suivi » garde la trace des prédictions et des entraînements de la séance, jusqu'au rechargement de la page.
+Le même entraînement peut aussi partir de l'« Espace technique » de l'interface : choisir « Rapide » (`rapide`), taper la clé, puis cliquer sur « Lancer l'entraînement ». À la fin, le candidat franchit la barre, puis s'arrête devant le modèle en service, qui garde sa place ; la partie « Suivi » garde la trace des prédictions et des entraînements de la séance, jusqu'au rechargement de la page.
 
 ## 7. Un entraînement refusé sous le seuil
 

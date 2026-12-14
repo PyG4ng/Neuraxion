@@ -128,8 +128,9 @@ export default function TourPage({
             <span className="tour-card-number">3</span>
             <h3>Un garde-fou</h3>
             <p>
-              Un modèle candidat ne remplace celui en service que s’il passe la barre&nbsp;: sa ROC-AUC doit atteindre le
-              seuil de promotion et dépasser celle du modèle en service. Sinon le refus est tracé et rien ne change.
+              Un modèle candidat ne remplace celui en service que s’il passe la barre, puis fait mieux que lui&nbsp;: sa
+              ROC-AUC doit atteindre le seuil de promotion et dépasser celle du modèle en service. Sinon le refus est
+              tracé et rien ne change.
             </p>
           </article>
         </div>
