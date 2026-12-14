@@ -152,7 +152,7 @@ export function StatusLight({ health, checkedAt, checking, onRefresh }) {
               <span>{row.text}</span>
             </li>
           ))}
-          {threshold && <li className="status-threshold">Limite de risque acceptée&nbsp;: {threshold}</li>}
+          {threshold && <li className="status-threshold">Seuil de décision&nbsp;: {threshold}</li>}
         </ul>
         <div className="status-foot">
           <span className="field-hint" aria-live="polite">

@@ -83,8 +83,8 @@ export default function Opening({ examples, fields, health, onOpen, onOpenTour, 
             </span>
           </ScreenTitle>
           <p className="lead rise" style={{ '--i': 4 }}>
-            Ouvrez un dossier&nbsp;: Neuraxion estime le risque que le prêt ne soit pas remboursé, le compare à la
-            limite acceptée, et vous donne la décision avec ses raisons.
+            Ouvrez un dossier&nbsp;: Neuraxion estime le risque que le prêt ne soit pas remboursé, le compare au
+            seuil de décision, et vous dit si le risque de défaut est faible ou élevé.
           </p>
           <div className="hero-actions rise" style={{ '--i': 5 }}>
             <button type="button" className="btn btn-primary btn-lg magnetic" onClick={() => onOpen(null)} {...magnetic}>
@@ -201,7 +201,7 @@ function HeroGauge({ health, fieldCount }) {
         </div>
         {model && (
           <div className="hero-chip" data-place="right">
-            <dt>Limite de risque acceptée</dt>
+            <dt>Seuil de décision</dt>
             <dd>{formatPercent(model.decision_threshold)}</dd>
           </div>
         )}

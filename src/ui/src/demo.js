@@ -51,7 +51,7 @@ export function demoSteps(profiles, { simulated = false } = {}) {
       kind: 'predict',
       profile,
       title: `Une demande\u00a0: dossier ${name}`,
-      say: 'Le dossier s’ouvre déjà rempli, part à POST /predict, et la décision du modèle s’affiche.',
+      say: 'Le dossier s’ouvre déjà rempli, part à POST /predict, et le risque estimé s’affiche.',
       action: 'Jouer',
     })
   }
@@ -90,7 +90,7 @@ export function demoSteps(profiles, { simulated = false } = {}) {
     id: 'historique',
     kind: 'history',
     title: 'La séance en un coup d’œil',
-    say: 'Le suivi reprend chaque décision et chaque entraînement, avec la version du modèle en service à ce moment.',
+    say: 'Le suivi reprend chaque demande et chaque entraînement, avec la version du modèle en service à ce moment.',
     action: 'Ouvrir',
   })
   return steps
@@ -173,7 +173,7 @@ export function demoStatus(run, next) {
 
 function predictionResult(entry) {
   const decision = explainDecision(entry.prediction.response)
-  return `${decision.title}\u00a0: ${decision.probability} pour un seuil de ${decision.threshold}.`
+  return `${decision.title}\u00a0: ${decision.probability} pour un seuil de décision de ${decision.threshold}.`
 }
 
 function trainingResult(entry) {

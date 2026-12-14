@@ -1,10 +1,10 @@
-// Écran 3 de la demande de prêt : la décision de POST /predict. Sur un grand panneau sombre, la
-// probabilité monte le long de la jauge jusqu'à sa place, face au seuil. Quand elle s'arrête, la
-// couleur du verdict envahit le panneau depuis ce point et le verdict s'affiche : des confettis
-// pour un accord, une secousse pour un refus. L'écran a la largeur des autres, en deux colonnes :
-// le verdict à gauche, l'avis à droite, pour donner son avis sans faire défiler. Dessous : le
-// modèle et la ligne en base, puis le dossier envoyé. Le verdict vient de l'API, jamais recalculé :
-// explainDecision ne fait que l'écrire.
+// Écran 3 de la demande de prêt : le résultat de POST /predict. Sur un grand panneau sombre, la
+// probabilité monte le long de la jauge jusqu'à sa place, face au seuil de décision. Quand elle
+// s'arrête, la couleur du verdict envahit le panneau depuis ce point et le verdict s'affiche : des
+// confettis pour un risque faible, une secousse pour un risque élevé. L'écran a la largeur des
+// autres, en deux colonnes : le verdict à gauche, l'avis à droite, pour donner son avis sans faire
+// défiler. Dessous : le modèle et la ligne en base, puis le dossier envoyé. Le verdict vient de
+// l'API, jamais recalculé : explainDecision ne fait que l'écrire.
 import { useEffect, useRef, useState } from 'react'
 import { SIMULATED } from '../../api.js'
 import { PROBABILITY_DIGITS, explainDecision } from '../../explain.js'
@@ -92,7 +92,7 @@ export default function Decision({ prediction, fields, onEdit, onNew, feedback, 
       <div className="decision-main">
         <section
           className="verdict rise"
-          aria-label="Décision"
+          aria-label="Résultat"
           data-animated={animate || undefined}
           // La couleur du verdict part de la place de la probabilité sur la jauge.
           style={{ '--i': 1, '--fx': `${6 + 0.88 * scalePosition(probability)}%` }}
@@ -118,13 +118,13 @@ export default function Decision({ prediction, fields, onEdit, onNew, feedback, 
             </div>
           </div>
           <Rule
-            label={`Jauge de 0 à 100\u00a0%\u00a0: risque estimé ${decision.probability}, limite acceptée ${decision.threshold}.`}
+            label={`Jauge de 0 à 100\u00a0%\u00a0: risque estimé ${decision.probability}, seuil de décision ${decision.threshold}.`}
             ticks={TICKS}
-            threshold={{ at: scalePosition(threshold), label: `Limite ${decision.threshold}` }}
+            threshold={{ at: scalePosition(threshold), label: `Seuil de décision ${decision.threshold}` }}
             markerAt={scalePosition(progress * probability)}
             outcome={landed ? decision.approved : null}
-            lowLabel="Accordé sous la limite"
-            highLabel="Refusé à partir de la limite"
+            lowLabel="Risque faible sous le seuil"
+            highLabel="Risque élevé à partir du seuil"
             markerRef={marker}
           />
           <div className="verdict-bottom">
@@ -134,7 +134,7 @@ export default function Decision({ prediction, fields, onEdit, onNew, feedback, 
                 <dd>{decision.probability}</dd>
               </div>
               <div>
-                <dt className="label">Limite acceptée</dt>
+                <dt className="label">Seuil de décision</dt>
                 <dd>{decision.threshold}</dd>
               </div>
               <div>

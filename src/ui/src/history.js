@@ -15,7 +15,7 @@ import { trainingVerdict } from './training.js'
  * @property {'prediction'} kind
  * @property {number} id
  * @property {Date} at   heure de la ligne en base (created_at), sinon heure d'envoi
- * @property {string|null} version  version du modèle qui a décidé
+ * @property {string|null} version  version du modèle qui a répondu
  * @property {import('./components/decision/Decision.jsx').Prediction} prediction
  *
  * @typedef {object} TrainingEntry
@@ -53,7 +53,7 @@ export function trainingEntry(id, { preset, response, before, after, finishedAt 
 }
 
 /**
- * Bandeaux du dessus de la frise : une suite de points décidés ou laissés par la même version.
+ * Bandeaux du dessus de la frise : une suite de points évalués ou laissés par la même version.
  * @param {(PredictionEntry|TrainingEntry)[]} entries
  * @returns {{version: string|null, from: number, to: number}[]}  from et to : positions incluses
  */
@@ -84,7 +84,7 @@ export function pointSummary(entry, feedback) {
     return {
       marker: decision.approved ? 'approved' : 'rejected',
       title: fileTitle(entry.prediction.profile),
-      line: `${decision.approved ? 'accordé' : 'refusé'} · ${decision.probability}`,
+      line: `${decision.approved ? 'risque faible' : 'risque élevé'} · ${decision.probability}`,
       feedback: feedback ? `avis\u00a0: ${FEEDBACK_WORDS[feedback.feedback]}` : null,
     }
   }
@@ -111,7 +111,7 @@ export function pointDetail(entry, time, feedback) {
       approved: decision.approved,
       title: `${fileTitle(profile)} · ${decision.title} · ${time}`,
       text:
-        `Risque estimé ${decision.probability}, pour une limite acceptée de ${decision.threshold}. ` +
+        `Risque estimé ${decision.probability}, pour un seuil de décision de ${decision.threshold}. ` +
         `Modèle ${response.model_name}, version ${response.model_version}.`,
       code: decision.inferenceId,
       codeLabel: null,

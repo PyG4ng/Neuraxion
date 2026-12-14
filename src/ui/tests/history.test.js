@@ -75,12 +75,12 @@ test('points : les textes de l’écran C2', () => {
       pointSummary(entry, index === 1 ? { feedback: 'agree', comment: 'Dossier solide.' } : undefined),
     ),
     [
-      { marker: 'approved', title: 'Prudent', line: 'accordé · 8,83\u00a0%', feedback: null },
-      { marker: 'approved', title: 'Moyen', line: 'accordé · 18,85\u00a0%', feedback: 'avis\u00a0: d’accord' },
-      { marker: 'rejected', title: 'Risqué', line: 'refusé · 70,84\u00a0%', feedback: null },
+      { marker: 'approved', title: 'Prudent', line: 'risque faible · 8,83\u00a0%', feedback: null },
+      { marker: 'approved', title: 'Moyen', line: 'risque faible · 18,85\u00a0%', feedback: 'avis\u00a0: d’accord' },
+      { marker: 'rejected', title: 'Risqué', line: 'risque élevé · 70,84\u00a0%', feedback: null },
       { marker: 'promoted', title: 'Entraînement rapide', line: 'promu · version 4', feedback: null },
       { marker: 'model-rejected', title: 'Entraînement faible', line: 'refusé', feedback: null },
-      { marker: 'approved', title: 'Moyen', line: 'accordé · 18,85\u00a0%', feedback: null },
+      { marker: 'approved', title: 'Moyen', line: 'risque faible · 18,85\u00a0%', feedback: null },
     ],
   )
 })
@@ -96,8 +96,8 @@ test('point d’une prédiction : heure de la ligne en base, sinon heure d’env
 test('détail d’une prédiction : le texte de l’écran C2', () => {
   assert.deepEqual(pointDetail(session[2], '10:17:08'), {
     approved: false,
-    title: 'Risqué · Prêt refusé · 10:17:08',
-    text: 'Risque estimé 70,84\u00a0%, pour une limite acceptée de 31\u00a0%. Modèle credit-default, version 3.',
+    title: 'Risqué · Risque de défaut élevé · 10:17:08',
+    text: 'Risque estimé 70,84\u00a0%, pour un seuil de décision de 31\u00a0%. Modèle credit-default, version 3.',
     code: 'b3e9d0c4-7a21-4f6e-8d53-2c9a1e0f4b77',
     codeLabel: null,
     feedback: 'Avis\u00a0: aucun',

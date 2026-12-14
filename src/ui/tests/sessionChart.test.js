@@ -35,7 +35,7 @@ test('une prédiction est à la hauteur de sa probabilité, face au seuil qui l�
   assert.equal(approved.thresholdY, chartY(0.38))
   assert.equal(approved.approved, true)
   assert.equal(rejected.approved, false)
-  // Un prêt accordé est sous le trait du seuil : plus bas sur le dessin, donc un y plus grand.
+  // Un risque faible est sous le trait du seuil : plus bas sur le dessin, donc un y plus grand.
   assert.ok(approved.pointY > approved.thresholdY)
   assert.ok(rejected.pointY < rejected.thresholdY)
 })

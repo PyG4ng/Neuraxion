@@ -14,7 +14,7 @@ import { Count, SplitText } from '../motion.jsx'
  * @param {Record<string, {feedback: 'agree'|'disagree', comment: string|null}>} props.feedbacks  avis et commentaire,
  *   par identifiant d'inférence
  * @param {() => void} props.onClear
- * @param {(prediction: object) => void} props.onReopen  réaffiche une décision dans la partie Demande de prêt
+ * @param {(prediction: object) => void} props.onReopen  réaffiche un résultat dans la partie Demande de prêt
  * @param {() => void} props.onNew  ouvre la partie Demande de prêt
  * @param {boolean} props.active  la partie Suivi est affichée : ses totaux défilent à l'arrivée
  */
@@ -50,7 +50,7 @@ export default function HistoryTab({ entries, feedbacks, onClear, onReopen, onNe
       </div>
       {chosen === null ? (
         <section className="card history-empty rise" style={{ '--i': 1 }} aria-label="Séance">
-          <p className="history-empty-title">Aucune décision pour l’instant</p>
+          <p className="history-empty-title">Aucune demande pour l’instant</p>
           <p className="muted">Les demandes et les entraînements de la séance apparaîtront ici.</p>
           <button type="button" className="btn btn-primary" onClick={onNew}>
             Faire une demande
@@ -77,12 +77,8 @@ function Totals({ entries, active }) {
   const approved = predictions.filter((entry) => entry.prediction.response.decision === 'approve').length
   const tiles = [
     { label: predictions.length === 1 ? 'demande' : 'demandes', value: predictions.length },
-    { label: approved === 1 ? 'accordée' : 'accordées', value: approved, tone: 'approve' },
-    {
-      label: predictions.length - approved === 1 ? 'refusée' : 'refusées',
-      value: predictions.length - approved,
-      tone: 'reject',
-    },
+    { label: 'risque faible', value: approved, tone: 'approve' },
+    { label: 'risque élevé', value: predictions.length - approved, tone: 'reject' },
     {
       label: entries.length - predictions.length === 1 ? 'entraînement' : 'entraînements',
       value: entries.length - predictions.length,
@@ -113,13 +109,13 @@ function SessionChart({ entries, chosenId, onChoose }) {
       <div className="session-chart-legend">
         <span className="label">Risque estimé de chaque demande</span>
         <span className="legend-item" data-kind="threshold">
-          limite acceptée
+          seuil de décision
         </span>
         <span className="legend-item" data-kind="approved">
-          accordé
+          risque faible
         </span>
         <span className="legend-item" data-kind="rejected">
-          refusé
+          risque élevé
         </span>
         <span className="legend-item" data-kind="training">
           entraînement
@@ -236,7 +232,7 @@ function PointDetail({ entry, feedback, onReopen }) {
       <div className="panel-actions">
         {isPrediction && (
           <button type="button" className="btn btn-sm btn-primary" onClick={() => onReopen(entry.prediction)}>
-            Rouvrir la décision
+            Rouvrir le résultat
           </button>
         )}
         {detail.code && (
