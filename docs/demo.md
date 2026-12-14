@@ -9,7 +9,7 @@ Avant de commencer :
 - les commandes se lancent depuis la racine du dépôt, dans un terminal bash (Linux, macOS, Git Bash sous Windows) ou dans PowerShell. Sous Windows PowerShell, `curl` désigne une autre commande : les variantes PowerShell utilisent `Invoke-RestMethod`, qui affiche les mêmes champs, mis en forme en tableau ou en liste (et `0,38` au lieu de `0.38` sur un poste réglé en français) ;
 - si un port a été changé (README, section « Port déjà pris »), il faut le remplacer dans les adresses.
 
-Les valeurs ci-dessous ont été mesurées le 9 décembre 2026 sur les vraies données, sauf deux, à relever à la prochaine répétition : la réponse de `rapide` (étape 6), et le champ `champion_metric_value` de la réponse de `faible` (étape 7), déduit du champion de l'étape 4. Les identifiants (`run_id`, `inference_id`) et les dates changent à chaque essai.
+Les valeurs ci-dessous ont été mesurées sur les vraies données : le 9 décembre 2026 pour les étapes 1 à 5, le 14 décembre 2026 pour les entraînements des étapes 6 et 7. Les identifiants (`run_id`, `inference_id`) et les dates changent à chaque essai.
 
 ## 1. L'application est prête
 
@@ -113,9 +113,13 @@ $cle = (Select-String -Path .env.production -Pattern '^TRAIN_API_KEY=(.*)$').Mat
 Invoke-RestMethod -Method Post -Uri http://localhost:8000/train -Headers @{ "X-API-Key" = $cle } -ContentType "application/json" -Body '{"preset": "rapide"}' -TimeoutSec 900
 ```
 
-La réponse arrive à la fin de l'entraînement. Elle donne `status` à `rejected`, `metric_value` d'environ 0,6598 (mesure du notebook 07), `promotion_threshold` à 0,6502, `champion_metric_value` à 0,6690058855619985 (la ROC-AUC du champion, vue à l'étape 4) et `model_version` à `null`.
+Réponse, à la fin de l'entraînement, après environ 35 secondes :
 
-Le modèle est refusé : sa ROC-AUC atteint le seuil de promotion, mais reste sous celle du champion. Le modèle servi ne change pas : `/health` donne toujours la version 1. Dans MLflow, le run `train-rapide` apparaît dans l'expérience `credit-train` avec le tag `decision` à `rejected`, et le modèle n'a pas de nouvelle version.
+```json
+{"status":"rejected","run_id":"74325456cda74b5cb84deedd5e64ccea","metric_name":"roc_auc","metric_value":0.6597528828069337,"promotion_threshold":0.6502,"champion_metric_value":0.6690058855619985,"promoted":false,"model_version":null,"decision_threshold":0.48}
+```
+
+Le modèle est refusé : sa ROC-AUC (0,6598) atteint le seuil de promotion, mais reste sous celle du champion (0,6690, le tag `roc_auc_val` vu à l'étape 4). Le modèle servi ne change pas : `/health` donne toujours la version 1. Dans MLflow, le run `train-rapide` apparaît dans l'expérience `credit-train` avec le tag `decision` à `rejected`, et le modèle n'a pas de nouvelle version.
 
 Le même entraînement peut aussi partir de l'« Espace technique » de l'interface : choisir « Rapide » (`rapide`), taper la clé, puis cliquer sur « Lancer l'entraînement ». À la fin, le candidat reste devant la barre, qui dit qu'il ne fait pas mieux que le modèle en service ; la partie « Suivi » garde la trace des prédictions et des entraînements de la séance, jusqu'au rechargement de la page.
 
@@ -133,10 +137,10 @@ Dans PowerShell :
 Invoke-RestMethod -Method Post -Uri http://localhost:8000/train -Headers @{ "X-API-Key" = $cle } -ContentType "application/json" -Body '{"preset": "faible"}' -TimeoutSec 900
 ```
 
-Réponse, après 15 à 20 secondes :
+Réponse, après 15 à 25 secondes :
 
 ```json
-{"status":"rejected","run_id":"85951e7693eb4f66b9a8c0e65d16af8a","metric_name":"roc_auc","metric_value":0.587355753296349,"promotion_threshold":0.6502,"champion_metric_value":0.6690058855619985,"promoted":false,"model_version":null,"decision_threshold":0.18}
+{"status":"rejected","run_id":"f63fc97b0ed146ada9ec303ecc8c0de2","metric_name":"roc_auc","metric_value":0.587355753296349,"promotion_threshold":0.6502,"champion_metric_value":0.6690058855619985,"promoted":false,"model_version":null,"decision_threshold":0.18}
 ```
 
 Le modèle est refusé : sa ROC-AUC (0,587) reste sous le seuil de promotion, avant même la comparaison au champion. Le `decision_threshold` de cette réponse est le seuil qui aurait servi si ce modèle avait été promu ; il n'est pas utilisé. Le modèle servi ne change pas : `/health` donne toujours la version 1, avec son seuil de 0,38. Dans MLflow, le run `train-faible` apparaît dans l'expérience `credit-train` avec le tag `decision` à `rejected`, et le modèle n'a pas de nouvelle version.
