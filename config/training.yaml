@@ -45,7 +45,10 @@ business:
   amount_column: funded_amnt
   paid_column: total_pymnt
 
-# Promotion (§6 du cahier des charges) : le modèle est promu si metric_new >= threshold.
+# Promotion : le modèle est promu si metric_new >= threshold (§6 du cahier des charges),
+# s'il fait strictement mieux que le @champion en place et s'il a exactement les variables
+# du contrat de données. Sans champion, ou face au modèle factice, il n'y a pas de ROC-AUC
+# à battre.
 promotion:
   # Seule valeur acceptée par load_config() : la promotion se juge sur la ROC-AUC.
   metric: roc_auc
@@ -91,7 +94,8 @@ presets:
     sample_size: null
   # 50 000 prêts tirés avec la graine, moins de 30 secondes visé, pour la démonstration.
   # Prend le choix de M4, qui atteint encore le seuil de promotion sur ces 50 000 prêts
-  # (0,6598, notebook 07). POST /train promeut donc rapide.
+  # (0,6598, notebook 07). Sans champion, ou face au modèle factice, POST /train promeut
+  # rapide ; face au champion default (0,6690), il le refuse.
   rapide:
     model: hist_gradient_boosting
     variables: V1
