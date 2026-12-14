@@ -2,9 +2,9 @@
 // probabilité monte le long de la jauge jusqu'à sa place, face au seuil de décision. Quand elle
 // s'arrête, la couleur du verdict envahit le panneau depuis ce point et le verdict s'affiche : des
 // confettis pour un risque faible, une secousse pour un risque élevé. L'écran a la largeur des
-// autres, en deux colonnes : le verdict à gauche, l'avis à droite, pour donner son avis sans faire
-// défiler. Dessous : le modèle et la ligne en base, puis le dossier envoyé. Le verdict vient de
-// l'API, jamais recalculé : explainDecision ne fait que l'écrire.
+// autres, en deux colonnes : le verdict à gauche ; à droite, l'avis, puis le modèle qui a répondu
+// (version) et la ligne en base, visibles sans faire défiler. Dessous : le dossier envoyé. Le
+// verdict vient de l'API, jamais recalculé : explainDecision ne fait que l'écrire.
 import { useEffect, useRef, useState } from 'react'
 import { SIMULATED } from '../../api.js'
 import { PROBABILITY_DIGITS, explainDecision } from '../../explain.js'
@@ -148,13 +148,15 @@ export default function Decision({ prediction, fields, onEdit, onNew, feedback, 
             </button>
           </div>
         </section>
-        <FeedbackPanel
-          inferenceId={decision.inferenceId}
-          saved={feedback}
-          onSaved={(value) => onFeedback(decision.inferenceId, value)}
-        />
+        <div className="decision-side">
+          <FeedbackPanel
+            inferenceId={decision.inferenceId}
+            saved={feedback}
+            onSaved={(value) => onFeedback(decision.inferenceId, value)}
+          />
+          <ModelPanel response={response} thresholdText={decision.threshold} />
+        </div>
       </div>
-      <ModelPanel response={response} thresholdText={decision.threshold} />
       <FilePanel fields={fields} payload={payload} profile={profile} />
     </div>
   )

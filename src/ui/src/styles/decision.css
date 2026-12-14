@@ -290,8 +290,8 @@
 }
 
 
-/* L'écran a la largeur des autres, en deux colonnes : le verdict à gauche (60 %), l'avis à
-   droite. Dans sa colonne, le verdict empile le chiffre et le titre. */
+/* L'écran a la largeur des autres, en deux colonnes : le verdict à gauche (60 %) ; à droite,
+   l'avis puis le modèle qui a répondu. Dans sa colonne, le verdict empile le chiffre et le titre. */
 .decision-main {
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
@@ -301,6 +301,12 @@
 
 .decision-main .verdict {
   container-type: inline-size;
+}
+
+.decision-side {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
 }
 
 .decision-main .verdict-top {
