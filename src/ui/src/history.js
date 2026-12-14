@@ -141,6 +141,11 @@ export function pointDetail(entry, feedback) {
     facts: [
       { label: 'Métrique', value: `${verdict.metricLabel}\u00a0: ${verdict.metric}`, note: null },
       { label: 'Seuil de promotion', value: verdict.promotionThreshold, note: null },
+      // Le modèle en service au moment de la décision : il faut faire strictement mieux que lui. Pas
+      // de ligne pour le premier entraînement, sans modèle à battre.
+      ...(verdict.championMetric === null
+        ? []
+        : [{ label: 'Modèle en service à battre', value: verdict.championMetric, note: null }]),
       // Chaque modèle promu arrive avec son seuil de décision, choisi à l'entraînement : c'est lui
       // que la ligne du seuil suit sur le graphique quand la version répond aux demandes.
       ...(verdict.decisionThreshold === null

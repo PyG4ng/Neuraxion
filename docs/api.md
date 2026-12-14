@@ -9,7 +9,7 @@ Chaque exemple JSON précédé d'un commentaire `exemple` est vérifié par `tes
 | Route | Rôle | Tâche qui l'implémente | Réponse actuelle |
 |---|---|---|---|
 | `POST /predict` | prédire le risque de défaut d'une demande | A2 | 200 |
-| `POST /train` | entraîner, puis promouvoir si le seuil est atteint et les variables sont celles du contrat | A3 | 200 (modèle promu ou refusé) |
+| `POST /train` | entraîner, puis promouvoir si le modèle atteint le seuil, bat le `@champion` en place et a les variables du contrat | A3 | 200 (modèle promu ou refusé) |
 | `GET /health` | état de l'API, de la base et du modèle | A1 | 200 |
 | `GET /schema` | contrat de données pour le formulaire | A1 | 200 |
 | `POST /feedback` | accord ou désaccord avec une décision, commentaire facultatif (facultatif) | F1 | 200 |
@@ -221,13 +221,13 @@ Corps seul :
 
 | Préréglage | Usage | Résultat attendu sur 2014 |
 |---|---|---|
-| `default` | toute la période d'entraînement, configuration choisie par M4 (notebook 07, voir `config/training.yaml`) | promu : environ 0,669 de ROC-AUC sur les vrais prêts avec le contrat v1 |
-| `rapide` | 50 000 prêts tirés avec la graine | promu : environ 0,66, au-dessus du seuil |
+| `default` | toute la période d'entraînement, configuration choisie par M4 (notebook 07, voir `config/training.yaml`) | refusé : environ 0,669 de ROC-AUC sur les vrais prêts avec le contrat v1, autant que le champion entraîné au démarrage avec ce même préréglage ; promu seulement s'il n'y a pas encore de champion |
+| `rapide` | 50 000 prêts tirés avec la graine | refusé : environ 0,660, au-dessus du seuil mais sous le champion `default` (M4, notebook 07) |
 | `faible` | régression logistique sur deux variables, pour montrer un refus | refusé : 0,587, sous le seuil (M2, `docs/protocole_validation.md`) ; il n'utilise en outre que deux des quinze variables du contrat |
 
-Le seuil de promotion vaut 0,6502 (`promotion.threshold` de `config/training.yaml`). Un refus n'est pas une erreur : la réponse est 200, avec `status` à `rejected`. R2 exige une ROC-AUC au moins égale au seuil et les mêmes variables que le contrat ; elle ne compare pas le score à celui du champion en place : `rapide` lancé après `default` remplace donc le champion par un modèle un peu moins bon. Pour montrer une promotion puis un refus, enchaîner `default` puis `faible`.
+Le seuil de promotion vaut 0,6502 (`promotion.threshold` de `config/training.yaml`). Un refus n'est pas une erreur : la réponse est 200, avec `status` à `rejected`. R2 exige une ROC-AUC au moins égale au seuil, strictement supérieure à celle du `@champion` en place, et les mêmes variables que le contrat. Le premier entraînement, celui du démarrage, n'a pas de champion à battre : seul le seuil décide. Ensuite, le pipeline étant déterministe, `default` relancé retrouve exactement la ROC-AUC du champion et `rapide` reste en dessous : les trois préréglages sont refusés, chacun pour sa raison. Pour montrer les deux refus, enchaîner `rapide` (refusé face au champion) puis `faible` (refusé sous le seuil) ; la promotion se voit dans MLflow, sur le run `train-default` du démarrage.
 
-Réponse 200, modèle promu (métrique de `default` avec le contrat v1 ; `run_id`, version et seuil de décision fictifs) :
+Réponse 200, modèle promu : c'est le premier, il n'y avait pas de champion à battre (`champion_metric_value` à `null`) et seul le seuil a décidé. Métrique et seuil de décision de `default` avec le contrat v1 ; `run_id` fictif. Un modèle qui bat le champion reçoit la même réponse, avec la ROC-AUC du champion battu dans `champion_metric_value`.
 
 <!-- exemple: TrainResponse -->
 ```json
@@ -237,13 +237,31 @@ Réponse 200, modèle promu (métrique de `default` avec le contrat v1 ; `run_id
   "metric_name": "roc_auc",
   "metric_value": 0.669,
   "promotion_threshold": 0.6502,
+  "champion_metric_value": null,
   "promoted": true,
-  "model_version": "4",
-  "decision_threshold": 0.62
+  "model_version": "1",
+  "decision_threshold": 0.38
 }
 ```
 
-Réponse 200, modèle refusé : l'alias `@champion` ne bouge pas. Le run est enregistré dans MLflow avec le tag `decision` à `rejected`, et le refus est journalisé ; si l'écriture de ce tag échoue par une `MlflowException`, l'échec est journalisé et la réponse ne change pas (toute autre exception donne une 500). Métrique de `faible` d'après M2 ; `run_id` et seuil de décision fictifs.
+Réponse 200, modèle refusé : l'alias `@champion` ne bouge pas. Le run est enregistré dans MLflow avec le tag `decision` à `rejected`, et le refus est journalisé avec sa cause ; si l'écriture de ce tag échoue par une `MlflowException`, l'échec est journalisé et la réponse ne change pas (toute autre exception donne une 500). Premier cas, refusé face au champion : `rapide` atteint le seuil, mais pas la ROC-AUC du champion `default`. Métriques des deux préréglages d'après M4 ; `run_id` et seuil de décision fictifs.
+
+<!-- exemple: TrainResponse -->
+```json
+{
+  "status": "rejected",
+  "run_id": "5e4d3c2b1a0f49e8d7c6b5a4f3e2d1c0",
+  "metric_name": "roc_auc",
+  "metric_value": 0.6598,
+  "promotion_threshold": 0.6502,
+  "champion_metric_value": 0.669,
+  "promoted": false,
+  "model_version": null,
+  "decision_threshold": 0.4
+}
+```
+
+Second cas, refusé sous le seuil. Métrique de `faible` d'après M2 ; `run_id` et seuil de décision fictifs.
 
 <!-- exemple: TrainResponse -->
 ```json
@@ -253,13 +271,14 @@ Réponse 200, modèle refusé : l'alias `@champion` ne bouge pas. Le run est enr
   "metric_name": "roc_auc",
   "metric_value": 0.587,
   "promotion_threshold": 0.6502,
+  "champion_metric_value": 0.669,
   "promoted": false,
   "model_version": null,
   "decision_threshold": 0.5
 }
 ```
 
-La décision de promotion est prise par R2 (lot P3) : pour la ROC-AUC, la promotion exige `metric_value >= promotion_threshold` (`should_promote()`) et les mêmes variables que le contrat de données. Un modèle dont les variables diffèrent est refusé même au-dessus du seuil, puisque l'API ne pourrait pas le servir. La réponse ne refait pas ce calcul, mais son modèle Pydantic vérifie sa cohérence interne :
+La décision de promotion est prise par R2 (lot P3) : pour la ROC-AUC, la promotion exige `metric_value >= promotion_threshold`, puis, s'il y a un champion, `metric_value > champion_metric_value` (`should_promote()`) : un modèle égal au champion ne prend pas sa place. Elle exige enfin les mêmes variables que le contrat de données : un modèle dont les variables diffèrent est refusé même s'il passe les deux comparaisons, puisque l'API ne pourrait pas le servir. `champion_metric_value` est lu dans le tag `roc_auc_val` de la version du champion, juste avant la décision. Il vaut `null` s'il n'y a pas de champion, ou si le champion est le modèle factice de `scripts/register_dummy_model.py` (tag de version `factice=oui`), qui n'a pas ce tag : seul le seuil décide alors, et les logs le signalent. Un vrai champion sans `roc_auc_val` lisible (tag absent ou vide, écrit avec une virgule, `nan`, hors de 0 à 1) arrête l'entraînement avant le run : `champion_metric()` lève `UnreadableChampionMetricError` (une `ValueError`), la route répond 500, aucune version n'est créée et `@champion` ne bouge pas. Les logs donnent la cause, avec la version et la valeur lue. On corrige le tag dans MLflow (un nombre entre 0 et 1, écrit avec un point), puis on relance. La réponse ne refait pas ce calcul, mais son modèle Pydantic vérifie sa cohérence interne :
 
 - `status` vaut `promoted` si et seulement si `promoted` est vrai ;
 - `model_version` est renseigné si et seulement si le modèle est promu, et c'est alors un entier écrit en texte.
@@ -291,7 +310,7 @@ Un seul entraînement à la fois : la route prend un verrou sans attendre, et un
 
 Le verrou est libéré à la fin de l'entraînement, qu'il réussisse ou échoue, même si le client s'est déconnecté entre-temps. Il vaut pour un processus : l'API doit tourner avec un seul processus uvicorn et une seule instance : `--workers 1` explicitement, car uvicorn lit aussi la variable `WEB_CONCURRENCY` quand l'option manque, point à reprendre dans la commande de démarrage du backend (tâche I1). La route est synchrone : FastAPI l'exécute dans un fil, si bien que `/health`, `/schema` et `/predict` continuent de répondre pendant l'entraînement.
 
-En dehors des cas 501 décrits sous « Raccord avec R2 » (fichier du module absent, fonction non appelable, `NotImplementedError` à l'appel), une exception levée par `train_and_promote` ou à l'import de son module pendant la requête, `sys.exit()`, toute autre `BaseException` et une erreur HTTP (`ApiError`, `HTTPException`) compris, donne une 500 `INTERNAL_ERROR` : R2 ne choisit ni le statut ni le message renvoyés au client. Elle est journalisée avec son type et ses cadres dans `src/`, sans son message. Un module introuvable pendant l'import de `src.registry.promotion` par la route est nommé dans les logs ; s'il remonte de l'appel, les logs donnent son type et ses cadres. Un résultat qui ne respecte pas `TrainResponse`, ou dont la métrique ou un seuil vaut `NaN` ou l'infini, donne aussi une 500. Les logs nomment les champs fautifs, sans leurs valeurs, quand l'erreur porte sur un champ ; une incohérence entre champs (`status` et `promoted`, par exemple) est notée `(ensemble)`, et un résultat asynchrone a son propre message.
+En dehors des cas 501 décrits sous « Raccord avec R2 » (fichier du module absent, fonction non appelable, `NotImplementedError` à l'appel), une exception levée par `train_and_promote` ou à l'import de son module pendant la requête, `sys.exit()`, toute autre `BaseException` et une erreur HTTP (`ApiError`, `HTTPException`) compris, donne une 500 `INTERNAL_ERROR` : R2 ne choisit ni le statut ni le message renvoyés au client. Elle est journalisée avec son type et ses cadres dans `src/`, sans son message. Un module introuvable pendant l'import de `src.registry.promotion` par la route est nommé dans les logs ; s'il remonte de l'appel, les logs donnent son type et ses cadres. Un résultat qui ne respecte pas `TrainResponse`, ou dont une métrique ou un seuil vaut `NaN` ou l'infini (`champion_metric_value` peut seulement valoir `null`), donne aussi une 500. Les logs nomment les champs fautifs, sans leurs valeurs, quand l'erreur porte sur un champ ; une incohérence entre champs (`status` et `promoted`, par exemple) est notée `(ensemble)`, et un résultat asynchrone a son propre message.
 
 ### Rechargement du modèle servi
 
@@ -304,15 +323,15 @@ R2 est livrée (#14) : `train_and_promote(preset)` est dans `src/registry/promot
 Ce que la route attend de R2 :
 
 - `train_and_promote(preset)` est synchrone et reçoit `default`, `rapide` ou `faible` en argument positionnel ;
-- elle renvoie une `TrainResponse`, un dictionnaire ou un objet qui ont au moins les huit champs de la réponse ci-dessus ; un champ en plus est ignoré, et les valeurs sont validées selon les règles souples de Pydantic (un entier pour un nombre décimal, par exemple) ;
+- elle renvoie une `TrainResponse`, un dictionnaire ou un objet qui ont au moins les neuf champs de la réponse ci-dessus ; un champ en plus est ignoré, et les valeurs sont validées selon les règles souples de Pydantic (un entier pour un nombre décimal, par exemple) ;
 - elle lève une exception si l'entraînement échoue (préréglage absent de `config/training.yaml`, données manquantes) ;
-- en cas de promotion seulement, elle enregistre une nouvelle version, y pose le tag `decision_threshold` et déplace elle-même `@champion` ; la route ne touche pas au Model Registry.
+- en cas de promotion seulement, elle enregistre une nouvelle version, y pose les tags `decision_threshold` et `roc_auc_val` et déplace elle-même `@champion` ; la route ne touche pas au Model Registry.
 
 Ce qui est vérifié, et ce qui reste à faire :
 
 1. La valeur renvoyée par `train_and_promote` passe `TrainResponse` pour les trois préréglages : `tests/registry/test_train_and_promote.py::test_le_resultat_est_la_reponse_de_post_train`, sur des prêts synthétiques et un MLflow local.
 2. Après une promotion, si le rechargement réussit, `/predict` sert la nouvelle version : c'est testé avec un faux `@champion` et le vrai `app.state.reload_model` de A2 (`tests/api/test_train.py::test_a_promotion_makes_predict_serve_the_new_version`, et sur PostgreSQL `tests/db/test_api_postgres.py::test_the_recorded_version_follows_a_promotion`).
-3. Reste à faire : un appel complet de `POST /train` sur la vraie table d'entraînement, avec le MLflow de Compose, qui vérifie que `default` est promu, que `/predict` et `/health` donnent la nouvelle version, puis que `faible` est refusé sans déplacer `@champion`. L'issue #21 demande explicitement le contrôle de la nouvelle version par `/predict`. Le scénario prévu utilisera le Compose complet (I1, PR #64), à la répétition de la démonstration (S6, #40).
+3. Reste à faire : un appel complet de `POST /train` sur la vraie table d'entraînement, avec le MLflow de Compose, qui vérifie qu'un modèle qui bat le champion est promu (sur un registre dont le champion est le modèle factice, sans tag `roc_auc_val`, `default` suffit), que `/predict` et `/health` donnent la nouvelle version, puis que `rapide` et `faible` sont refusés sans déplacer `@champion`. Les deux refus ont été vérifiés le 14 décembre 2026 sur le Compose complet, face au champion entraîné au démarrage (`docs/demo.md`, étapes 6 et 7) : il reste la promotion. L'issue #21 demande explicitement le contrôle de la nouvelle version par `/predict`. Le scénario prévu utilisera le Compose complet (I1, PR #64), à la répétition de la démonstration (S6, #40).
 
 Les tests (`tests/api/test_train.py`) remplacent `train_and_promote` par une fausse fonction (`app.dependency_overrides[train.get_train_and_promote]`) ou par un faux module `src.registry.promotion`.
 

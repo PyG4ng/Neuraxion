@@ -29,7 +29,7 @@ L'interface s'ouvre ensuite sur <http://localhost:8080>. Le premier démarrage p
 Les flux numérotés du schéma :
 
 - ⓪ initialisation : `git clone`, puis `docker compose up --build`. Le backend charge les données, crée le schéma et entraîne un modèle si aucun `@champion` n'existe ;
-- ① à ④ entraînement : `POST /train`, protégé par une clé, lance le pipeline. Le run est enregistré dans MLflow ; si sa ROC-AUC atteint le seuil de promotion (0,6502), le modèle devient une nouvelle version sous `@champion`, sinon le refus est tracé et le modèle servi ne change pas ;
+- ① à ④ entraînement : `POST /train`, protégé par une clé, lance le pipeline. Le run est enregistré dans MLflow ; si sa ROC-AUC atteint le seuil de promotion (0,6502) et dépasse celle du `@champion` en place, le modèle devient une nouvelle version sous `@champion`, sinon le refus est tracé et le modèle servi ne change pas ;
 - ⑤ et ⑥ inférence : le formulaire appelle `POST /predict`, le modèle `@champion` répond, et l'API enregistre l'entrée, le résultat et la version du modèle dans PostgreSQL ;
 - ⑦ feedback : `POST /feedback` complète une inférence enregistrée. Dans l'interface, il part de l'encadré « Votre avis », sous la décision, avec un commentaire facultatif.
 
@@ -158,8 +158,9 @@ Le scénario complet, avec les commandes et les réponses attendues, est dans [d
 2. Une prédiction depuis l'interface, avec l'exemple « Moyen » : risque de défaut faible.
 3. La ligne de cette prédiction dans la table `inferences` de PostgreSQL.
 4. La version 1 du modèle sous l'alias `@champion` dans MLflow, avec son run.
-5. `POST /train` avec le préréglage `default` : le modèle est promu en version 2, et l'API le sert aussitôt, sans redémarrer (35 à 45 s mesurées).
-6. `POST /train` avec le préréglage `faible` : le modèle est refusé et `@champion` reste sur la version 2 (15 à 20 s mesurées).
+5. L'entraînement accepté, celui du démarrage : sa ROC-AUC (0,669) atteint le seuil, et il n'y avait pas encore de champion.
+6. `POST /train` avec le préréglage `rapide` : au-dessus du seuil, mais moins bon que le champion, le modèle est refusé.
+7. `POST /train` avec le préréglage `faible` : sous le seuil, le modèle est refusé ; `@champion` reste sur la version 1 (15 à 20 s mesurées).
 
 ## Remise à zéro
 

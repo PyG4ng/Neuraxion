@@ -81,7 +81,7 @@
 <rect x="540" y="600" width="320" height="110" rx="6" class="ino"/>
 <text x="560" y="632" class="t">② Pipeline · scikit-learn</text>
 <text x="560" y="660" class="b">nettoyage → entraînement → validation</text>
-<text x="560" y="684" class="b">ROC-AUC comparée au seuil de promotion</text>
+<text x="560" y="684" class="b">ROC-AUC ≥ seuil et &gt; @champion</text>
 
 <!-- Colonne C : MLflow -->
 <rect x="1040" y="410" width="340" height="320" rx="10" class="ctr"/>
@@ -139,7 +139,7 @@
 <path class="ao" d="M860,655 H1058"/>
 <text x="980" y="647" text-anchor="middle" class="lo">③ log du run</text>
 <path class="ao" d="M1210,600 V562"/>
-<text x="1222" y="586" class="lo">④ si seuil atteint</text>
+<text x="1222" y="586" class="lo">④ si promu</text>
 
 <!-- Flux gris : initialisation et métadonnées -->
 <path class="ag" d="M220,710 V788"/>
@@ -196,8 +196,8 @@
 <text x="530" y="1466" class="b" style="font-size:14px">① POST /train avec la clé API.</text>
 <text x="530" y="1488" class="b" style="font-size:14px">② Le pipeline lit les données d’entraînement.</text>
 <text x="530" y="1510" class="b" style="font-size:14px">③ Run, métriques et modèle loggés dans MLflow.</text>
-<text x="530" y="1532" class="b" style="font-size:14px">④ Seuil atteint : nouvelle version + @champion.</text>
-<text x="550" y="1554" class="b" style="font-size:14px">Sinon : @champion inchangé, refus tracé dans MLflow.</text>
+<text x="530" y="1532" class="b" style="font-size:14px">④ Seuil atteint et @champion battu : nouvelle version</text>
+<text x="550" y="1554" class="b" style="font-size:14px">sous @champion. Sinon : refus tracé dans MLflow.</text>
 
 <rect x="980" y="1410" width="440" height="160" rx="8" fill="#ffffff" stroke="#d5dae2"/>
 <text x="1000" y="1440" font-size="15" font-weight="700" fill="#2f5fb3">Inférence (bleu)</text>

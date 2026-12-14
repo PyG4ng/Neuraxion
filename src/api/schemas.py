@@ -162,6 +162,12 @@ class TrainResponse(_Contract):
     metric_name: str = Field(description="Métrique de promotion, roc_auc dans le protocole.")
     metric_value: float = Field(description="Valeur obtenue sur la validation.")
     promotion_threshold: float = Field(description="Seuil de promotion lu dans config/training.yaml.")
+    champion_metric_value: float | None = Field(
+        description=(
+            "Métrique du @champion en place au moment de la décision, à battre strictement ; null s'il "
+            "n'y en avait pas, ou si c'était le modèle factice, qui n'a pas de tag roc_auc_val."
+        )
+    )
     promoted: bool = Field(description="Vrai si le modèle est devenu @champion.")
     model_version: str | None = Field(
         pattern=MODEL_VERSION_PATTERN, description="Nouvelle version si promue, sinon null."
@@ -177,6 +183,7 @@ class TrainResponse(_Contract):
                     "metric_name": "roc_auc",
                     "metric_value": 0.71,
                     "promotion_threshold": 0.65,
+                    "champion_metric_value": 0.69,
                     "promoted": True,
                     "model_version": "4",
                     "decision_threshold": 0.29,
@@ -187,6 +194,7 @@ class TrainResponse(_Contract):
                     "metric_name": "roc_auc",
                     "metric_value": 0.58,
                     "promotion_threshold": 0.65,
+                    "champion_metric_value": 0.69,
                     "promoted": False,
                     "model_version": None,
                     "decision_threshold": 0.5,

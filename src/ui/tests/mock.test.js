@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { checkPrediction, checkTraining } from '../src/http.js'
 import { SIMULATED_MODEL, simulatedPrediction } from '../src/mock/predict.js'
-import { PROMOTION_THRESHOLD, simulatedTraining } from '../src/mock/train.js'
+import { PROMOTION_THRESHOLD, SIMULATED_MODEL_METRIC, simulatedTraining } from '../src/mock/train.js'
+import { PRESETS, trainingVerdict } from '../src/training.js'
 
 const mockSchema = JSON.parse(readFileSync(new URL('../src/mock/schema.json', import.meta.url), 'utf8'))
 const apiDoc = readFileSync(new URL('../../../docs/api.md', import.meta.url), 'utf8')
@@ -77,24 +78,52 @@ test('les probabilités simulées des trois exemples sont celles du kit de desig
   assert.equal(probability('risque'), 0.7084)
 })
 
-test('entraînement simulé : default et rapide sont promus en version suivante, faible est refusé', () => {
+test('entraînement simulé : face au modèle simulé en service, chaque préréglage a le résultat de sa carte', () => {
   const served = { ...SIMULATED_MODEL }
-  const rapide = simulatedTraining('rapide', served)
-  assert.deepEqual(checkTraining(rapide.response), rapide.response)
-  assert.equal(rapide.response.status, 'promoted')
-  assert.equal(rapide.response.model_version, '4')
-  assert.ok(rapide.response.metric_value >= PROMOTION_THRESHOLD)
-  assert.deepEqual(rapide.served, { name: 'credit-default', version: '4', decision_threshold: 0.62 })
-
-  const faible = simulatedTraining('faible', rapide.served)
-  assert.deepEqual(checkTraining(faible.response), faible.response)
-  assert.equal(faible.response.status, 'rejected')
-  assert.equal(faible.response.model_version, null)
-  assert.ok(faible.response.metric_value < PROMOTION_THRESHOLD)
-  assert.equal(faible.served, rapide.served, 'le modèle en service ne change pas')
-
-  assert.equal(simulatedTraining('default', null).response.model_version, '1')
+  // Le modèle simulé en service a la ROC-AUC de default, comme celui entraîné au démarrage.
+  assert.equal(SIMULATED_MODEL_METRIC, 0.669)
+  // Cause de refus que donne le verdict, pour la raison écrite sur chaque carte.
+  const causes = {
+    'même score que le modèle en service': 'champion',
+    'moins bon que le modèle en service': 'champion',
+    'sous le seuil de promotion': 'threshold',
+  }
+  for (const preset of PRESETS) {
+    const { response, served: next, servedMetric } = simulatedTraining(preset.id, served, SIMULATED_MODEL_METRIC)
+    assert.deepEqual(checkTraining(response), response)
+    assert.equal(response.status, preset.expected === 'refusé' ? 'rejected' : 'promoted', preset.id)
+    assert.equal(response.champion_metric_value, SIMULATED_MODEL_METRIC)
+    assert.equal(trainingVerdict(response, served, served).refusal, causes[preset.why], preset.id)
+    assert.equal(next, served, 'le modèle en service ne change pas')
+    assert.equal(servedMetric, SIMULATED_MODEL_METRIC)
+  }
   assert.equal(PROMOTION_THRESHOLD, 0.6502)
+})
+
+test('entraînement simulé : sans modèle à battre, seul le seuil décide ; ensuite il faut faire mieux que le promu', () => {
+  // Aucun modèle en service : rapide est promu en version 1.
+  const first = simulatedTraining('rapide', null)
+  assert.deepEqual(checkTraining(first.response), first.response)
+  assert.equal(first.response.status, 'promoted')
+  assert.equal(first.response.champion_metric_value, null)
+  assert.deepEqual(first.served, { name: 'credit-default', version: '1', decision_threshold: 0.62 })
+  assert.equal(first.servedMetric, 0.66)
+  // default fait mieux : version 2.
+  const second = simulatedTraining('default', first.served, first.servedMetric)
+  assert.equal(second.response.status, 'promoted')
+  assert.equal(second.response.champion_metric_value, 0.66)
+  assert.equal(second.response.model_version, '2')
+  // rapide ne bat plus default, et faible reste sous le seuil.
+  for (const preset of ['rapide', 'faible']) {
+    const next = simulatedTraining(preset, second.served, second.servedMetric)
+    assert.equal(next.response.status, 'rejected', preset)
+    assert.equal(next.served, second.served)
+  }
+  // Un modèle en service dont la ROC-AUC est inconnue : seul le seuil décide, comme dans l'API.
+  const unknown = simulatedTraining('rapide', { ...SIMULATED_MODEL }, null)
+  assert.equal(unknown.response.status, 'promoted')
+  assert.equal(unknown.response.model_version, '4')
+  assert.equal(unknown.response.champion_metric_value, null)
 })
 
 test('après une promotion simulée, les prédictions donnent la nouvelle version et son seuil', () => {

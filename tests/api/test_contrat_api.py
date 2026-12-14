@@ -79,19 +79,31 @@ def test_doc_examples_are_valid(model_name, example):
 
 
 def test_doc_train_examples_follow_the_configured_promotion_threshold():
-    """Les réponses de POST /train de la notice suivent promotion.threshold de config/training.yaml."""
+    """Les réponses de POST /train de la notice suivent promotion.threshold de config/training.yaml,
+    puis la comparaison au @champion en place."""
     config = yaml.safe_load((DOC_PATH.parents[1] / "config" / "training.yaml").read_text(encoding="utf-8"))
     promotion = config["promotion"]
     threshold = promotion["threshold"]
+
+    def better(value, reference):
+        return value > reference if promotion["greater_is_better"] else value < reference
+
+    def reaches(value):
+        return value >= threshold if promotion["greater_is_better"] else value <= threshold
+
     examples = [example for name, example in _doc_examples() if name == "TrainResponse"]
-    # La notice montre une promotion et un refus.
+    # La notice montre une promotion, un refus face au champion et un refus sous le seuil.
     assert {example["status"] for example in examples} >= {"promoted", "rejected"}
+    rejected = [example for example in examples if not example["promoted"]]
+    assert any(reaches(e["metric_value"]) and not better(e["metric_value"], e["champion_metric_value"]) for e in rejected)
+    assert any(not reaches(e["metric_value"]) for e in rejected)
     for example in examples:
         assert example["promotion_threshold"] == threshold
         if example["promoted"]:
-            # Condition nécessaire seulement : R2 vérifie aussi les variables du contrat.
-            value = example["metric_value"]
-            assert value >= threshold if promotion["greater_is_better"] else value <= threshold
+            # Conditions nécessaires seulement : R2 vérifie aussi les variables du contrat.
+            value, champion = example["metric_value"], example["champion_metric_value"]
+            assert reaches(value)
+            assert champion is None or better(value, champion)
 
 
 def test_models_refuse_unknown_fields():

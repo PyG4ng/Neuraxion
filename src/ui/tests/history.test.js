@@ -29,6 +29,7 @@ const PROMOTED = {
   metric_name: 'roc_auc',
   metric_value: 0.669,
   promotion_threshold: 0.6502,
+  champion_metric_value: 0.6598,
   promoted: true,
   model_version: '4',
   decision_threshold: 0.62,
@@ -137,7 +138,7 @@ test('fiche d’une prédiction : un identifiant qui n’est pas un UUID n’est
   assert.equal(pointDetail(predictionEntry(8, prediction(null, 0.2))).title, 'Nouveau dossier')
 })
 
-test('fiche d’un entraînement promu : préréglage, verdict, ROC-AUC, seuils, modèle et run', () => {
+test('fiche d’un entraînement promu : préréglage, verdict, ROC-AUC, seuils, modèle à battre et run', () => {
   assert.deepEqual(pointDetail(session[3]), {
     good: true,
     title: 'Préréglage rapide',
@@ -145,6 +146,7 @@ test('fiche d’un entraînement promu : préréglage, verdict, ROC-AUC, seuils,
     facts: [
       { label: 'Métrique', value: 'ROC-AUC sur les prêts de 2014\u00a0: 0,6690', note: null },
       { label: 'Seuil de promotion', value: '0,6502', note: null },
+      { label: 'Modèle en service à battre', value: '0,6598', note: null },
       // Le seuil de décision de la version 4 : la ligne du seuil passe de 31 % à 62 % sur le graphique.
       { label: 'Seuil de décision', value: '62\u00a0%', note: null },
       { label: 'Modèle', value: 'credit-default, version 4, remplace la version 3.', note: null },
@@ -161,8 +163,17 @@ test('fiche d’un entraînement refusé : le modèle en service ne change pas, 
   assert.deepEqual(detail.facts, [
     { label: 'Métrique', value: 'ROC-AUC sur les prêts de 2014\u00a0: 0,5870', note: null },
     { label: 'Seuil de promotion', value: '0,6502', note: null },
+    { label: 'Modèle en service à battre', value: '0,6598', note: null },
     { label: 'Modèle', value: 'Le modèle en service reste credit-default, version 4.', note: null },
   ])
+})
+
+test('fiche du premier entraînement : sans modèle à battre, pas de ligne pour lui', () => {
+  const first = { ...PROMOTED, champion_metric_value: null }
+  const entry = trainingEntry(10, { preset: 'default', response: first, before: null, after: V4, finishedAt: at })
+  const detail = pointDetail(entry)
+  assert.equal(fact(detail, 'Modèle en service à battre'), undefined)
+  assert.equal(fact(detail, 'Modèle').value, 'credit-default, version 4 est maintenant en service.')
 })
 
 test('fiche d’un entraînement : métrique inconnue sous son nom d’API, run illisible non proposé', () => {

@@ -13,8 +13,9 @@ export const PSQL_COMMAND =
   'docker compose exec -T postgres psql -U neuraxion -d neuraxion -c ' +
   '"SELECT id, created_at, prediction, decision, model_version FROM inferences ORDER BY created_at DESC LIMIT 3;"'
 
-// Préréglages de docs/demo.md : un entraînement à comparer au seuil, puis celui fait pour un refus.
-const DEMO_PRESETS = ['default', 'faible']
+// Préréglages de docs/demo.md : un refus face au modèle en service, puis un refus sous le seuil.
+// L'entraînement accepté est celui du démarrage, montré dans MLflow.
+const DEMO_PRESETS = ['rapide', 'faible']
 
 /**
  * @typedef {object} DemoStep
@@ -68,7 +69,7 @@ export function demoSteps(profiles, { simulated = false } = {}) {
         id: 'mlflow',
         kind: 'mlflow',
         title: 'La version du modèle dans MLflow',
-        say: 'Dans le Model Registry, la version en service porte l’alias @champion.',
+        say: 'Dans le Model Registry, la version en service porte l’alias @champion. Son run, l’entraînement du démarrage, a été promu\u00a0: c’est l’entraînement accepté.',
         action: 'Ouvrir MLflow',
       },
     )
@@ -81,8 +82,8 @@ export function demoSteps(profiles, { simulated = false } = {}) {
       title: `Un entraînement\u00a0: «\u00a0${presetLabel(preset)}\u00a0»`,
       say:
         preset === 'faible'
-          ? 'Deux variables seulement\u00a0: ce candidat est fait pour rester devant la barre. Le modèle en service ne doit pas changer.'
-          : 'Le candidat passe la barre si sa ROC-AUC atteint le seuil de promotion. Il prend alors la place du modèle en service.',
+          ? 'Deux variables seulement\u00a0: ce candidat reste sous le seuil de promotion. Le modèle en service ne doit pas changer.'
+          : 'Ce candidat atteint le seuil de promotion, mais il doit aussi faire mieux que le modèle en service. Entraîné sur moins de prêts, il ne le bat pas\u00a0: le modèle en service ne doit pas changer.',
       action: 'Préparer',
     })
   }
@@ -178,5 +179,6 @@ function predictionResult(entry) {
 
 function trainingResult(entry) {
   const verdict = trainingVerdict(entry.response, entry.before, entry.after)
-  return `${verdict.title}\u00a0: ${verdict.metric} pour un seuil de promotion de ${verdict.promotionThreshold}.`
+  const champion = verdict.championMetric ? ` et un modèle en service à ${verdict.championMetric}` : ''
+  return `${verdict.title}\u00a0: ${verdict.metric} pour un seuil de promotion de ${verdict.promotionThreshold}${champion}.`
 }
