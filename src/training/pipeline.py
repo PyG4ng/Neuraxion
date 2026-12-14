@@ -92,7 +92,10 @@ class PipelineResult:
     """Résultat d'une exécution de run_pipeline(), sans MLflow.
 
     P3 (train_and_promote) l'enregistre dans MLflow et décide de la promotion avec
-    should_promote(metric_value, promotion.threshold, promotion.greater_is_better).
+    should_promote(metric_value, promotion.threshold, promotion.greater_is_better,
+    champion_value), où champion_value est la ROC-AUC du @champion en place, ou None
+    s'il n'y en a pas ou si c'est le modèle factice. Il refuse aussi un modèle dont les
+    variables ne sont pas exactement celles du contrat de données.
 
     Attributs
         model : pipeline scikit-learn entraîné. Il prend les colonnes de features, avec les
