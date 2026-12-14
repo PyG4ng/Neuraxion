@@ -61,9 +61,10 @@ const parallax = {
  * @param {import('../../schema.js').Field[]} props.fields
  * @param {import('../../health.js').Health} props.health
  * @param {(profile: string|null) => void} props.onOpen  null pour le dossier vierge
+ * @param {() => void} props.onOpenTour  ouvre la visite guidée
  * @param {boolean} props.focus  le titre prend le focus (retour depuis un autre écran)
  */
-export default function Opening({ examples, fields, health, onOpen, focus }) {
+export default function Opening({ examples, fields, health, onOpen, onOpenTour, focus }) {
   const facts = layoutFields(fields).numbers.slice(0, 2)
   const profiles = Object.entries(examples)
   return (
@@ -94,6 +95,20 @@ export default function Opening({ examples, fields, health, onOpen, focus }) {
               ou partir d’un exemple
             </a>
           </div>
+          <p className="hero-first rise" style={{ '--i': 5 }}>
+            Première visite&nbsp;?{' '}
+            <a
+              href="#visite"
+              onClick={(event) => {
+                // Clic simple : la visite s'ouvre comme depuis la barre. Ctrl + clic garde le lien.
+                if (event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return
+                event.preventDefault()
+                onOpenTour()
+              }}
+            >
+              Suivez la visite guidée.
+            </a>
+          </p>
         </div>
         <HeroGauge health={health} fieldCount={fields.length} />
       </section>

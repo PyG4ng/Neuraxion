@@ -256,6 +256,7 @@ export default function App() {
               onRetry={reloadSchema}
               onServiceError={status.refresh}
               onOpenModel={() => openTab('modele')}
+              onOpenTour={() => openTab(TOUR)}
               onPrediction={(prediction) => addToHistory((id) => predictionEntry(id, prediction))}
               feedbacks={feedbacks}
               onFeedback={(inferenceId, value) => setFeedbacks((previous) => ({ ...previous, [inferenceId]: value }))}
