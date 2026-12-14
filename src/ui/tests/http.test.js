@@ -1,5 +1,6 @@
 // Appels HTTP à l'API (src/ui/src/http.js), avec un faux fetch qui garde chaque appel.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import {
   ApiError,
@@ -114,13 +115,14 @@ test("API injoignable, ou relais de Vite en 502 sans le format commun : « L'API
   })
 })
 
-// Réponses de POST /train données en exemple par docs/api.md.
+// Réponses de POST /train, au format TrainResponse de docs/api.md.
 const PROMOTED = {
   status: 'promoted',
   run_id: 'a1b2c3d4e5f60718293a4b5c6d7e8f90',
   metric_name: 'roc_auc',
   metric_value: 0.669,
   promotion_threshold: 0.6502,
+  champion_metric_value: 0.6598,
   promoted: true,
   model_version: '4',
   decision_threshold: 0.62,
@@ -131,9 +133,18 @@ const REJECTED = {
   metric_name: 'roc_auc',
   metric_value: 0.587,
   promotion_threshold: 0.6502,
+  champion_metric_value: 0.669,
   promoted: false,
   model_version: null,
   decision_threshold: 0.5,
+}
+
+// Blocs JSON des exemples TrainResponse de docs/api.md. \r? : sous Windows, Git peut extraire le
+// fichier avec des fins de ligne CRLF (core.autocrlf=true).
+function trainExamples() {
+  const doc = readFileSync(new URL('../../../docs/api.md', import.meta.url), 'utf8')
+  const blocks = [...doc.matchAll(/<!-- exemple: TrainResponse -->\s*```json\r?\n([\s\S]*?)\r?\n```/g)]
+  return blocks.map((block) => JSON.parse(block[1]))
 }
 
 test('GET /health : l’état est demandé à /api/health, sans corps', async (t) => {
@@ -178,9 +189,16 @@ test('POST /train : le préréglage part en JSON, la clé dans l’en-tête X-AP
   assert.doesNotMatch(options.body, /cle-secrete/)
 })
 
-test('POST /train : les deux réponses de docs/api.md sont acceptées', () => {
+test('POST /train : les réponses données en exemple par docs/api.md sont acceptées', () => {
+  const examples = trainExamples()
+  // Une promotion, un refus face au modèle en service, un refus sous le seuil.
+  assert.equal(examples.length, 3)
+  for (const example of examples) assert.deepEqual(checkTraining(example), example)
   assert.deepEqual(checkTraining(PROMOTED), PROMOTED)
   assert.deepEqual(checkTraining(REJECTED), REJECTED)
+  // Sans modèle à battre, la métrique du modèle en service vaut null.
+  const first = { ...PROMOTED, champion_metric_value: null }
+  assert.deepEqual(checkTraining(first), first)
 })
 
 test('POST /train : une réponse 200 incomplète ou incohérente devient une erreur, pas un verdict', async (t) => {
@@ -198,6 +216,9 @@ test('POST /train : une réponse 200 incomplète ou incohérente devient une err
     { ...PROMOTED, metric_value: '0.669' },
     { ...PROMOTED, metric_value: Number.NaN },
     { ...PROMOTED, promotion_threshold: undefined },
+    { ...PROMOTED, champion_metric_value: undefined },
+    { ...REJECTED, champion_metric_value: '0.669' },
+    { ...REJECTED, champion_metric_value: Number.NaN },
     { ...PROMOTED, decision_threshold: 1.2 },
     { ...PROMOTED, decision_threshold: null },
     { ...PROMOTED, model_version: null },

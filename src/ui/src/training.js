@@ -6,15 +6,34 @@ import { formatMetric, formatPercent } from './format.js'
 
 /**
  * Préréglages fixés par le contrat de l'API, dans l'ordre des cartes. label : leur nom à l'écran ;
- * expected : le résultat que docs/api.md annonce sur les prêts de 2014, affiché comme attendu.
+ * expected : le résultat que docs/api.md annonce sur les prêts de 2014, face au modèle entraîné au
+ * démarrage, affiché comme attendu ; why : sa raison, en quelques mots.
  */
 export const PRESETS = [
-  { id: 'default', label: 'Complet', description: 'Toute la période d’entraînement, avec la configuration finale du projet.', expected: 'promu' },
-  { id: 'rapide', label: 'Rapide', description: '50 000 prêts tirés au hasard : un peu plus court, pour un modèle un peu moins bon.', expected: 'promu' },
-  { id: 'faible', label: 'Volontairement faible', description: 'Une régression logistique sur deux variables, faite pour être refusée.', expected: 'refusé' },
+  {
+    id: 'default',
+    label: 'Complet',
+    description: 'Toute la période d’entraînement, avec la configuration finale du projet.',
+    expected: 'refusé',
+    why: 'même score que le modèle en service',
+  },
+  {
+    id: 'rapide',
+    label: 'Rapide',
+    description: '50 000 prêts tirés au hasard : un peu plus court, pour un modèle un peu moins bon.',
+    expected: 'refusé',
+    why: 'moins bon que le modèle en service',
+  },
+  {
+    id: 'faible',
+    label: 'Volontairement faible',
+    description: 'Une régression logistique sur deux variables, faite pour être refusée.',
+    expected: 'refusé',
+    why: 'sous le seuil de promotion',
+  },
 ]
 
-/** Préréglage choisi à l'arrivée dans l'Espace technique : le modèle du projet, celui que la démonstration promeut. */
+/** Préréglage choisi à l'arrivée dans l'Espace technique : celui de POST /train sans corps, le modèle du projet. */
 export const DEFAULT_PRESET = 'default'
 
 // Un en-tête HTTP envoyé par le navigateur ne peut contenir que des caractères sur un octet :
@@ -78,7 +97,9 @@ export function servedMetric(model, trainings) {
 
 /**
  * Verdict de l'entraînement, avec les phrases du kit de design. Le verdict vient de status, jamais
- * recalculé ; la pastille compare seulement la métrique au seuil de promotion.
+ * recalculé. Pour l'expliquer, la métrique est seulement comparée au seuil de promotion (reached),
+ * puis à celle du modèle en service au moment de la décision (champion_metric_value) : refusal dit
+ * ce qui a manqué à un modèle refusé.
  *
  * Une promotion n'est pas toujours servie : si l'API n'arrive pas à recharger le modèle, elle
  * répond quand même 200 promoted (la promotion a eu lieu dans le registre) et /predict garde
@@ -94,6 +115,14 @@ export function servedMetric(model, trainings) {
 export function trainingVerdict(response, before, after) {
   const promoted = response.status === 'promoted'
   const reached = response.metric_value >= response.promotion_threshold
+  // null : pas de modèle en service à battre (premier entraînement, ou métrique illisible).
+  const champion = response.champion_metric_value ?? null
+  let refusal = null
+  if (!promoted) {
+    if (!reached) refusal = 'threshold'
+    else if (champion !== null && response.metric_value <= champion) refusal = 'champion'
+    else refusal = 'contract'
+  }
   const version = response.model_version
   let sentence
   let warning = null
@@ -134,6 +163,10 @@ export function trainingVerdict(response, before, after) {
     metric: formatMetric(response.metric_value),
     reached,
     promotionThreshold: formatMetric(response.promotion_threshold),
+    championMetric: champion === null ? null : formatMetric(champion),
+    // threshold : seuil non atteint ; champion : pas mieux que le modèle en service ; contract : les
+    // deux sont passés, le refus vient des variables (docs/api.md). null pour un modèle promu.
+    refusal,
     decisionThreshold: promoted ? formatPercent(response.decision_threshold) : null,
   }
 }

@@ -29,6 +29,7 @@ const PROMOTED = {
   metric_name: 'roc_auc',
   metric_value: 0.669,
   promotion_threshold: 0.6502,
+  champion_metric_value: 0.6598,
   promoted: true,
   model_version: '4',
   decision_threshold: 0.62,
@@ -109,18 +110,26 @@ test('détail d’une prédiction : le texte de l’écran C2', () => {
   assert.equal(pointDetail(session[1], '10:15:42', commented).feedback, 'Avis\u00a0: pas d’accord, avec un commentaire')
 })
 
-test('détail d’un entraînement : préréglage, verdict, ROC-AUC, seuil de promotion et run', () => {
+test('détail d’un entraînement : préréglage, verdict, ROC-AUC, seuil, modèle à battre et run', () => {
   assert.deepEqual(pointDetail(session[3], '10:20:05'), {
     promoted: true,
     title: 'Entraînement rapide · Modèle promu · 10:20:05',
     text:
-      'ROC-AUC sur les prêts de 2014\u00a0: 0,6690, seuil de promotion\u00a0: 0,6502. ' +
-      'credit-default, version 4, remplace la version 3.',
+      'ROC-AUC sur les prêts de 2014\u00a0: 0,6690, seuil de promotion\u00a0: 0,6502, ' +
+      'modèle en service à battre\u00a0: 0,6598. credit-default, version 4, remplace la version 3.',
     code: 'a1b2c3d4e5f60718293a4b5c6d7e8f90',
     codeLabel: 'Run MLflow',
     feedback: null,
   })
   assert.equal(pointDetail(session[4], '10:24:40').title, 'Entraînement faible · Modèle refusé · 10:24:40')
+  // Premier entraînement, sans modèle à battre : le détail ne cite que le seuil.
+  const first = { ...PROMOTED, champion_metric_value: null }
+  const entry = trainingEntry(10, { preset: 'default', response: first, before: null, after: V4, finishedAt: at })
+  assert.equal(
+    pointDetail(entry, '10:20:05').text,
+    'ROC-AUC sur les prêts de 2014\u00a0: 0,6690, seuil de promotion\u00a0: 0,6502. ' +
+      'credit-default, version 4 est maintenant en service.',
+  )
 })
 
 test('version d’un entraînement : celle relue dans GET /health après la réponse', () => {
@@ -145,7 +154,8 @@ test('détail d’un entraînement promu mais pas rechargé : la frise le dit au
   const entry = trainingEntry(11, { preset: 'rapide', response: PROMOTED, before: V3, after: V3, finishedAt: at })
   assert.equal(
     pointDetail(entry, '10:20:05').text,
-    'ROC-AUC sur les prêts de 2014\u00a0: 0,6690, seuil de promotion\u00a0: 0,6502. ' +
+    'ROC-AUC sur les prêts de 2014\u00a0: 0,6690, seuil de promotion\u00a0: 0,6502, ' +
+      'modèle en service à battre\u00a0: 0,6598. ' +
       'credit-default, version 4, est promue dans le registre, mais l’API n’a pas pu la charger. ' +
       'Les demandes de prêt utilisent encore la version 3.',
   )

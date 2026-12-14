@@ -72,7 +72,8 @@ export async function fetchHealth() {
 }
 
 /**
- * POST /train : entraîne avec un préréglage, puis promeut le modèle s'il atteint le seuil.
+ * POST /train : entraîne avec un préréglage, puis promeut le modèle s'il atteint le seuil et fait
+ * mieux que le modèle en service.
  * La clé part dans l'en-tête X-API-Key et n'est gardée nulle part.
  */
 export async function fetchTraining(preset, key) {
@@ -101,8 +102,9 @@ export async function fetchFeedback(inferenceId, feedback, comment = null) {
 
 /**
  * Refuse une réponse 200 de POST /train qui ne permet pas d'afficher un verdict (TrainResponse,
- * docs/api.md) : statut, métrique, seuils, run et version doivent être là et cohérents, comme
- * le vérifie le modèle Pydantic de l'API.
+ * docs/api.md) : statut, métriques, seuils, run et version doivent être là et cohérents, comme
+ * le vérifie le modèle Pydantic de l'API. La métrique du modèle en service peut valoir null
+ * (aucun modèle à battre), jamais manquer.
  */
 export function checkTraining(body) {
   const promoted = body?.status === 'promoted'
@@ -115,6 +117,7 @@ export function checkTraining(body) {
     isText(body.metric_name) &&
     isFiniteNumber(body.metric_value) &&
     isFiniteNumber(body.promotion_threshold) &&
+    (body.champion_metric_value === null || isFiniteNumber(body.champion_metric_value)) &&
     isProbability(body.decision_threshold) &&
     (promoted ? isText(body.model_version) && MODEL_VERSION.test(body.model_version) : body.model_version === null)
   if (!usable) {
@@ -122,7 +125,7 @@ export function checkTraining(body) {
       status: 200,
       code: 'UNEXPECTED_RESPONSE',
       detail:
-        "Réponse inattendue de l'API : le statut, la métrique, un seuil, le run ou la version manque, " +
+        "Réponse inattendue de l'API : le statut, une métrique, un seuil, le run ou la version manque, " +
         'ou ils ne concordent pas.',
     })
   }

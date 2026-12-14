@@ -4,13 +4,13 @@
 // (contracts/features.yaml, 15 variables) : tests/mock.test.js vérifie que les deux restent
 // identiques. Les réponses sont calculées dans le navigateur et ne viennent d'aucun modèle.
 //
-// L'état de cette fausse API (modèle servi, inférences, entraînement en cours) ne vit que dans la
-// page : il repart du modèle version 3 à chaque rechargement.
+// L'état de cette fausse API (modèle servi et sa ROC-AUC, inférences, entraînement en cours) ne
+// vit que dans la page : il repart du modèle version 3 à chaque rechargement.
 import { ApiError } from '../http.js'
 import { simulatedFeedback } from './feedback.js'
 import schemaResponse from './schema.json'
 import { SIMULATED_MODEL, simulatedPrediction } from './predict.js'
-import { SIMULATED_DURATION_MS, simulatedTraining } from './train.js'
+import { SIMULATED_DURATION_MS, SIMULATED_MODEL_METRIC, simulatedTraining } from './train.js'
 
 // Petit délai, pour voir l'état « chargement » comme avec une vraie API.
 const DELAY_MS = 400
@@ -19,6 +19,8 @@ const DELAY_MS = 400
 const IN_PROGRESS_DETAIL = 'Un entraînement est déjà en cours. Réessayez quand il sera terminé.'
 
 let served = { ...SIMULATED_MODEL }
+// ROC-AUC du modèle servi : celle qu'un candidat doit battre. GET /health ne la donne pas.
+let servedMetric = SIMULATED_MODEL_METRIC
 let training = false
 const inferences = new Set()
 
@@ -56,8 +58,9 @@ export async function train(preset) {
   training = true
   try {
     await wait(SIMULATED_DURATION_MS[preset])
-    const result = simulatedTraining(preset, served)
+    const result = simulatedTraining(preset, served, servedMetric)
     served = result.served
+    servedMetric = result.servedMetric
     return result.response
   } finally {
     training = false

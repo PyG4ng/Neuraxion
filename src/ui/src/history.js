@@ -121,12 +121,13 @@ export function pointDetail(entry, time, feedback) {
     }
   }
   const verdict = trainingVerdict(entry.response, entry.before, entry.after)
+  const champion = verdict.championMetric ? `, modèle en service à battre\u00a0: ${verdict.championMetric}` : ''
   return {
     promoted: verdict.promoted,
     title: `Entraînement ${entry.preset} · ${verdict.title} · ${time}`,
     text:
       `${verdict.metricLabel}\u00a0: ${verdict.metric}, seuil de promotion\u00a0: ` +
-      `${formatMetric(entry.response.promotion_threshold)}. ${verdict.sentence}` +
+      `${formatMetric(entry.response.promotion_threshold)}${champion}. ${verdict.sentence}` +
       (verdict.warning ? ` ${verdict.warning}` : ''),
     code: entry.response.run_id,
     codeLabel: 'Run MLflow',

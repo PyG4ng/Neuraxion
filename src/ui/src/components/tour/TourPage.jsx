@@ -112,7 +112,7 @@ export default function TourPage({
             <h3>Un garde-fou</h3>
             <p>
               Un modèle candidat ne remplace celui en service que s’il passe la barre&nbsp;: sa ROC-AUC doit atteindre le
-              seuil de promotion. Sinon le refus est tracé et rien ne change.
+              seuil de promotion et dépasser celle du modèle en service. Sinon le refus est tracé et rien ne change.
             </p>
           </article>
         </div>
@@ -285,7 +285,7 @@ const FLOWS = {
         path: 'apiToUi',
         nodes: ['api', 'ui'],
         code: 'promoted / rejected',
-        text: 'Si la ROC-AUC atteint le seuil de promotion, le modèle devient la nouvelle version en service. Sinon rien ne change.',
+        text: 'Si la ROC-AUC atteint le seuil de promotion et dépasse celle du modèle en service, le modèle devient la nouvelle version en service. Sinon rien ne change.',
       },
     ],
   },

@@ -1,9 +1,9 @@
 """Tests de train_and_promote() (R2), sur un MLflow local et sans PostgreSQL.
 
 Le scénario du module suit la vie de l'application : le premier entraînement (default) est promu,
-rapide est promu à son tour et prend l'alias, puis faible est refusé. Les fixtures installer_mlflow,
-mlflow_vide et pipeline_sans_base viennent de conftest.py : la ROC-AUC y est imposée, 0,90 pour
-default et rapide, 0,50 pour faible.
+rapide le bat et prend l'alias, puis faible est refusé. Les fixtures installer_mlflow, mlflow_vide
+et pipeline_sans_base viennent de conftest.py : la ROC-AUC y est imposée, 0,80 pour default (le
+module la fixe), 0,90 pour rapide et 0,50 pour faible.
 """
 
 import dataclasses
@@ -32,6 +32,8 @@ from src.registry.tracking import serving_example
 from src.training import METRIC_KEYS, PipelineResult, load_config, load_contract
 
 PRESETS = ("default", "rapide", "faible")
+# Sous les 0,90 de rapide : rapide doit battre le champion default pour prendre sa place.
+ROC_AUC_DEFAULT = 0.80
 
 
 @dataclasses.dataclass(frozen=True)
@@ -46,7 +48,7 @@ def entrainements(tmp_path_factory, installer_mlflow, pipeline_sans_base) -> dic
     """default, rapide puis faible sur un MLflow vide, une fois pour le module."""
     with pytest.MonkeyPatch.context() as mp:
         installer_mlflow(mp, tmp_path_factory.mktemp("entrainements"))
-        pipelines = pipeline_sans_base(mp)
+        pipelines = pipeline_sans_base(mp, roc_auc={"default": ROC_AUC_DEFAULT})
         faits = {}
         for preset in PRESETS:
             resultat = train_and_promote(preset)
@@ -73,6 +75,17 @@ def test_rapide_cree_une_version_et_deplace_l_alias(entrainements):
     assert (rapide.status, rapide.promoted, rapide.model_version) == ("promoted", True, "2")
     assert entrainements["default"].champion == "1"
     assert entrainements["rapide"].champion == "2"
+
+
+def test_chaque_entrainement_est_compare_au_champion_du_moment(entrainements):
+    # default arrive sans champion, rapide doit battre default, puis faible doit battre rapide.
+    champions = {preset: fait.resultat.champion_metric_value for preset, fait in entrainements.items()}
+
+    assert champions == {
+        "default": None,
+        "rapide": ROC_AUC_DEFAULT,
+        "faible": entrainements["rapide"].pipeline.metric_value,
+    }
 
 
 def test_faible_est_refuse_et_l_alias_ne_bouge_pas(entrainements):

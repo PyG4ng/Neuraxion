@@ -8,6 +8,7 @@ panne ouvrent un port sur 127.0.0.1.
 import http.server
 import importlib.util
 import json
+import logging
 import socket
 import threading
 import time
@@ -23,7 +24,7 @@ from mlflow.exceptions import MlflowException
 from sklearn.linear_model import LogisticRegression
 
 from src.registry import Champion, InvalidChampionError, champion as champion_module, load_champion
-from src.registry.champion import champion_version
+from src.registry.champion import ChampionMetric, champion_metric, champion_version
 from src.registry.conventions import (
     DEFAULT_MODEL_ALIAS,
     DEFAULT_MODEL_NAME,
@@ -32,6 +33,7 @@ from src.registry.conventions import (
     TAG_YES,
     TRAIN_EXPERIMENT,
     VERSION_TAG_DECISION_THRESHOLD,
+    VERSION_TAG_ROC_AUC,
 )
 from src.training import load_config, load_contract
 
@@ -251,6 +253,42 @@ def test_un_champion_sans_seuil_valide_ne_peut_pas_etre_servi(mlflow_vide):
         client.set_model_version_tag(DEFAULT_MODEL_NAME, version, VERSION_TAG_DECISION_THRESHOLD, valeur)
         with pytest.raises(InvalidChampionError, match="decision_threshold"):
             load_champion()
+
+
+# La ROC-AUC du champion, que train_and_promote() doit battre.
+
+
+def test_sans_champion_champion_metric_renvoie_none(mlflow_vide):
+    assert champion_metric() is None
+    version_sans_artefact(MlflowClient(), mlflow_vide)  # une version sans alias n'est pas un champion
+    assert champion_metric() is None
+
+
+def test_champion_metric_lit_le_tag_roc_auc_val_de_la_version_du_champion(mlflow_vide):
+    client = MlflowClient()
+    version = version_sans_artefact(client, mlflow_vide)
+    client.set_model_version_tag(DEFAULT_MODEL_NAME, version, VERSION_TAG_ROC_AUC, "0.6690058855619985")
+    client.set_registered_model_alias(DEFAULT_MODEL_NAME, DEFAULT_MODEL_ALIAS, version)
+
+    assert champion_metric() == ChampionMetric(version="1", value=0.6690058855619985)
+
+
+@pytest.mark.parametrize("valeur", [None, "abc", "nan", "1.5", "-0.1"])
+def test_un_tag_roc_auc_val_absent_ou_illisible_donne_none_et_un_avertissement(mlflow_vide, caplog, valeur):
+    client = MlflowClient()
+    version = version_sans_artefact(client, mlflow_vide)
+    if valeur is not None:
+        client.set_model_version_tag(DEFAULT_MODEL_NAME, version, VERSION_TAG_ROC_AUC, valeur)
+    client.set_registered_model_alias(DEFAULT_MODEL_NAME, DEFAULT_MODEL_ALIAS, version)
+
+    with caplog.at_level(logging.WARNING, logger=champion_module.__name__):
+        assert champion_metric() == ChampionMetric(version="1", value=None)
+    assert "roc_auc_val" in caplog.text
+
+
+def test_le_champion_factice_n_a_pas_de_roc_auc_a_battre(registre_factice):
+    # Sans tag roc_auc_val, seul le seuil décide : le premier modèle qui l'atteint le remplace.
+    assert champion_metric() == ChampionMetric(version="1", value=None)
 
 
 def test_un_champion_qui_ne_donne_pas_ses_variables_ne_peut_pas_etre_servi(mlflow_vide):

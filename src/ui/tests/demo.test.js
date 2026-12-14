@@ -23,7 +23,7 @@ function predictionEntry(id, profile, probability, threshold) {
   }
 }
 
-function trainingEntry(id, preset, status, metric) {
+function trainingEntry(id, preset, status, metric, champion = null) {
   return {
     kind: 'training',
     id,
@@ -35,13 +35,14 @@ function trainingEntry(id, preset, status, metric) {
       metric_name: 'roc_auc',
       metric_value: metric,
       promotion_threshold: 0.6502,
+      champion_metric_value: champion,
       model_version: status === 'promoted' ? '2' : null,
       decision_threshold: 0.38,
     },
   }
 }
 
-test('les étapes suivent docs/demo.md : état, Moyen, Risqué, base, MLflow, default, faible, historique', () => {
+test('les étapes suivent docs/demo.md : état, Moyen, Risqué, base, MLflow, rapide, faible, historique', () => {
   const steps = demoSteps(['prudent', 'moyen', 'risque'])
   assert.deepEqual(
     steps.map((step) => step.id),
@@ -51,15 +52,15 @@ test('les étapes suivent docs/demo.md : état, Moyen, Risqué, base, MLflow, de
       'demande-risque',
       'base',
       'mlflow',
-      'entrainement-default',
+      'entrainement-rapide',
       'entrainement-faible',
       'historique',
     ],
   )
   assert.equal(steps[1].title, 'Une demande\u00a0: dossier Moyen')
   assert.equal(steps[2].profile, 'risque')
-  assert.equal(steps[5].preset, 'default')
-  assert.equal(steps[5].title, 'Un entraînement\u00a0: «\u00a0Complet\u00a0»')
+  assert.equal(steps[5].preset, 'rapide')
+  assert.equal(steps[5].title, 'Un entraînement\u00a0: «\u00a0Rapide\u00a0»')
 })
 
 test('en mode simulé, les étapes qui montrent la base et MLflow sont retirées', () => {
@@ -114,12 +115,24 @@ test('un dossier rejoué montre sa dernière réponse', () => {
   )
 })
 
-test('un entraînement est coché par son verdict, promu ou refusé', () => {
+test('un entraînement est coché par son verdict, avec le seuil et le modèle en service à battre', () => {
   const steps = demoSteps(['moyen', 'risque'])
-  const history = [trainingEntry(1, 'default', 'promoted', 0.669), trainingEntry(2, 'faible', 'rejected', 0.587)]
+  const history = [
+    trainingEntry(1, 'rapide', 'rejected', 0.6598, 0.669),
+    trainingEntry(2, 'faible', 'rejected', 0.587, 0.669),
+  ]
   const progress = demoProgress(steps, history, new Set())
-  assert.equal(progress['entrainement-default'].result, 'Modèle promu\u00a0: 0,6690 pour un seuil de promotion de 0,6502.')
-  assert.equal(progress['entrainement-faible'].result, 'Modèle refusé\u00a0: 0,5870 pour un seuil de promotion de 0,6502.')
+  assert.equal(
+    progress['entrainement-rapide'].result,
+    'Modèle refusé\u00a0: 0,6598 pour un seuil de promotion de 0,6502 et un modèle en service à 0,6690.',
+  )
+  assert.equal(
+    progress['entrainement-faible'].result,
+    'Modèle refusé\u00a0: 0,5870 pour un seuil de promotion de 0,6502 et un modèle en service à 0,6690.',
+  )
+  // Sans modèle à battre (premier entraînement), seul le seuil est cité.
+  const first = demoProgress(steps, [trainingEntry(3, 'rapide', 'promoted', 0.6598)], new Set())
+  assert.equal(first['entrainement-rapide'].result, 'Modèle promu\u00a0: 0,6598 pour un seuil de promotion de 0,6502.')
 })
 
 test('les étapes montrées hors de l’interface sont cochées quand elles ont été jouées', () => {
@@ -135,7 +148,7 @@ test('quand tout est fait, il n’y a plus d’étape suivante', () => {
   const history = [
     predictionEntry(1, 'moyen', 0.091, 0.38),
     predictionEntry(2, 'risque', 0.606, 0.38),
-    trainingEntry(3, 'default', 'promoted', 0.669),
+    trainingEntry(3, 'rapide', 'rejected', 0.6598, 0.669),
     trainingEntry(4, 'faible', 'rejected', 0.587),
   ]
   const progress = demoProgress(steps, history, new Set(['etat', 'base', 'mlflow', 'historique']))

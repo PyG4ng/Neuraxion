@@ -270,9 +270,11 @@ function Stage({
   // entraînement de la séance.
   const lastResponse = verdict ? result.response : trainings.at(-1)?.response
   const threshold = lastResponse ? formatMetric(lastResponse.promotion_threshold) : null
-  let gateText = 'Le candidat passe si sa ROC-AUC l’atteint.'
+  let gateText = 'Le candidat passe si sa ROC-AUC l’atteint et dépasse celle du modèle en service.'
   if (decided && verdict.promoted) gateText = 'Le candidat passe.'
-  else if (decided && verdict.reached) {
+  else if (decided && verdict.refusal === 'champion') {
+    gateText = `Le candidat l’atteint, mais ne fait pas mieux que le modèle en service (${verdict.championMetric}).`
+  } else if (decided && verdict.refusal === 'contract') {
     // docs/api.md : un modèle dont les variables diffèrent du contrat est refusé même au-dessus du seuil.
     gateText = 'Le candidat l’atteint, mais il est refusé\u00a0: ses variables ne sont pas celles du contrat.'
   } else if (decided) gateText = 'Le candidat ne passe pas.'
@@ -548,7 +550,10 @@ function Desk({ preset, onPreset, trainingKey, onKey, keyError, launchError, onL
               <code className="preset-id">{item.id}</code>
               <span className="preset-text">{item.description}</span>
               <span className="preset-expected" data-expected={item.expected}>
-                Attendu&nbsp;: {item.expected}
+                <span>
+                  Attendu&nbsp;: {item.expected}
+                  <span className="preset-why">{item.why}</span>
+                </span>
               </span>
             </label>
           ))}
