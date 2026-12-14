@@ -290,12 +290,27 @@
 }
 
 
-/* Sous la décision */
-.decision-panels {
+/* L'écran a la largeur des autres, en deux colonnes : le verdict à gauche (60 %), l'avis à
+   droite. Dans sa colonne, le verdict empile le chiffre et le titre. */
+.decision-main {
   display: grid;
-  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   align-items: start;
   gap: 22px;
+}
+
+.decision-main .verdict {
+  container-type: inline-size;
+}
+
+.decision-main .verdict-top {
+  grid-template-columns: 1fr;
+}
+
+/* Le chiffre garde la taille de dev (164 px au plus). S'il est trop long pour la colonne
+   (« 30,996 % », --digits caractères), il se resserre juste assez pour y tenir. */
+.decision-main .verdict-number {
+  font-size: min(clamp(76px, 12vw, 164px), calc(100cqi / (var(--digits, 7) * 0.53)));
 }
 
 .facts {
@@ -384,12 +399,14 @@
   white-space: nowrap;
 }
 
-@media (max-width: 860px) {
-  .verdict-top {
+@media (max-width: 960px) {
+  .decision-main {
     grid-template-columns: 1fr;
   }
+}
 
-  .decision-panels {
+@media (max-width: 860px) {
+  .verdict-top {
     grid-template-columns: 1fr;
   }
 
