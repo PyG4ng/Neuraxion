@@ -70,6 +70,16 @@ export function RefreshIcon(props) {
   )
 }
 
+/** Cadenas : une clé est demandée (Espace technique, pour lancer un entraînement). */
+export function LockIcon(props) {
+  return (
+    <Icon {...props}>
+      <rect x="5" y="11" width="14" height="10" rx="2" />
+      <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+    </Icon>
+  )
+}
+
 /** Cercle coché : le risque de défaut est faible, ou le modèle est promu. */
 export function CheckCircleIcon(props) {
   return (

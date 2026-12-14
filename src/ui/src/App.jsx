@@ -8,7 +8,15 @@ import { errorMessage } from './messages.js'
 import { parseFields } from './schema.js'
 import { ErrorPanel, useCopy } from './components/common.jsx'
 import HistoryTab from './components/history/HistoryTab.jsx'
-import { Footer, Header, SimulatedRibbon, StatusBanner, StatusLight, TourLink } from './components/layout.jsx'
+import {
+  Footer,
+  Header,
+  SimulatedRibbon,
+  StatusBanner,
+  StatusLight,
+  TechnicalLink,
+  TourLink,
+} from './components/layout.jsx'
 import LoanRequest from './components/loan/LoanRequest.jsx'
 import { CursorAura, ScrollProgress, useClickRings } from './components/motion.jsx'
 import ModelSpace from './components/model/ModelSpace.jsx'
@@ -17,16 +25,16 @@ import TourPage, { COMMAND_ID } from './components/tour/TourPage.jsx'
 import RiskField, { prefersReducedMotion } from './scene/RiskField.jsx'
 import useHealth from './useHealth.js'
 
-// Parties du produit, dans la barre. La visite guidée est une page à part, hors de cette liste.
-// L'adresse de la page en garde la trace (#demande...) : un rechargement ou le bouton Précédent
-// du navigateur retrouve la partie affichée.
+// Parties de l'agent, à gauche dans la barre. L'Espace technique (modèle et entraînements) et la
+// visite guidée sont des pages à part, à droite. L'adresse de la page en garde la trace
+// (#demande...) : un rechargement ou le bouton Précédent du navigateur retrouve la page affichée.
 const TABS = [
   { id: 'demande', label: 'Demande de prêt' },
   { id: 'suivi', label: 'Suivi' },
-  { id: 'modele', label: 'Espace technique' },
 ]
+const TECHNICAL = 'modele'
 const TOUR = 'visite'
-const PAGES = [...TABS.map((tab) => tab.id), TOUR]
+const PAGES = [...TABS.map((tab) => tab.id), TECHNICAL, TOUR]
 
 // Adresse de MLflow vue du navigateur : celle de Docker Compose (README), sauf réglage contraire.
 const MLFLOW_URL = import.meta.env.VITE_MLFLOW_URL || 'http://localhost:5050'
@@ -58,7 +66,7 @@ export default function App() {
   // Change à chaque clic sur le logo : la demande de prêt revient au choix du dossier.
   const [home, setHome] = useState(0)
   // Ambiance du fond animé demandée par chaque partie : celle de la partie affichée est montrée.
-  const [moods, setMoods] = useState({ demande: 'idle', modele: 'idle' })
+  const [moods, setMoods] = useState({ demande: 'idle', [TECHNICAL]: 'idle' })
   // Visite guidée : en cours (la barre de présentation suit), étape qui se joue, et le déroulé
   // (étapes jouées, étapes montrées hors de l'interface, réponses qui comptent : voir demo.js).
   const [presenting, setPresenting] = useState(false)
@@ -188,7 +196,7 @@ export default function App() {
         openTab('demande')
         await loan.current?.play(step.profile)
       } else if (step.kind === 'train') {
-        openTab('modele')
+        openTab(TECHNICAL)
         model.current?.prepare(step.preset)
       } else if (step.kind === 'history') {
         openTab('suivi')
@@ -238,12 +246,13 @@ export default function App() {
             onRefresh={status.refresh}
           />
           <TourLink current={tab === TOUR} onOpen={() => openTab(TOUR)} />
+          <TechnicalLink current={tab === TECHNICAL} onOpen={() => openTab(TECHNICAL)} />
         </Header>
         <StatusBanner
           health={status.health}
           checking={status.checking}
           onRefresh={status.refresh}
-          onOpenModel={() => openTab('modele')}
+          onOpenModel={() => openTab(TECHNICAL)}
         />
         {SIMULATED && <SimulatedRibbon />}
         <main className="page" id="contenu">
@@ -255,7 +264,7 @@ export default function App() {
               health={status.health}
               onRetry={reloadSchema}
               onServiceError={status.refresh}
-              onOpenModel={() => openTab('modele')}
+              onOpenModel={() => openTab(TECHNICAL)}
               onOpenTour={() => openTab(TOUR)}
               onPrediction={(prediction) => addToHistory((id) => predictionEntry(id, prediction))}
               feedbacks={feedbacks}
@@ -275,7 +284,7 @@ export default function App() {
               active={tab === 'suivi'}
             />
           </div>
-          <div hidden={tab !== 'modele'}>
+          <div hidden={tab !== TECHNICAL}>
             <ModelSpace
               ref={model}
               health={status.health}
@@ -284,8 +293,8 @@ export default function App() {
               onTrained={(run) => addToHistory((id) => trainingEntry(id, run))}
               trainings={history.filter((entry) => entry.kind === 'training')}
               mlflowUrl={SIMULATED ? null : mlflowLink(status.health)}
-              onMood={(mood) => setMoods((previous) => ({ ...previous, modele: mood }))}
-              active={tab === 'modele'}
+              onMood={(mood) => setMoods((previous) => ({ ...previous, [TECHNICAL]: mood }))}
+              active={tab === TECHNICAL}
             />
           </div>
           <div hidden={tab !== TOUR}>

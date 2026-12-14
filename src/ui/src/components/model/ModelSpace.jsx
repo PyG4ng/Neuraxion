@@ -167,7 +167,7 @@ export default function ModelSpace({
   return (
     <div className="screen model-screen">
       <div className="model-head rise">
-        <p className="chip">Espace technique · réservé à l’équipe</p>
+        <p className="chip">Espace technique · clé demandée pour entraîner</p>
         <h1 className="screen-title">
           <SplitText text="Changer le modèle" />{' '}
           <em>
