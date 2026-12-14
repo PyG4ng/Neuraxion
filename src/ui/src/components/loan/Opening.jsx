@@ -1,9 +1,10 @@
 // Écran 1 de la demande de prêt : l'accueil du produit et un dossier à choisir.
-// Les dossiers d'exemple viennent de GET /schema ; les deux lignes de chaque carte sont les deux
-// premiers nombres obligatoires du contrat, lus dans l'exemple. Les trois pastilles autour de la
-// jauge viennent de GET /health et du contrat. Rien n'est inventé.
-import { formatFieldValue, formatPercent, plural } from '../../format.js'
-import { exampleLabel, layoutFields } from '../../schema.js'
+// Les dossiers d'exemple viennent de GET /schema ; les quatre lignes de chaque carte sont les
+// quatre premiers nombres obligatoires du contrat, lus dans l'exemple (opening.js). Les trois
+// pastilles autour de la jauge viennent de GET /health et du contrat. Rien n'est inventé.
+import { formatPercent, plural } from '../../format.js'
+import { exampleFacts } from '../../opening.js'
+import { exampleLabel } from '../../schema.js'
 import { ScreenTitle } from '../common.jsx'
 import { ArrowRight } from '../icons.jsx'
 import { Marquee, SplitText, followsPointer, magnetic } from '../motion.jsx'
@@ -65,7 +66,6 @@ const parallax = {
  * @param {boolean} props.focus  le titre prend le focus (retour depuis un autre écran)
  */
 export default function Opening({ examples, fields, health, onOpen, onOpenTour, focus }) {
-  const facts = layoutFields(fields).numbers.slice(0, 2)
   const profiles = Object.entries(examples)
   return (
     <div className="screen opening">
@@ -132,14 +132,12 @@ export default function Opening({ examples, fields, health, onOpen, onOpenTour, 
               <span className="file-card-number">{String(index + 1).padStart(2, '0')}</span>
               <span className="file-card-name">{exampleLabel(profile)}</span>
               <span className="file-card-facts">
-                {facts
-                  .filter((field) => typeof example?.[field.name] === 'number')
-                  .map((field) => (
-                    <span key={field.name} className="file-card-fact">
-                      <span>{field.label}</span>
-                      <b>{formatFieldValue(field, example[field.name])}</b>
-                    </span>
-                  ))}
+                {exampleFacts(example, fields).map((fact) => (
+                  <span key={fact.name} className="file-card-fact">
+                    <span title={fact.title}>{fact.label}</span>
+                    <b>{fact.value}</b>
+                  </span>
+                ))}
               </span>
               <span className="file-card-open">
                 Ouvrir le dossier
