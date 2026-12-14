@@ -805,8 +805,12 @@ def test_unknown_route_and_wrong_method_have_french_details(client):
 
 # P5 (E17, E14) : règles atteintes seulement par un futur contrat ou une future route ----
 def test_fallback_message_never_echoes_the_input():
-    error = {"type": "string_too_long", "msg": "String should have at most 3 characters", "input": SECRET_VALUE}
+    error = {"type": "string_too_short", "msg": "String should have at least 3 characters", "input": SECRET_VALUE}
     assert french_message(error) == "valeur invalide"
+    # string_too_long est traduit avec sa borne (commentaire de POST /feedback), jamais avec la valeur.
+    too_long = {"type": "string_too_long", "msg": "String should have at most 3 characters", "input": SECRET_VALUE}
+    assert french_message({**too_long, "ctx": {"max_length": 3}}) == "doit contenir au plus 3 caractères"
+    assert french_message(too_long) == "valeur invalide"  # sans borne connue
 
 
 @pytest.mark.parametrize(

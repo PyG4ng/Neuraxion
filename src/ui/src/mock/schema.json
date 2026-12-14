@@ -1,5 +1,5 @@
 {
-  "contract_version": "illustration",
+  "contract_version": "v1",
   "request_schema": {
     "additionalProperties": false,
     "properties": {
@@ -8,21 +8,180 @@
         "examples": [
           12000
         ],
-        "maximum": 40000,
-        "minimum": 1000,
+        "maximum": 35000,
+        "minimum": 500,
         "title": "Montant demandé",
         "type": "number"
       },
       "annual_inc": {
         "description": "Unité : dollars par an",
         "examples": [
-          55000
+          60000
         ],
-        "minimum": 0,
-        "title": "Revenu annuel",
+        "maximum": 10000000,
+        "minimum": 1000,
+        "title": "Revenu annuel déclaré",
         "type": "number"
       },
       "dti": {
+        "description": "Unité : pourcentage",
+        "examples": [
+          18.5
+        ],
+        "maximum": 100,
+        "minimum": 0,
+        "title": "Endettement hors prêt immobilier et prêt demandé",
+        "type": "number"
+      },
+      "home_ownership": {
+        "enum": [
+          "RENT",
+          "MORTGAGE",
+          "OWN",
+          "OTHER",
+          "NONE",
+          "ANY"
+        ],
+        "examples": [
+          "RENT"
+        ],
+        "title": "Logement",
+        "type": "string"
+      },
+      "purpose": {
+        "enum": [
+          "debt_consolidation",
+          "credit_card",
+          "home_improvement",
+          "major_purchase",
+          "small_business",
+          "car",
+          "medical",
+          "moving",
+          "vacation",
+          "house",
+          "wedding",
+          "renewable_energy",
+          "educational",
+          "other"
+        ],
+        "examples": [
+          "debt_consolidation"
+        ],
+        "title": "Objet du prêt",
+        "type": "string"
+      },
+      "fico_range_low": {
+        "description": "Unité : points",
+        "examples": [
+          700
+        ],
+        "maximum": 850,
+        "minimum": 300,
+        "title": "Score FICO (borne basse de la tranche)",
+        "type": "integer"
+      },
+      "revol_bal": {
+        "description": "Unité : dollars",
+        "examples": [
+          14000
+        ],
+        "maximum": 5000000,
+        "minimum": 0,
+        "title": "Encours des crédits renouvelables",
+        "type": "number"
+      },
+      "inq_last_6mths": {
+        "anyOf": [
+          {
+            "maximum": 40,
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Unité : demandes",
+        "examples": [
+          1
+        ],
+        "title": "Demandes de crédit sur 6 mois (hors auto et immobilier)"
+      },
+      "mort_acc": {
+        "anyOf": [
+          {
+            "maximum": 50,
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Unité : comptes",
+        "examples": [
+          1
+        ],
+        "title": "Comptes de crédit immobilier dans l'historique"
+      },
+      "bc_open_to_buy": {
+        "anyOf": [
+          {
+            "maximum": 5000000,
+            "minimum": 0,
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Unité : dollars",
+        "examples": [
+          9000
+        ],
+        "title": "Crédit disponible sur les cartes renouvelables"
+      },
+      "tot_hi_cred_lim": {
+        "anyOf": [
+          {
+            "maximum": 10000000,
+            "minimum": 0,
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Unité : dollars",
+        "examples": [
+          150000
+        ],
+        "title": "Plafond total de crédit"
+      },
+      "acc_open_past_24mths": {
+        "anyOf": [
+          {
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Unité : comptes",
+        "examples": [
+          4
+        ],
+        "title": "Comptes de crédit ouverts sur les 24 derniers mois"
+      },
+      "percent_bc_gt_75": {
         "anyOf": [
           {
             "maximum": 100,
@@ -36,27 +195,55 @@
         "default": null,
         "description": "Unité : pourcentage",
         "examples": [
-          18.4
+          50
         ],
-        "title": "Taux d'endettement"
+        "title": "Part des cartes utilisées à plus de 75 %"
       },
-      "home_ownership": {
-        "enum": [
-          "RENT",
-          "OWN",
-          "MORTGAGE"
+      "mo_sin_old_rev_tl_op": {
+        "anyOf": [
+          {
+            "maximum": 1200,
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
         ],
+        "default": null,
+        "description": "Unité : mois",
         "examples": [
-          "RENT"
+          150
         ],
-        "title": "Logement",
-        "type": "string"
+        "title": "Ancienneté du plus vieux compte renouvelable"
+      },
+      "num_rev_tl_bal_gt_0": {
+        "anyOf": [
+          {
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Unité : comptes",
+        "examples": [
+          6
+        ],
+        "title": "Comptes renouvelables avec un solde positif"
       }
     },
     "required": [
       "loan_amnt",
       "annual_inc",
-      "home_ownership"
+      "dti",
+      "home_ownership",
+      "purpose",
+      "fico_range_low",
+      "revol_bal"
     ],
     "title": "PredictRequest",
     "type": "object"
@@ -64,20 +251,54 @@
   "examples": {
     "prudent": {
       "loan_amnt": 8000,
-      "annual_inc": 90000,
-      "dti": 9.5,
-      "home_ownership": "MORTGAGE"
+      "annual_inc": 95000,
+      "dti": 8.2,
+      "home_ownership": "MORTGAGE",
+      "purpose": "credit_card",
+      "fico_range_low": 780,
+      "revol_bal": 6500,
+      "inq_last_6mths": 0,
+      "mort_acc": 2,
+      "bc_open_to_buy": 45000,
+      "tot_hi_cred_lim": 320000,
+      "acc_open_past_24mths": 1,
+      "percent_bc_gt_75": 0,
+      "mo_sin_old_rev_tl_op": 260,
+      "num_rev_tl_bal_gt_0": 3
     },
     "moyen": {
       "loan_amnt": 12000,
-      "annual_inc": 55000,
-      "dti": 18.4,
-      "home_ownership": "RENT"
+      "annual_inc": 60000,
+      "dti": 18.5,
+      "home_ownership": "RENT",
+      "purpose": "debt_consolidation",
+      "fico_range_low": 700,
+      "revol_bal": 14000,
+      "inq_last_6mths": 1,
+      "mort_acc": 1,
+      "bc_open_to_buy": 9000,
+      "tot_hi_cred_lim": 150000,
+      "acc_open_past_24mths": 4,
+      "percent_bc_gt_75": 50,
+      "mo_sin_old_rev_tl_op": 150,
+      "num_rev_tl_bal_gt_0": 6
     },
     "risque": {
-      "loan_amnt": 30000,
-      "annual_inc": 32000,
-      "home_ownership": "RENT"
+      "loan_amnt": 25000,
+      "annual_inc": 38000,
+      "dti": 31.4,
+      "home_ownership": "RENT",
+      "purpose": "small_business",
+      "fico_range_low": 665,
+      "revol_bal": 21000,
+      "inq_last_6mths": 4,
+      "mort_acc": 0,
+      "bc_open_to_buy": 500,
+      "tot_hi_cred_lim": 30000,
+      "acc_open_past_24mths": 10,
+      "percent_bc_gt_75": 100,
+      "mo_sin_old_rev_tl_op": 48,
+      "num_rev_tl_bal_gt_0": 10
     }
   }
 }

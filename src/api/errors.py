@@ -145,6 +145,8 @@ def french_message(error: Mapping[str, Any]) -> str:
     if kind == "literal_error":
         expected = str(context.get("expected", "")).replace(" or ", " ou ")
         return f"valeur non permise, valeurs possibles : {expected}"
+    if kind == "string_too_long" and isinstance(context.get("max_length"), int):
+        return f"doit contenir au plus {context['max_length']} caractères"
     if kind == "not_allowed":
         # Erreur de schemas._member_of : elle ne cite que les valeurs permises par le contrat.
         return f"valeur non permise, valeurs possibles : {context.get('allowed', '')}"

@@ -454,6 +454,8 @@ def test_accepted_result_shapes(app, client, result):
         ({**PROMOTED, "model_version": None}, "(ensemble)"),
         ({**PROMOTED, "decision_threshold": 1.5}, "decision_threshold"),
         ({key: value for key, value in PROMOTED.items() if key != "run_id"}, "run_id"),
+        # Un R2 qui ne dit pas quel champion il fallait battre n'est pas conforme.
+        ({key: value for key, value in PROMOTED.items() if key != "champion_metric_value"}, "champion_metric_value"),
         (None, "status"),
         ("promoted", "status"),
     ],
@@ -469,13 +471,29 @@ def test_a_non_conforming_result_answers_500_without_its_values(app, client, cap
     assert post(client).status_code == 200
 
 
-@pytest.mark.parametrize("field", ["metric_value", "promotion_threshold", "decision_threshold"])
+@pytest.mark.parametrize("field", ["metric_value", "promotion_threshold", "champion_metric_value", "decision_threshold"])
 @pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
 def test_a_non_finite_number_answers_500(app, client, caplog, field, value):
     use(app, FakeTrainer(result={**REJECTED, field: value}))
     with caplog.at_level(logging.INFO, logger="neuraxion"):
         assert_error(post(client), 500, schemas.ErrorCode.INTERNAL_ERROR)
     assert field in caplog.text
+
+
+def test_a_result_without_a_champion_to_beat_is_accepted(app, client):
+    # Premier entraînement, ou modèle factice en service : seul le seuil a décidé.
+    use(app, FakeTrainer(result={**PROMOTED, "champion_metric_value": None}))
+    response = post(client)
+    assert response.status_code == 200
+    assert response.json()["champion_metric_value"] is None
+
+
+@pytest.mark.parametrize(("champion", "text"), [(0.69, "champion 0.6900"), (None, "aucun champion à battre")])
+def test_the_outcome_log_names_the_champion_to_beat(app, client, caplog, champion, text):
+    use(app, FakeTrainer(result={**REJECTED, "champion_metric_value": champion}))
+    with caplog.at_level(logging.INFO, logger="neuraxion"):
+        post(client)
+    assert text in caplog.text
 
 
 class CustomBase(BaseException):

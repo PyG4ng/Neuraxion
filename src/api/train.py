@@ -1,4 +1,4 @@
-"""Route POST /train (tâche A3) : entraîner un modèle et le promouvoir s'il atteint le seuil.
+"""Route POST /train (tâche A3) : entraîner un modèle et le promouvoir s'il atteint le seuil et bat le @champion.
 
 Contrôles, dans cet ordre :
 
@@ -63,7 +63,8 @@ NON_CONFORMING_DETAIL = (
 
 TrainAndPromote = Callable[[str], Any]
 
-FLOAT_FIELDS = ("metric_value", "promotion_threshold", "decision_threshold")
+# champion_metric_value peut aussi valoir None : seul un nombre y est contrôlé.
+FLOAT_FIELDS = ("metric_value", "promotion_threshold", "champion_metric_value", "decision_threshold")
 
 _LOCKS_GUARD = threading.Lock()
 _MISSING = object()
@@ -159,7 +160,9 @@ def to_response(result: Any) -> TrainResponse:
         )
         raise ApiError(500, ErrorCode.INTERNAL_ERROR, NON_CONFORMING_DETAIL) from None
     # Le contrat accepte NaN et l'infini, que le JSON écrirait null : ils sont refusés ici.
-    not_finite = [key for key in FLOAT_FIELDS if not math.isfinite(getattr(response, key))]
+    not_finite = [
+        key for key in FLOAT_FIELDS if (value := getattr(response, key)) is not None and not math.isfinite(value)
+    ]
     if not_finite:
         logger.error(
             "%s a renvoyé un résultat non conforme à TrainResponse (%s) : %s non fini.",
@@ -283,14 +286,15 @@ def _reload_served_model(state: State, promoted_version: str | None) -> bool:
         500: {"model": ErrorResponse, "description": "Entraînement en échec ou résultat non conforme."},
         501: {"model": ErrorResponse, "description": "train_and_promote (tâche R2) introuvable ou a levé NotImplementedError."},
     },
-    summary="Entraîner un modèle et le promouvoir s'il atteint le seuil avec les variables du contrat",
+    summary="Entraîner un modèle et le promouvoir s'il atteint le seuil, bat le @champion et a les variables du contrat",
 )
 def train(
     request: Request,
     train_and_promote: Annotated[TrainAndPromote, Depends(get_train_and_promote)],
     payload: TrainRequest | None = None,
 ) -> TrainResponse:
-    """Entraîne avec le préréglage demandé, puis R2 promeut le modèle s'il atteint le seuil avec les variables du contrat.
+    """Entraîne avec le préréglage demandé, puis R2 promeut le modèle s'il atteint le seuil, fait
+    mieux que le @champion en place et a les variables du contrat.
 
     Le corps est facultatif : sans corps, le préréglage est default. La réponse arrive à la
     fin de l'entraînement ; un second appel pendant ce temps reçoit 409.
@@ -330,26 +334,33 @@ def train(
         may_have_promoted = response.promoted
         promoted_version = response.model_version if response.promoted else None
         elapsed = round(time.perf_counter() - started, 1)
+        champion = (
+            "aucun champion à battre"
+            if response.champion_metric_value is None
+            else f"champion {response.champion_metric_value:.4f}"
+        )
         if response.promoted:
             logger.info(
-                "Entraînement terminé en %s s (préréglage %s, run %r) : %r %.4f (seuil %.4f), version %s promue @champion.",
+                "Entraînement terminé en %s s (préréglage %s, run %r) : %r %.4f (seuil %.4f, %s), version %s promue @champion.",
                 elapsed,
                 preset,
                 response.run_id,
                 response.metric_name,
                 response.metric_value,
                 response.promotion_threshold,
+                champion,
                 response.model_version,
             )
         else:
             logger.info(
-                "Entraînement terminé en %s s (préréglage %s, run %r) : %r %.4f (seuil %.4f), modèle refusé, @champion inchangé.",
+                "Entraînement terminé en %s s (préréglage %s, run %r) : %r %.4f (seuil %.4f, %s), modèle refusé, @champion inchangé.",
                 elapsed,
                 preset,
                 response.run_id,
                 response.metric_name,
                 response.metric_value,
                 response.promotion_threshold,
+                champion,
             )
         return response
     finally:

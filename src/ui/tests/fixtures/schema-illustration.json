@@ -1,0 +1,83 @@
+{
+  "contract_version": "illustration",
+  "request_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "loan_amnt": {
+        "description": "Unité : dollars",
+        "examples": [
+          12000
+        ],
+        "maximum": 40000,
+        "minimum": 1000,
+        "title": "Montant demandé",
+        "type": "number"
+      },
+      "annual_inc": {
+        "description": "Unité : dollars par an",
+        "examples": [
+          55000
+        ],
+        "minimum": 0,
+        "title": "Revenu annuel",
+        "type": "number"
+      },
+      "dti": {
+        "anyOf": [
+          {
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Unité : pourcentage",
+        "examples": [
+          18.4
+        ],
+        "title": "Taux d'endettement"
+      },
+      "home_ownership": {
+        "enum": [
+          "RENT",
+          "OWN",
+          "MORTGAGE"
+        ],
+        "examples": [
+          "RENT"
+        ],
+        "title": "Logement",
+        "type": "string"
+      }
+    },
+    "required": [
+      "loan_amnt",
+      "annual_inc",
+      "home_ownership"
+    ],
+    "title": "PredictRequest",
+    "type": "object"
+  },
+  "examples": {
+    "prudent": {
+      "loan_amnt": 8000,
+      "annual_inc": 90000,
+      "dti": 9.5,
+      "home_ownership": "MORTGAGE"
+    },
+    "moyen": {
+      "loan_amnt": 12000,
+      "annual_inc": 55000,
+      "dti": 18.4,
+      "home_ownership": "RENT"
+    },
+    "risque": {
+      "loan_amnt": 30000,
+      "annual_inc": 32000,
+      "home_ownership": "RENT"
+    }
+  }
+}

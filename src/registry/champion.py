@@ -1,6 +1,7 @@
 """Chargement du modèle @champion, servi par POST /predict (tâche R1).
 
-Conventions : docs/conventions_mlflow.md.
+champion_metric() lit aussi sa ROC-AUC de validation, que train_and_promote() compare à celle
+d'un nouveau modèle. Conventions : docs/conventions_mlflow.md.
 """
 
 import logging
@@ -16,7 +17,15 @@ from mlflow import MlflowClient
 from mlflow.exceptions import MlflowException
 from mlflow.protos.databricks_pb2 import RESOURCE_DOES_NOT_EXIST, ErrorCode
 
-from .conventions import VERSION_TAG_CONTRACT, VERSION_TAG_DECISION_THRESHOLD, model_alias, model_name
+from .conventions import (
+    TAG_DUMMY,
+    TAG_YES,
+    VERSION_TAG_CONTRACT,
+    VERSION_TAG_DECISION_THRESHOLD,
+    VERSION_TAG_ROC_AUC,
+    model_alias,
+    model_name,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +41,17 @@ class InvalidChampionError(ValueError):
     load_champion() la lève si cette version n'a pas de seuil de décision valide, ou si son modèle
     ne donne pas ses variables d'entrée. L'API la traite comme un champion inservable : POST
     /predict répond 503, au lieu de servir une autre version que celle du registre.
+    """
+
+
+class UnreadableChampionMetricError(ValueError):
+    """Le @champion en place n'a pas de ROC-AUC lisible, et ce n'est pas le modèle factice.
+
+    champion_metric() la lève au lieu de laisser le seuil seul décider : sinon, un vrai champion
+    dont le tag roc_auc_val manque ou a été mal saisi (0,6690 avec une virgule, par exemple)
+    serait remplacé par n'importe quel modèle qui atteint le seuil. train_and_promote() lit le
+    champion avant d'ouvrir le run : l'entraînement s'arrête sans run, sans version, et l'alias
+    ne bouge pas.
     """
 
 
@@ -58,6 +78,21 @@ class Champion:
     decision_threshold: float
     features: tuple[str, ...]
     contract_version: str | None
+
+
+@dataclass(frozen=True)
+class ChampionMetric:
+    """ROC-AUC de validation du @champion en place, telle que la renvoie champion_metric().
+
+    Attributs
+        version : numéro de la version désignée par l'alias ("3").
+        value : ROC-AUC sur la validation 2014, lue dans le tag de version roc_auc_val, ou None
+            pour le modèle factice de scripts/register_dummy_model.py (tag factice=oui), qui n'en
+            a pas.
+    """
+
+    version: str
+    value: float | None
 
 
 def load_champion() -> Champion | None:
@@ -109,7 +144,8 @@ def load_champion() -> Champion | None:
 def champion_version() -> str | None:
     """Numéro de la version désignée par @champion ("3"), ou None s'il n'y a pas de champion.
 
-    Ne charge pas le modèle. Sert à load_champion() et au script du modèle factice.
+    Ne charge pas le modèle. Sert à load_champion(), à champion_metric() et au script du modèle
+    factice.
 
     Lève
         ConnectionError si le serveur MLflow ne répond pas, comme load_champion().
@@ -124,6 +160,60 @@ def champion_version() -> str | None:
         raise
     version = registered.aliases.get(model_alias())
     return None if version is None else str(version)
+
+
+def champion_metric() -> ChampionMetric | None:
+    """ROC-AUC de validation du @champion en place, celle qu'un nouveau modèle doit battre.
+
+    Lit le tag roc_auc_val de la version désignée par l'alias, sans charger le modèle.
+    train_and_promote() l'appelle juste avant de décider de la promotion.
+
+    Renvoie
+        None s'il n'y a pas de champion. Sinon un ChampionMetric. Son value vaut None seulement
+        pour le modèle factice (tag factice=oui) sans tag roc_auc_val lisible : un avertissement
+        est alors écrit dans les logs, et seul le seuil de promotion décide.
+
+    Lève
+        UnreadableChampionMetricError si un autre champion n'a pas de tag roc_auc_val lisible :
+        absent, vide, pas un nombre (0,6690 avec une virgule), non fini ou hors de [0, 1]. Le
+        message est aussi écrit dans les logs, puisque POST /train n'y écrit pas celui d'une
+        exception.
+        ConnectionError si le serveur MLflow ne répond pas, comme champion_version().
+    """
+    version = champion_version()
+    if version is None:
+        return None
+    name, alias = model_name(), model_alias()
+    tags = MlflowClient().get_model_version(name, version).tags
+    raw = tags.get(VERSION_TAG_ROC_AUC)
+    value = _validation_metric(raw)
+    if value is not None:
+        return ChampionMetric(version=version, value=value)
+    if tags.get(TAG_DUMMY) == TAG_YES:
+        logger.warning(
+            "champion_metric : %s version %s (@%s) est le modèle factice, sans tag %s : "
+            "seul le seuil de promotion décidera.",
+            name, version, alias, VERSION_TAG_ROC_AUC,
+        )
+        return ChampionMetric(version=version, value=None)
+    message = (
+        f"{name} version {version} (@{alias}) n'a pas de tag {VERSION_TAG_ROC_AUC} lisible ({raw!r}) "
+        f"et n'est pas le modèle factice : la ROC-AUC à battre est inconnue. Corriger ce tag dans "
+        f"MLflow (un nombre entre 0 et 1, écrit avec un point), puis relancer l'entraînement."
+    )
+    logger.error("champion_metric : %s", message)
+    raise UnreadableChampionMetricError(message)
+
+
+def _validation_metric(raw: str | None) -> float | None:
+    """ROC-AUC lue dans un tag de version : un nombre fini entre 0 et 1, sinon None."""
+    if raw is None:
+        return None
+    try:
+        value = float(raw)
+    except ValueError:
+        return None
+    return value if math.isfinite(value) and 0 <= value <= 1 else None
 
 
 def _check_server(tracking_uri: str) -> None:

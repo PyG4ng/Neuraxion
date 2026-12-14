@@ -9,12 +9,14 @@ import {
   emptyValues,
   formatNumber,
   parseNumber,
+  tidyNumber,
+  ungroupNumber,
   validateForm,
   valuesFromExample,
 } from '../src/validation.js'
 
-const mockSchema = JSON.parse(readFileSync(new URL('../src/mock/schema.json', import.meta.url), 'utf8'))
-const fields = parseFields(mockSchema.request_schema)
+const illustrationSchema = JSON.parse(readFileSync(new URL('./fixtures/schema-illustration.json', import.meta.url), 'utf8'))
+const fields = parseFields(illustrationSchema.request_schema)
 const field = (name) => fields.find((candidate) => candidate.name === name)
 
 test('les nombres se saisissent à la française ou à l’anglaise', () => {
@@ -37,6 +39,80 @@ test('une espace n’est acceptée qu’entre des groupes de trois chiffres : «
     assert.ok(Number.isNaN(parseNumber(text)), `« ${text} » ne doit pas être corrigé en silence`)
   }
   assert.deepEqual(checkField(field('annual_inc'), '12 34'), { error: 'doit être un nombre' })
+})
+
+test('en entrant dans un champ, un nombre bien écrit perd ses espaces, sans changer sa valeur', () => {
+  const number = field('annual_inc')
+  const integer = { name: 'open_acc', kind: 'integer', valueType: 'integer', required: true }
+  const cases = [
+    [number, '60\u202f000', '60000'],
+    [number, ' 1 234 567,5 ', '1234567,5'],
+    // Collé avec une tabulation ou un retour à la ligne autour.
+    [number, '\t12 000\n', '12000'],
+    [number, '1\u00a0234', '1234'],
+    [number, '12000', '12000'],
+    [number, '18,4', '18,4'],
+    [integer, '-1 234', '-1234'],
+    // Hors bornes mais bien écrit : les espaces partent aussi, le message reste.
+    [number, '-5 000', '-5000'],
+  ]
+  for (const [target, text, plain] of cases) {
+    assert.equal(ungroupNumber(target, text), plain, JSON.stringify(text))
+    assert.equal(JSON.stringify(checkField(target, plain)), JSON.stringify(checkField(target, text)), `même résultat pour ${JSON.stringify(text)}`)
+  }
+  // Un texte qui n'est pas un nombre bien écrit reste tel quel : l'utilisateur voit ce qu'il a tapé.
+  for (const text of ['12 34', '1  234', 'abc', ' 12e3 ', '']) assert.equal(ungroupNumber(number, text), text, JSON.stringify(text))
+  // Liste et texte libre ne sont jamais touchés.
+  assert.equal(ungroupNumber({ name: 'grade', kind: 'select', options: ['A'] }, '0'), '0')
+  assert.equal(ungroupNumber({ name: 'emp_title', kind: 'text' }, '1 000'), '1 000')
+})
+
+test('en quittant le champ, un nombre accepté est regroupé à la française, sans changer sa valeur', () => {
+  const number = field('annual_inc')
+  const integer = { name: 'open_acc', kind: 'integer', valueType: 'integer', required: true }
+  const signed = { name: 'ecart', kind: 'number', valueType: 'number', required: true }
+  const cases = [
+    [number, '6000', '6\u202f000'],
+    [number, '12000.5', '12\u202f000,5'],
+    [number, '0012345,50', '12\u202f345,50'],
+    [number, '1 234,000', '1\u202f234'],
+    [number, '12,', '12'],
+    [number, ',5', '0,5'],
+    [number, '40\u202f000', '40\u202f000'],
+    [integer, '3,000', '3'],
+    [integer, ' 10 ', '10'],
+    [integer, '-0', '0'],
+    [integer, '+7', '7'],
+    [integer, '-1234', '-1\u202f234'],
+    [signed, '-0,50', '-0,50'],
+    [signed, '-12000.5', '-12\u202f000,5'],
+  ]
+  for (const [target, text, tidy] of cases) {
+    assert.equal(tidyNumber(target, text), tidy, JSON.stringify(text))
+    const before = checkField(target, text)
+    const after = checkField(target, tidy)
+    // Comparées comme elles partent dans le corps JSON : -0 s'y écrit 0.
+    assert.equal(JSON.stringify(after.value), JSON.stringify(before.value), `même valeur pour ${JSON.stringify(text)}`)
+    assert.equal(after.error, undefined)
+    assert.equal(tidyNumber(target, tidy), tidy, `regrouper deux fois ne change plus rien : ${JSON.stringify(tidy)}`)
+  }
+  // Un texte refusé reste tel quel : l'utilisateur voit ce qu'il a tapé, avec le message.
+  for (const text of ['abc', ' 12e3 ', '-5', ' -5 ', '12 34', '']) {
+    assert.equal(tidyNumber(number, text), text, JSON.stringify(text))
+  }
+  assert.equal(tidyNumber(integer, '3,5'), '3,5')
+  assert.equal(tidyNumber(integer, '9 007 199 254 740 993'), '9 007 199 254 740 993')
+  assert.equal(tidyNumber({ name: 'grade', kind: 'select', options: ['A'] }, '0'), '0')
+  assert.equal(tidyNumber({ name: 'emp_title', kind: 'text' }, ' 1 000 '), ' 1 000 ')
+})
+
+test('modifier un exemple : entrer, effacer un 0, sortir donne « 6 000 », jamais « 60 00 »', () => {
+  const number = field('annual_inc')
+  const entered = ungroupNumber(number, '60\u202f000')
+  const edited = entered.slice(0, -1)
+  assert.equal(edited, '6000')
+  assert.deepEqual(checkField(number, edited), { value: 6000 })
+  assert.equal(tidyNumber(number, edited), '6\u202f000')
 })
 
 test('un entier est contrôlé sur le texte saisi, que la conversion arrondirait sans prévenir', () => {
@@ -114,7 +190,7 @@ test('un formulaire vide n’est pas envoyé et chaque champ obligatoire est sig
 })
 
 test('chaque exemple de GET /schema remplit le formulaire et repart à l’identique', () => {
-  for (const [profile, example] of Object.entries(mockSchema.examples)) {
+  for (const [profile, example] of Object.entries(illustrationSchema.examples)) {
     const { payload, errors } = validateForm(fields, valuesFromExample(fields, example))
     assert.deepEqual(errors, {}, `exemple ${profile}`)
     assert.deepEqual(payload, example, `exemple ${profile}`)
@@ -122,14 +198,30 @@ test('chaque exemple de GET /schema remplit le formulaire et repart à l’ident
 })
 
 test('un exemple sans champ facultatif laisse ce champ vide', () => {
-  const values = valuesFromExample(fields, mockSchema.examples.risque)
+  const values = valuesFromExample(fields, illustrationSchema.examples.risque)
   assert.equal(values.dti, '')
   assert.equal(values.home_ownership, '0')
-  assert.equal(values.loan_amnt, '30000')
+  assert.equal(values.loan_amnt, '30\u202f000')
 })
 
 test('l’aide sous chaque champ donne les bornes et l’unité', () => {
   assert.equal(describeField(field('loan_amnt')), `Entre ${formatNumber(1000)} et ${formatNumber(40000)} · dollars`)
   assert.equal(describeField(field('annual_inc')), 'Au moins 0 · dollars par an')
   assert.equal(describeField(field('home_ownership')), '')
+})
+
+test('un exemple remplit les nombres groupés par milliers, sans arrondi, et repart à l’identique', () => {
+  const amount = { ...field('loan_amnt'), min: undefined, max: undefined }
+  const cases = [
+    [12000, '12 000'],
+    [1234567.891234, '1 234 567,891234'],
+    [999, '999'],
+    [-45000.5, '-45 000,5'],
+    [0.000123, '0,000123'],
+  ]
+  for (const [value, text] of cases) {
+    const values = valuesFromExample([amount], { loan_amnt: value })
+    assert.equal(values.loan_amnt, text, String(value))
+    assert.equal(checkField(amount, values.loan_amnt).value, value, text)
+  }
 })

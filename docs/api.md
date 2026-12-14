@@ -9,10 +9,10 @@ Chaque exemple JSON précédé d'un commentaire `exemple` est vérifié par `tes
 | Route | Rôle | Tâche qui l'implémente | Réponse actuelle |
 |---|---|---|---|
 | `POST /predict` | prédire le risque de défaut d'une demande | A2 | 200 |
-| `POST /train` | entraîner, puis promouvoir si le seuil est atteint et les variables sont celles du contrat | A3 | 200 (modèle promu ou refusé) |
+| `POST /train` | entraîner, puis promouvoir si le modèle atteint le seuil, bat le `@champion` en place et a les variables du contrat | A3 | 200 (modèle promu ou refusé) |
 | `GET /health` | état de l'API, de la base et du modèle | A1 | 200 |
 | `GET /schema` | contrat de données pour le formulaire | A1 | 200 |
-| `POST /feedback` | accord ou désaccord avec une décision (facultatif) | F1 | 200 |
+| `POST /feedback` | accord ou désaccord avec une décision, commentaire facultatif (facultatif) | F1 | 200 |
 
 Une route posée par le contrat mais pas encore écrite répondrait 501 au format d'erreur commun, en nommant la tâche qui doit la remplir. Aucune ne l'est aujourd'hui : depuis la livraison de R2 (#14), `POST /train` ne répond plus 501 que dans les cas décrits sous « Raccord avec R2 ». Toutes les erreurs, y compris les erreurs de validation (422), les routes inconnues (404) et les erreurs imprévues (500), ont le format commun ci-dessous (`src/api/errors.py`).
 
@@ -221,13 +221,13 @@ Corps seul :
 
 | Préréglage | Usage | Résultat attendu sur 2014 |
 |---|---|---|
-| `default` | toute la période d'entraînement, configuration choisie par M4 (notebook 07, voir `config/training.yaml`) | promu : environ 0,669 de ROC-AUC sur les vrais prêts avec le contrat v1 |
-| `rapide` | 50 000 prêts tirés avec la graine | promu : environ 0,66, au-dessus du seuil |
+| `default` | toute la période d'entraînement, configuration choisie par M4 (notebook 07, voir `config/training.yaml`) | refusé : environ 0,669 de ROC-AUC sur les vrais prêts avec le contrat v1, autant que le champion entraîné au démarrage avec ce même préréglage ; promu seulement s'il n'y a pas encore de champion |
+| `rapide` | 50 000 prêts tirés avec la graine | refusé : environ 0,660, au-dessus du seuil mais sous le champion `default` (M4, notebook 07) |
 | `faible` | régression logistique sur deux variables, pour montrer un refus | refusé : 0,587, sous le seuil (M2, `docs/protocole_validation.md`) ; il n'utilise en outre que deux des quinze variables du contrat |
 
-Le seuil de promotion vaut 0,6502 (`promotion.threshold` de `config/training.yaml`). Un refus n'est pas une erreur : la réponse est 200, avec `status` à `rejected`. R2 exige une ROC-AUC au moins égale au seuil et les mêmes variables que le contrat ; elle ne compare pas le score à celui du champion en place : `rapide` lancé après `default` remplace donc le champion par un modèle un peu moins bon. Pour montrer une promotion puis un refus, enchaîner `default` puis `faible`.
+Le seuil de promotion vaut 0,6502 (`promotion.threshold` de `config/training.yaml`). Un refus n'est pas une erreur : la réponse est 200, avec `status` à `rejected`. R2 exige une ROC-AUC au moins égale au seuil, strictement supérieure à celle du `@champion` en place, et les mêmes variables que le contrat. Le premier entraînement, celui du démarrage, n'a pas de champion à battre : seul le seuil décide. Ensuite, le pipeline étant déterministe, `default` relancé retrouve exactement la ROC-AUC du champion et `rapide` reste en dessous : les trois préréglages sont refusés, chacun pour sa raison. Pour montrer les deux refus, enchaîner `rapide` (refusé face au champion) puis `faible` (refusé sous le seuil) ; la promotion se voit dans MLflow, sur le run `train-default` du démarrage.
 
-Réponse 200, modèle promu (métrique de `default` avec le contrat v1 ; `run_id`, version et seuil de décision fictifs) :
+Réponse 200, modèle promu : c'est le premier, il n'y avait pas de champion à battre (`champion_metric_value` à `null`) et seul le seuil a décidé. Métrique et seuil de décision de `default` avec le contrat v1 ; `run_id` fictif. Un modèle qui bat le champion reçoit la même réponse, avec la ROC-AUC du champion battu dans `champion_metric_value`.
 
 <!-- exemple: TrainResponse -->
 ```json
@@ -237,13 +237,31 @@ Réponse 200, modèle promu (métrique de `default` avec le contrat v1 ; `run_id
   "metric_name": "roc_auc",
   "metric_value": 0.669,
   "promotion_threshold": 0.6502,
+  "champion_metric_value": null,
   "promoted": true,
-  "model_version": "4",
-  "decision_threshold": 0.62
+  "model_version": "1",
+  "decision_threshold": 0.38
 }
 ```
 
-Réponse 200, modèle refusé : l'alias `@champion` ne bouge pas. Le run est enregistré dans MLflow avec le tag `decision` à `rejected`, et le refus est journalisé ; si l'écriture de ce tag échoue par une `MlflowException`, l'échec est journalisé et la réponse ne change pas (toute autre exception donne une 500). Métrique de `faible` d'après M2 ; `run_id` et seuil de décision fictifs.
+Réponse 200, modèle refusé : l'alias `@champion` ne bouge pas. Le run est enregistré dans MLflow avec le tag `decision` à `rejected`, et le refus est journalisé avec sa cause ; si l'écriture de ce tag échoue par une `MlflowException`, l'échec est journalisé et la réponse ne change pas (toute autre exception donne une 500). Premier cas, refusé face au champion : `rapide` atteint le seuil, mais pas la ROC-AUC du champion `default`. Métriques des deux préréglages d'après M4 ; `run_id` et seuil de décision fictifs.
+
+<!-- exemple: TrainResponse -->
+```json
+{
+  "status": "rejected",
+  "run_id": "5e4d3c2b1a0f49e8d7c6b5a4f3e2d1c0",
+  "metric_name": "roc_auc",
+  "metric_value": 0.6598,
+  "promotion_threshold": 0.6502,
+  "champion_metric_value": 0.669,
+  "promoted": false,
+  "model_version": null,
+  "decision_threshold": 0.4
+}
+```
+
+Second cas, refusé sous le seuil. Métrique de `faible` d'après M2 ; `run_id` et seuil de décision fictifs.
 
 <!-- exemple: TrainResponse -->
 ```json
@@ -253,13 +271,14 @@ Réponse 200, modèle refusé : l'alias `@champion` ne bouge pas. Le run est enr
   "metric_name": "roc_auc",
   "metric_value": 0.587,
   "promotion_threshold": 0.6502,
+  "champion_metric_value": 0.669,
   "promoted": false,
   "model_version": null,
   "decision_threshold": 0.5
 }
 ```
 
-La décision de promotion est prise par R2 (lot P3) : pour la ROC-AUC, la promotion exige `metric_value >= promotion_threshold` (`should_promote()`) et les mêmes variables que le contrat de données. Un modèle dont les variables diffèrent est refusé même au-dessus du seuil, puisque l'API ne pourrait pas le servir. La réponse ne refait pas ce calcul, mais son modèle Pydantic vérifie sa cohérence interne :
+La décision de promotion est prise par R2 (lot P3) : pour la ROC-AUC, la promotion exige `metric_value >= promotion_threshold`, puis, s'il y a un champion, `metric_value > champion_metric_value` (`should_promote()`) : un modèle égal au champion ne prend pas sa place. Elle exige enfin les mêmes variables que le contrat de données : un modèle dont les variables diffèrent est refusé même s'il passe les deux comparaisons, puisque l'API ne pourrait pas le servir. `champion_metric_value` est lu dans le tag `roc_auc_val` de la version du champion, juste avant la décision. Il vaut `null` s'il n'y a pas de champion, ou si le champion est le modèle factice de `scripts/register_dummy_model.py` (tag de version `factice=oui`), qui n'a pas ce tag : seul le seuil décide alors, et les logs le signalent. Un vrai champion sans `roc_auc_val` lisible (tag absent ou vide, écrit avec une virgule, `nan`, hors de 0 à 1) arrête l'entraînement avant le run : `champion_metric()` lève `UnreadableChampionMetricError` (une `ValueError`), la route répond 500, aucune version n'est créée et `@champion` ne bouge pas. Les logs donnent la cause, avec la version et la valeur lue. On corrige le tag dans MLflow (un nombre entre 0 et 1, écrit avec un point), puis on relance. La réponse ne refait pas ce calcul, mais son modèle Pydantic vérifie sa cohérence interne :
 
 - `status` vaut `promoted` si et seulement si `promoted` est vrai ;
 - `model_version` est renseigné si et seulement si le modèle est promu, et c'est alors un entier écrit en texte.
@@ -291,7 +310,7 @@ Un seul entraînement à la fois : la route prend un verrou sans attendre, et un
 
 Le verrou est libéré à la fin de l'entraînement, qu'il réussisse ou échoue, même si le client s'est déconnecté entre-temps. Il vaut pour un processus : l'API doit tourner avec un seul processus uvicorn et une seule instance : `--workers 1` explicitement, car uvicorn lit aussi la variable `WEB_CONCURRENCY` quand l'option manque, point à reprendre dans la commande de démarrage du backend (tâche I1). La route est synchrone : FastAPI l'exécute dans un fil, si bien que `/health`, `/schema` et `/predict` continuent de répondre pendant l'entraînement.
 
-En dehors des cas 501 décrits sous « Raccord avec R2 » (fichier du module absent, fonction non appelable, `NotImplementedError` à l'appel), une exception levée par `train_and_promote` ou à l'import de son module pendant la requête, `sys.exit()`, toute autre `BaseException` et une erreur HTTP (`ApiError`, `HTTPException`) compris, donne une 500 `INTERNAL_ERROR` : R2 ne choisit ni le statut ni le message renvoyés au client. Elle est journalisée avec son type et ses cadres dans `src/`, sans son message. Un module introuvable pendant l'import de `src.registry.promotion` par la route est nommé dans les logs ; s'il remonte de l'appel, les logs donnent son type et ses cadres. Un résultat qui ne respecte pas `TrainResponse`, ou dont la métrique ou un seuil vaut `NaN` ou l'infini, donne aussi une 500. Les logs nomment les champs fautifs, sans leurs valeurs, quand l'erreur porte sur un champ ; une incohérence entre champs (`status` et `promoted`, par exemple) est notée `(ensemble)`, et un résultat asynchrone a son propre message.
+En dehors des cas 501 décrits sous « Raccord avec R2 » (fichier du module absent, fonction non appelable, `NotImplementedError` à l'appel), une exception levée par `train_and_promote` ou à l'import de son module pendant la requête, `sys.exit()`, toute autre `BaseException` et une erreur HTTP (`ApiError`, `HTTPException`) compris, donne une 500 `INTERNAL_ERROR` : R2 ne choisit ni le statut ni le message renvoyés au client. Elle est journalisée avec son type et ses cadres dans `src/`, sans son message. Un module introuvable pendant l'import de `src.registry.promotion` par la route est nommé dans les logs ; s'il remonte de l'appel, les logs donnent son type et ses cadres. Un résultat qui ne respecte pas `TrainResponse`, ou dont une métrique ou un seuil vaut `NaN` ou l'infini (`champion_metric_value` peut seulement valoir `null`), donne aussi une 500. Les logs nomment les champs fautifs, sans leurs valeurs, quand l'erreur porte sur un champ ; une incohérence entre champs (`status` et `promoted`, par exemple) est notée `(ensemble)`, et un résultat asynchrone a son propre message.
 
 ### Rechargement du modèle servi
 
@@ -304,15 +323,15 @@ R2 est livrée (#14) : `train_and_promote(preset)` est dans `src/registry/promot
 Ce que la route attend de R2 :
 
 - `train_and_promote(preset)` est synchrone et reçoit `default`, `rapide` ou `faible` en argument positionnel ;
-- elle renvoie une `TrainResponse`, un dictionnaire ou un objet qui ont au moins les huit champs de la réponse ci-dessus ; un champ en plus est ignoré, et les valeurs sont validées selon les règles souples de Pydantic (un entier pour un nombre décimal, par exemple) ;
+- elle renvoie une `TrainResponse`, un dictionnaire ou un objet qui ont au moins les neuf champs de la réponse ci-dessus ; un champ en plus est ignoré, et les valeurs sont validées selon les règles souples de Pydantic (un entier pour un nombre décimal, par exemple) ;
 - elle lève une exception si l'entraînement échoue (préréglage absent de `config/training.yaml`, données manquantes) ;
-- en cas de promotion seulement, elle enregistre une nouvelle version, y pose le tag `decision_threshold` et déplace elle-même `@champion` ; la route ne touche pas au Model Registry.
+- en cas de promotion seulement, elle enregistre une nouvelle version, y pose les tags `decision_threshold` et `roc_auc_val` et déplace elle-même `@champion` ; la route ne touche pas au Model Registry.
 
 Ce qui est vérifié, et ce qui reste à faire :
 
 1. La valeur renvoyée par `train_and_promote` passe `TrainResponse` pour les trois préréglages : `tests/registry/test_train_and_promote.py::test_le_resultat_est_la_reponse_de_post_train`, sur des prêts synthétiques et un MLflow local.
 2. Après une promotion, si le rechargement réussit, `/predict` sert la nouvelle version : c'est testé avec un faux `@champion` et le vrai `app.state.reload_model` de A2 (`tests/api/test_train.py::test_a_promotion_makes_predict_serve_the_new_version`, et sur PostgreSQL `tests/db/test_api_postgres.py::test_the_recorded_version_follows_a_promotion`).
-3. Reste à faire : un appel complet de `POST /train` sur la vraie table d'entraînement, avec le MLflow de Compose, qui vérifie que `default` est promu, que `/predict` et `/health` donnent la nouvelle version, puis que `faible` est refusé sans déplacer `@champion`. L'issue #21 demande explicitement le contrôle de la nouvelle version par `/predict`. Le scénario prévu utilisera le Compose complet (I1, PR #64), à la répétition de la démonstration (S6, #40).
+3. Reste à faire : un appel complet de `POST /train` sur la vraie table d'entraînement, avec le MLflow de Compose, qui vérifie qu'un modèle qui bat le champion est promu (sur un registre dont le champion est le modèle factice, sans tag `roc_auc_val`, `default` suffit), que `/predict` et `/health` donnent la nouvelle version, puis que `rapide` et `faible` sont refusés sans déplacer `@champion`. Les deux refus ont été vérifiés le 14 décembre 2026 sur le Compose complet, face au champion entraîné au démarrage (`docs/demo.md`, étapes 6 et 7) : il reste la promotion. L'issue #21 demande explicitement le contrôle de la nouvelle version par `/predict`. Le scénario prévu utilisera le Compose complet (I1, PR #64), à la répétition de la démonstration (S6, #40).
 
 Les tests (`tests/api/test_train.py`) remplacent `train_and_promote` par une fausse fonction (`app.dependency_overrides[train.get_train_and_promote]`) ou par un faux module `src.registry.promotion`.
 
@@ -379,36 +398,47 @@ Réponse 200 avec le contrat v1 (une propriété par ligne) :
 
 ## POST /feedback (facultatif)
 
-Un choix fermé, sans texte libre, rattaché à une inférence existante. Le feedback ne sert pas à l'entraînement : l'issue réelle d'un prêt n'est connue qu'après 36 mois.
+Un choix fermé, rattaché à une inférence existante, avec un commentaire facultatif de 500 caractères au plus. Le feedback ne sert pas à l'entraînement : l'issue réelle d'un prêt n'est connue qu'après 36 mois.
 
 <!-- exemple: FeedbackRequest -->
 ```json
-{"inference_id": "6f1c2a7e-3b4d-4c8a-9e21-5d7f0a1b2c3d", "feedback": "disagree"}
+{"inference_id": "6f1c2a7e-3b4d-4c8a-9e21-5d7f0a1b2c3d", "feedback": "disagree", "comment": "Revenus stables depuis dix ans : le refus paraît sévère."}
+```
+
+Sans commentaire, `comment` peut être omis ou valoir `null` :
+
+<!-- exemple: FeedbackRequest -->
+```json
+{"inference_id": "6f1c2a7e-3b4d-4c8a-9e21-5d7f0a1b2c3d", "feedback": "agree"}
 ```
 
 <!-- exemple: FeedbackResponse -->
 ```json
-{"inference_id": "6f1c2a7e-3b4d-4c8a-9e21-5d7f0a1b2c3d", "feedback": "disagree"}
+{"inference_id": "6f1c2a7e-3b4d-4c8a-9e21-5d7f0a1b2c3d", "feedback": "disagree", "comment": "Revenus stables depuis dix ans : le refus paraît sévère."}
 ```
 
-Erreurs : 404 si l'inférence n'existe pas ou a été enregistrée en erreur, 422 pour une autre valeur que `agree` ou `disagree`, 503 si la base ne répond pas, 500 si la colonne manque et que le rôle ne peut pas la créer.
+La réponse contient toujours `comment` : le commentaire enregistré, ou `null`.
+
+Erreurs : 404 si l'inférence n'existe pas ou a été enregistrée en erreur, 422 pour une autre valeur que `agree` ou `disagree` ou pour un commentaire refusé, 503 si la base ne répond pas, 500 si une colonne du feedback manque et que le rôle ne peut pas la créer.
 
 Comportement (F1, `src/api/feedback.py`) :
 
 - `inference_id` est celui d'une réponse 200 de `POST /predict`. Une inférence enregistrée en erreur n'a pas de décision : elle répond 404 comme une inférence inconnue (`NOT_FOUND`) ;
-- le choix est écrit dans la colonne `feedback` de la ligne ; un nouvel appel le remplace ;
+- le choix est écrit dans la colonne `feedback` de la ligne, le commentaire dans `feedback_comment` ; un nouvel appel remplace les deux : un avis envoyé sans commentaire efface le commentaire précédent ;
+- `comment` est facultatif : une chaîne de 500 caractères au plus, espaces compris, ou `null`. Les caractères sont comptés en points de code Unicode ; la zone de texte de l'interface compte en unités UTF-16 (un emoji en vaut deux) et reste donc en deçà de cette borne. Les espaces de début et de fin sont retirés ; un commentaire vide ou fait seulement d'espaces est enregistré comme `null`. Une valeur qui n'est pas une chaîne, une chaîne trop longue ou qui contient le caractère NUL (que PostgreSQL ne sait pas stocker) est refusée (422, champ `comment`), sans être recopiée ;
+- le commentaire est un texte libre, qui peut contenir des données personnelles : l'API ne l'écrit jamais dans ses journaux, ni après un 200, ni après un refus. Les journaux du serveur PostgreSQL sont une autre affaire : avec les réglages par défaut du Compose, une écriture réussie de l'API n'y laisse pas le commentaire, mais une écriture SQL directe refusée par la contrainte `CHECK` y recopie la ligne refusée, et activer `log_statement` y ferait apparaître chaque commentaire. L'interface demande de n'y écrire ni nom, ni coordonnées, ni information personnelle ;
 - `feedback` n'accepte que `agree` ou `disagree`, en minuscules : tout autre texte, une autre casse, une valeur vide ou d'un autre type est refusé (422 `VALIDATION_ERROR`, champ `feedback`), de même qu'un champ en plus (`champ inconnu`). Un `inference_id` qui n'est pas un UUID est refusé (422, champ `inference_id`). Une valeur refusée n'est recopiée ni dans la réponse ni dans les logs ; la valeur acceptée est renvoyée dans la réponse 200, mais pas journalisée. Après un 200, les logs gardent l'identifiant de l'inférence, que l'API a généré et que `POST /predict` journalise déjà ; après un 404 ou un 503, l'identifiant reçu n'est pas journalisé, puisque aucune ligne ne prouve qu'il vient de l'API ;
 - base injoignable ou non configurée : 503 `DATABASE_UNAVAILABLE`. Si la connexion tombe pendant la validation de la transaction, le choix peut être enregistré malgré ce 503 : le message dit donc que l'enregistrement n'a pas pu être confirmé. Renvoyer le même choix redonne le même résultat, tant qu'aucun autre avis n'a été envoyé entre-temps : chaque appel remplace le précédent ;
 - ligne verrouillée par une autre transaction : la route attend au plus 2 s (`lock_timeout`), puis répond 503 `DATABASE_UNAVAILABLE` sans rien enregistrer. Sur le chemin qui complète le schéma, c'est le délai de `create_schema()` qui s'applique (5 s par verrou attendu) ;
-- si la table ou la colonne manque encore (base absente au démarrage), la route exécute `create_schema()` puis réessaie une fois. Compléter le schéma demande d'être propriétaire de la table : avec les seuls droits ci-dessous, la route répond alors 500 `INTERNAL_ERROR`, et il faut lancer `uv run python -m src.db.init_db` avec le rôle propriétaire, puis refaire le `GRANT` ci-dessous (un droit sur une colonne disparaît avec elle) ;
+- si la table ou une colonne du feedback manque encore (base absente au démarrage), la route exécute `create_schema()` puis réessaie une fois. Compléter le schéma demande d'être propriétaire de la table : avec les seuls droits ci-dessous, la route répond alors 500 `INTERNAL_ERROR`, et il faut lancer `uv run python -m src.db.init_db` avec le rôle propriétaire, puis refaire le `GRANT` ci-dessous (un droit sur une colonne disparaît avec elle) ;
 - le feedback n'est jamais utilisé pour l'entraînement (décision d'équipe H14) : il sert seulement à suivre l'avis des utilisateurs sur les décisions.
 
-Droits PostgreSQL du rôle de l'API pour cette route : `SELECT` sur `id` et `status`, `UPDATE` sur `feedback`, par exemple `GRANT SELECT (id, status), UPDATE (feedback) ON inferences TO <rôle>`. La colonne doit déjà exister (créée par le rôle propriétaire de la table). Si la table n'est pas dans le schéma `public`, le rôle a aussi besoin de `USAGE` sur son schéma.
+Droits PostgreSQL du rôle de l'API pour cette route : `SELECT` sur `id` et `status`, `UPDATE` sur `feedback` et `feedback_comment`, par exemple `GRANT SELECT (id, status), UPDATE (feedback, feedback_comment) ON inferences TO <rôle>`. Les colonnes doivent déjà exister (créées par le rôle propriétaire de la table). Un rôle qui avait reçu l'ancien `GRANT`, sans `feedback_comment`, reçoit une erreur 500 tant que ce `GRANT` n'est pas refait. Si la table n'est pas dans le schéma `public`, le rôle a aussi besoin de `USAGE` sur son schéma.
 
 Pour suivre les avis :
 
 ```sql
-SELECT decision, feedback, count(*)
+SELECT decision, feedback, count(*), count(feedback_comment) AS commentaires
 FROM inferences
 WHERE status = 'success'
 GROUP BY decision, feedback;
@@ -422,7 +452,7 @@ Créée par `src/db/schema.sql`, que le backend exécute à chaque démarrage (`
 uv run python -m src.db.init_db
 ```
 
-La commande lit les variables `POSTGRES_*`, affiche `Table inferences prête (src/db/schema.sql).` et sort avec le code 0, ou affiche `Schéma non créé : ...` et sort avec le code 1, sans le message de psycopg. Le script est idempotent : une table qui existe déjà garde ses lignes, et seuls les index et la colonne `feedback` manquants sont créés.
+La commande lit les variables `POSTGRES_*`, affiche `Table inferences prête (src/db/schema.sql).` et sort avec le code 0, ou affiche `Schéma non créé : ...` et sort avec le code 1, sans le message de psycopg. Le script est idempotent : une table qui existe déjà garde ses lignes, et seuls les index et les colonnes `feedback` et `feedback_comment` manquants sont créés.
 
 | Colonne | Type | Rôle |
 |---|---|---|
@@ -438,6 +468,7 @@ La commande lit les variables `POSTGRES_*`, affiche `Table inferences prête (sr
 | `error_message` | text | cause maîtrisée de l'échec, non vide si `status = 'error'`, vide sinon ; jamais un message d'exception brut qui recopierait la demande |
 | `latency_ms` | integer | durée du traitement en millisecondes |
 | `feedback` | text | `agree` ou `disagree`, posé par `POST /feedback` (F1) ; vide tant qu'aucun avis n'est donné |
+| `feedback_comment` | text | commentaire facultatif de l'avis, 500 caractères au plus, jamais vide ni fait seulement d'espaces, de tabulations ou de sauts de ligne ; vide sans commentaire |
 
 Règles :
 
@@ -449,8 +480,8 @@ Règles :
 - la décision enregistrée suit le seuil : `reject` si `prediction >= decision_threshold`, sinon `approve` (contrainte `CHECK`) ;
 - une ligne `error` garde les valeurs déjà connues (version du modèle, par exemple) et laisse vides les autres ;
 - ni adresse IP ni navigateur ne sont enregistrés, et les logs ne contiennent pas les données de la demande ;
-- la colonne `feedback` (F1) est ajoutée à la fin de `src/db/schema.sql` par `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`, avec sa contrainte `CHECK (feedback IN ('agree', 'disagree'))` : une table créée avant F1 est complétée au démarrage suivant, sans perdre ses lignes. Cet `ALTER TABLE` prend un verrou exclusif bref à chaque passage. `create_schema()` borne à 5 s l'attente de chaque verrou (`lock_timeout`, posé avant le verrou consultatif) : une transaction restée ouverte sur la table, ou une autre création bloquée, retarde le démarrage de 5 s par verrou attendu (environ 10 s pour une instance qui démarre pendant qu'une autre attend déjà : verrou consultatif, puis table), puis la création échoue (`LockNotAvailable`, journalisée) et le démarrage continue. `CREATE INDEX IF NOT EXISTS` verrouille aussi la table à chaque passage, sous le même délai. Pendant cette attente, les écritures des autres instances patientent aussi ;
-- `POST /feedback` n'écrit un feedback que sur une ligne `success` (condition de sa requête `UPDATE`) ; la contrainte `CHECK` porte seulement sur la valeur, une écriture SQL directe sur une ligne `error` reste donc possible.
+- les colonnes `feedback` (F1) et `feedback_comment` sont ajoutées à la fin de `src/db/schema.sql` par un seul `ALTER TABLE` à deux `ADD COLUMN IF NOT EXISTS`, avec leurs contraintes `CHECK (feedback IN ('agree', 'disagree'))` et `CHECK (char_length(feedback_comment) <= 500 AND btrim(feedback_comment, E' \t\n\r') <> '')` : une table créée avant elles est complétée au démarrage suivant, sans perdre ses lignes. Cet `ALTER TABLE` prend un verrou exclusif bref à chaque passage. Seul le passage qui ajoute une colonne relit la table pour vérifier sa contrainte `CHECK`, sous ce verrou : quelques millisecondes pour les inférences d'une démonstration, plus longtemps sur une très grosse table, qu'il vaut alors mieux compléter hors des heures d'usage avec `uv run python -m src.db.init_db`. `create_schema()` borne à 5 s l'attente de chaque verrou (`lock_timeout`, posé avant le verrou consultatif) : une transaction restée ouverte sur la table, ou une autre création bloquée, retarde le démarrage de 5 s par verrou attendu (environ 10 s pour une instance qui démarre pendant qu'une autre attend déjà : verrou consultatif, puis table), puis la création échoue (`LockNotAvailable`, journalisée) et le démarrage continue. `CREATE INDEX IF NOT EXISTS` verrouille aussi la table à chaque passage, sous le même délai. Pendant cette attente, les écritures des autres instances patientent aussi ;
+- `POST /feedback` n'écrit un feedback que sur une ligne `success` (condition de sa requête `UPDATE`) ; les contraintes `CHECK` portent seulement sur les valeurs, une écriture SQL directe sur une ligne `error`, ou d'un commentaire sans avis, reste donc possible.
 
 Pour retrouver une inférence et la version du modèle :
 
@@ -468,13 +499,13 @@ Deux dossiers :
 - `tests/api` : l'API sans base ni MLflow (fausses connexions, faux `@champion`, fausse `train_and_promote`). Les variables `POSTGRES_*` y sont retirées pendant chaque test ;
 - `tests/db` : l'application complète contre un vrai PostgreSQL, configuré par les variables `POSTGRES_*` (`src/db/connection.py`).
 
-Sans configuration PostgreSQL (ni `POSTGRES_USER`, ni `POSTGRES_PASSWORD`, ni `POSTGRES_DB` dans l'environnement), les 39 tests de `tests/db` sont sautés. Si ces variables sont posées et la base arrêtée, ils échouent (voir les règles plus bas) :
+Sans configuration PostgreSQL (ni `POSTGRES_USER`, ni `POSTGRES_PASSWORD`, ni `POSTGRES_DB` dans l'environnement), les 50 tests de `tests/db` sont sautés. Si ces variables sont posées et la base arrêtée, ils échouent (voir les règles plus bas) :
 
 ```bash
 uv run pytest tests/api tests/db
 ```
 
-Résultat attendu : 605 tests réussis et 39 sautés, avec un avertissement final qui rappelle que les tests PostgreSQL n'ont pas tourné.
+Résultat attendu : 660 tests réussis et 50 sautés, avec un avertissement final qui rappelle que les tests PostgreSQL n'ont pas tourné.
 
 Avec le PostgreSQL de Compose (depuis la racine du dépôt, `.env.production` rempli) :
 
@@ -491,7 +522,7 @@ $env:POSTGRES_HOST = "127.0.0.1"; $env:POSTGRES_PORT = "5433"
 uv run --env-file .env.production pytest tests/api tests/db
 ```
 
-Résultat attendu : 644 tests réussis, aucun sauté. Les trois tests d'attente de verrou de `test_feedback_postgres.py` durent environ 5 s, 5 s et 2 s (délais de `lock_timeout`).
+Résultat attendu : 710 tests réussis, aucun sauté. Les trois tests d'attente de verrou de `test_feedback_postgres.py` durent environ 5 s, 5 s et 2 s (délais de `lock_timeout`).
 
 Pour séparer tout à fait les tests de l'historique, on peut aussi les lancer sur une base dédiée du même serveur, créée une fois : `docker compose exec postgres createdb -U neuraxion neuraxion_test` (l'utilisateur est celui de `.env.production`), puis ajouter `POSTGRES_DB=neuraxion_test` devant la commande ci-dessus (sous PowerShell, `$env:POSTGRES_DB = "neuraxion_test"` sur la ligne d'avant). `uv run --env-file` lit l'utilisateur, le mot de passe et la base dans `.env.production` ; les variables déjà posées dans le terminal passent avant celles du fichier, si bien que `POSTGRES_HOST=postgres` et `POSTGRES_PORT=5432`, valables entre conteneurs, sont remplacés par l'adresse vue depuis la machine. Écrire `127.0.0.1` plutôt que `localhost` : sous Windows, `localhost` essaie d'abord `::1`, où Compose ne publie pas le port, et chaque connexion perd alors 2 s (`GET /health` répond `degraded`).
 
@@ -511,7 +542,7 @@ Vérifications du §13, de l'issue #22 et de F1 (#38) :
 | §13 n° 3 : `POST /predict` avec une entrée valide et une entrée invalide | `test_predict.py` (`test_prediction_returns_a_decision_and_records_one_row_with_the_version`, `test_unknown_fields_are_refused_and_not_recorded`, `test_validation_errors_are_not_recorded`) | `test_api_postgres.py::test_valid_then_invalid_request_and_the_documented_query` ; `test_delivered_contract_and_examples_are_recorded` : contrat et exemples livrés par P1, les trois profils et une demande sans un champ facultatif enregistrés avec toutes les variables (`null` pour l'absente), un entier envoyé en texte refusé sans ligne |
 | §13 n° 4 et critère I : une prédiction réussie est enregistrée avec la version du modèle | `test_predict.py` (même test, sur une fausse connexion ; `test_model_name_defaults_to_the_environment_then_credit_default` pour le nom) | `test_predict_postgres.py::test_prediction_creates_a_row_with_the_version` et `test_the_row_records_the_name_of_the_served_model` ; `test_api_postgres.py` : requête SQL de la section « Table inferences », version après une promotion, lignes gardées après un redémarrage |
 | `POST /train` sans clé et avec une mauvaise clé | `test_train.py` (`test_without_header_answers_401_in_the_common_format`, `test_a_wrong_key_answers_403`) | `test_api_postgres.py::test_train_without_key_or_with_a_wrong_key_changes_nothing` : 401 ou 403, ni entraînement, ni rechargement, ni ligne en base ; `test_train_stays_closed_when_the_server_key_is_not_configured` : 403 si `TRAIN_API_KEY` est absente, vide ou faite d'espaces |
-| `POST /feedback` (F1) : choix fermé enregistré sur une inférence existante | `test_feedback.py` (succès, 404, 422 pour un texte libre, 503, réessai après complétion du schéma, requête et `GRANT` documentés) | `test_feedback_postgres.py` : colonne ajoutée de façon idempotente, choix remplacé, 404 pour une inférence inconnue ou en erreur, contrainte `CHECK`, droits documentés, attentes de verrou bornées |
+| `POST /feedback` (F1) : choix fermé enregistré sur une inférence existante, avec un commentaire facultatif | `test_feedback.py` (succès, commentaire nettoyé et jamais journalisé, 404, 422 pour un texte libre à la place du choix ou un commentaire refusé, 503, réessai après complétion du schéma, requête et `GRANT` documentés) | `test_feedback_postgres.py` : colonnes ajoutées de façon idempotente, choix et commentaire remplacés, 404 pour une inférence inconnue ou en erreur, contraintes `CHECK`, droits documentés, attentes de verrou bornées |
 
 ## Points à confirmer à la revue des contrats (C6)
 

@@ -8,6 +8,7 @@
     "dev": "vite",
     "dev:mock": "vite --mode mock",
     "build": "vite build",
+    "build:demo": "vite build --mode mock --config vite.demo.config.js",
     "preview": "vite preview",
     "test": "node --test"
   },
