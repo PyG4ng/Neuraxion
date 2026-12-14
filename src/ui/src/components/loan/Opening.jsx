@@ -9,14 +9,15 @@ import { ArrowRight } from '../icons.jsx'
 import { Marquee, SplitText, followsPointer, magnetic } from '../motion.jsx'
 
 // Mots du bandeau qui défile sous l'accueil : ce que fait le produit, dans les mots de tout le
-// monde, sans aucune mesure.
+// monde, sans aucune mesure. Ce sont des mots de risque : l'outil estime un risque et le compare
+// au seuil de décision, il n'accorde ni ne refuse de prêt.
 const BAND = [
   'Risque estimé',
   'Réponse immédiate',
-  'Prêt accordé',
-  'Prêt refusé',
-  'Décision expliquée',
-  'Chaque décision tracée',
+  'Risque faible',
+  'Risque élevé',
+  'Seuil expliqué',
+  'Chaque demande tracée',
 ]
 
 // La carte penche vers le pointeur, et un reflet le suit (voir .file-card dans loan.css).
