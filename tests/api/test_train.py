@@ -481,7 +481,7 @@ def test_a_non_finite_number_answers_500(app, client, caplog, field, value):
 
 
 def test_a_result_without_a_champion_to_beat_is_accepted(app, client):
-    # Premier entraînement, ou champion sans ROC-AUC lisible : seul le seuil a décidé.
+    # Premier entraînement, ou modèle factice en service : seul le seuil a décidé.
     use(app, FakeTrainer(result={**PROMOTED, "champion_metric_value": None}))
     response = post(client)
     assert response.status_code == 200

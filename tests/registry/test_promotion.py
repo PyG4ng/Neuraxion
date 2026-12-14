@@ -301,7 +301,7 @@ def test_un_refus_face_au_champion_dit_pourquoi_dans_les_logs(mlflow_vide, monke
     assert "pas meilleur que le champion en place" in caplog.text
 
 
-def test_un_champion_sans_roc_auc_lisible_est_remplace_des_le_seuil(
+def test_le_modele_factice_en_service_est_remplace_des_le_seuil(
     mlflow_vide, monkeypatch, pipeline_sans_base, caplog
 ):
     # Le modèle factice (scripts/register_dummy_model.py, tag factice=oui) n'a pas de tag

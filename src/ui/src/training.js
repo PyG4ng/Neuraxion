@@ -130,7 +130,7 @@ export function servedPromotion(response, after) {
 export function trainingVerdict(response, before, after) {
   const promoted = response.status === 'promoted'
   const reached = response.metric_value >= response.promotion_threshold
-  // null : pas de modèle en service à battre (premier entraînement, ou métrique illisible).
+  // null : pas de modèle en service à battre (premier entraînement, ou modèle factice).
   const champion = response.champion_metric_value ?? null
   let refusal = null
   if (!promoted) {
